@@ -1,8 +1,8 @@
 --========================================================--
 --               Nghung Hub by Nghung [Premium]           --
---  Three-State Quest Check (Yes / No / Unknown)          --
---  Dynamic Quest GUI Scanner + Anti-Rubberband Tween     --
---  Full Sea 1 / Sea 2 / Sea 3 Portal & NPC Travel        --
+--  Complete Upgrade: Visual Polish, Smooth UI Effects,    --
+--  Random Fruit, Find Fruit on Server/Respawn,           --
+--  Full Three-State Quest Engine (YES / NO / UNKNOWN)    --
 --========================================================--
 
 if not game:IsLoaded() then
@@ -37,6 +37,8 @@ getgenv().NghungConfig = {
     StatAmount = 3,
     FastAttack = true,
     BringMob = true,
+    FindFruit = false,
+    AutoRandomFruit = false,
     AttackCooldown = 0.08,
     ReachRadius = 70,
     FarmHeight = 8,
@@ -45,13 +47,22 @@ getgenv().NghungConfig = {
     BringDistance = 260
 }
 
--- Quản lý trạng thái nhiệm vụ theo ba trạng thái: "YES" (đang có), "NO" (không có), "UNKNOWN" (chưa rõ)
-local questMemory = {
-    QuestName = nil,
-    AcceptedAt = 0,
-    ConfirmedActiveAt = 0,
-    PendingAccept = false,
-    LastSeenQuestText = nil
+-- Quản lý nhiệm vụ chặt chẽ theo 3 trạng thái:
+-- "YES"     : Xác nhận đang có nhiệm vụ (kèm tiến độ cur/req hoặc khung NV đang mở)
+-- "NO"      : Chưa có nhiệm vụ (hoặc nhiệm vụ trước đó đã hoàn thành/bị hủy/hết hạn)
+-- "UNKNOWN" : Chưa thể kết luận chắc chắn (ví dụ vừa gửi yêu cầu nhận NV hoặc UI vừa đổi trạng thái)
+local questState = {
+    Name = nil,
+    Status = "NO",
+    Completed = false,
+    Cur = nil,
+    Req = nil,
+    AcceptRequestedAt = 0,
+    LastConfirmedActiveAt = 0,
+    LastVisibleProgressAt = 0,
+    LastCompletedAt = 0,
+    AwaitingAcceptConfirm = false,
+    LastRawText = nil
 }
 
 --========================================================--
@@ -82,8 +93,8 @@ local function getCommF()
     return remotes and remotes:FindFirstChild("CommF_") or nil
 end
 
--- Hàm dò chuỗi a/b từ một container UI bất kỳ, ưu tiên dòng có từ khóa nhiệm vụ / quái
-local function extractQuestProgressFromContainer(container)
+-- Trích xuất tiến độ nhiệm vụ dạng a/b từ một container UI
+local function extractQuestProgress(container)
     if not container or not container:IsA("GuiObject") then
         return nil, nil, nil
     end
@@ -105,6 +116,7 @@ local function extractQuestProgressFromContainer(container)
                     local lower = string.lower(txt)
                     local parentName = obj.Parent and string.lower(obj.Parent.Name) or ""
                     local score = 1
+
                     if string.find(lower, "quest", 1, true)
                         or string.find(lower, "nhiệm vụ", 1, true)
                         or string.find(lower, "defeat", 1, true)
@@ -113,7 +125,7 @@ local function extractQuestProgressFromContainer(container)
                         or string.find(parentName, "quest", 1, true) then
                         score = 10
                     end
-                    -- Loại trừ các chuỗi chỉ số máu/năng lượng/kinh nghiệm dạng số lớn
+
                     if not string.find(lower, "máu", 1, true)
                         and not string.find(lower, "năng lượng", 1, true)
                         and not string.find(lower, "exp", 1, true)
@@ -131,7 +143,7 @@ local function extractQuestProgressFromContainer(container)
     return bestCur, bestReq, bestText
 end
 
--- Dò động các khung nhiệm vụ trong PlayerGui (không fix cứng 1 đường dẫn duy nhất)
+-- Quét toàn bộ khung nhiệm vụ trong PlayerGui
 local function scanQuestGui()
     local rootsToCheck = {}
 
@@ -162,78 +174,121 @@ local function scanQuestGui()
         end
     end
 
-    local anyVisibleQuestGui = false
+    local anyVisibleFrame = false
     for _, rootObj in ipairs(rootsToCheck) do
         if rootObj:IsA("GuiObject") and rootObj.Visible then
-            anyVisibleQuestGui = true
-            local cur, req, rawTxt = extractQuestProgressFromContainer(rootObj)
+            anyVisibleFrame = true
+            local cur, req, rawTxt = extractQuestProgress(rootObj)
             if cur and req then
-                return "VISIBLE_PROGRESS", cur, req, rawTxt
+                return "PROGRESS", cur, req, rawTxt
             end
         end
     end
 
-    if anyVisibleQuestGui then
-        return "VISIBLE_NO_COUNT", nil, nil, nil
+    if anyVisibleFrame then
+        return "VISIBLE_NO_PROGRESS", nil, nil, nil
     end
 
     return "HIDDEN", nil, nil, nil
 end
 
--- Kiểm tra có thực sự đang ở gần NPC nhiệm vụ hoặc vừa nhận nhiệm vụ thành công hay không
-local function isQuestAcceptedAndActive(expectedQuestName)
-    local now = os.clock()
-    if questMemory.QuestName == expectedQuestName and questMemory.PendingAccept then
-        if (now - questMemory.AcceptedAt) <= 3.0 then
-            return true
-        end
-        questMemory.PendingAccept = false
-    end
-    return false
+local function resetQuestState(newName)
+    questState.Name = newName
+    questState.Status = "NO"
+    questState.Completed = false
+    questState.Cur = nil
+    questState.Req = nil
+    questState.AcceptRequestedAt = 0
+    questState.LastConfirmedActiveAt = 0
+    questState.LastVisibleProgressAt = 0
+    questState.LastCompletedAt = 0
+    questState.AwaitingAcceptConfirm = false
+    questState.LastRawText = nil
 end
 
--- Phép kiểm tra 3 trạng thái:
--- Trả về: status ("YES" | "NO" | "UNKNOWN"), isCompleted (boolean), cur (number|nil), req (number|nil)
-local function evaluateQuestThreeState(expectedQuestName)
+local function markQuestAcceptRequested(questName)
+    if questState.Name ~= questName then
+        resetQuestState(questName)
+    end
+    questState.AcceptRequestedAt = os.clock()
+    questState.AwaitingAcceptConfirm = true
+    questState.Status = "UNKNOWN"
+end
+
+-- Bộ kiểm tra nhiệm vụ hoàn chỉnh 3 trạng thái: "YES" / "NO" / "UNKNOWN"
+local function evaluateQuestComplete(expectedQuestName)
     local now = os.clock()
 
-    if questMemory.QuestName ~= expectedQuestName then
-        questMemory.QuestName = expectedQuestName
-        questMemory.AcceptedAt = 0
-        questMemory.ConfirmedActiveAt = 0
-        questMemory.PendingAccept = false
-        questMemory.LastSeenQuestText = nil
+    if questState.Name ~= expectedQuestName then
+        resetQuestState(expectedQuestName)
     end
 
-    local guiState, cur, req, rawTxt = scanQuestGui()
+    local guiMode, cur, req, rawTxt = scanQuestGui()
 
-    if guiState == "VISIBLE_PROGRESS" then
-        questMemory.ConfirmedActiveAt = now
-        questMemory.PendingAccept = false
-        questMemory.LastSeenQuestText = rawTxt
-        if cur >= req then
+    if guiMode == "PROGRESS" then
+        local isDone = (cur >= req)
+        questState.Cur = cur
+        questState.Req = req
+        questState.Completed = isDone
+        questState.LastRawText = rawTxt
+        questState.LastConfirmedActiveAt = now
+        questState.LastVisibleProgressAt = now
+        questState.AwaitingAcceptConfirm = false
+
+        if isDone then
+            questState.LastCompletedAt = now
+            questState.Status = "YES"
             return "YES", true, cur, req
         else
+            questState.Status = "YES"
             return "YES", false, cur, req
         end
     end
 
-    if guiState == "VISIBLE_NO_COUNT" then
-        questMemory.ConfirmedActiveAt = now
-        questMemory.PendingAccept = false
-        return "YES", false, nil, nil
+    if guiMode == "VISIBLE_NO_PROGRESS" then
+        questState.LastConfirmedActiveAt = now
+        questState.AwaitingAcceptConfirm = false
+        if questState.Completed and (now - questState.LastCompletedAt) < 2.0 then
+            questState.Status = "YES"
+            return "YES", true, questState.Cur, questState.Req
+        end
+        questState.Status = "YES"
+        return "YES", false, questState.Cur, questState.Req
     end
 
-    -- guiState == "HIDDEN": UI nhiệm vụ không hiện rõ -> không vội gộp thành "NO"
-    if isQuestAcceptedAndActive(expectedQuestName) then
-        return "UNKNOWN", false, nil, nil
+    -- Khi khung nhiệm vụ đang ẩn ("HIDDEN"):
+    -- 1. Nếu vừa bấm nhận NV trong vòng 6s -> đang chờ game cập nhật UI -> "UNKNOWN"
+    if questState.AwaitingAcceptConfirm then
+        if (now - questState.AcceptRequestedAt) <= 6.0 then
+            questState.Status = "UNKNOWN"
+            return "UNKNOWN", false, questState.Cur, questState.Req
+        else
+            -- Quá 6s mà vẫn không hiện NV -> coi như nhận chưa thành công, cho phép thử nhận lại
+            questState.AwaitingAcceptConfirm = false
+            questState.Status = "NO"
+            return "NO", false, nil, nil
+        end
     end
 
-    -- Nếu trước đó đã xác nhận đang làm nhiệm vụ này và mới ẩn trong vài giây ngắn -> trạng thái là UNKNOWN (chưa biết), chưa kết luận là mất NV
-    if questMemory.ConfirmedActiveAt > 0 and (now - questMemory.ConfirmedActiveAt) < 4.5 then
-        return "UNKNOWN", false, nil, nil
+    -- 2. Nếu trước đó nhiệm vụ đã hoàn thành (cur >= req) rồi UI ẩn đi -> đã nộp/xong NV -> "NO"
+    if questState.Completed and (now - questState.LastCompletedAt) >= 0.4 then
+        questState.Completed = false
+        questState.Cur = nil
+        questState.Req = nil
+        questState.Status = "NO"
+        return "NO", false, nil, nil
     end
 
+    -- 3. Nếu trước đó đang làm dở và mới ẩn trong vòng 12s (nháy frame/đổi text) -> "UNKNOWN"
+    if questState.LastVisibleProgressAt > 0 and (now - questState.LastVisibleProgressAt) <= 12.0 then
+        questState.Status = "UNKNOWN"
+        return "UNKNOWN", false, questState.Cur, questState.Req
+    end
+
+    questState.Cur = nil
+    questState.Req = nil
+    questState.Completed = false
+    questState.Status = "NO"
     return "NO", false, nil, nil
 end
 
@@ -272,7 +327,115 @@ local function equipWeapon(preferredName)
     return nil
 end
 
--- Bảng nhiệm vụ đầy đủ Sea 1, Sea 2, Sea 3
+--========================================================--
+--         FRUIT SCANNER (SERVER & RESPAWN) + RANDOM       --
+--========================================================--
+local function isFruitObject(obj)
+    if not obj then return false end
+    if obj:IsA("Tool") then
+        if string.find(string.lower(obj.Name), "fruit", 1, true) then
+            return true
+        end
+        if obj:FindFirstChild("Handle") and (obj:FindFirstChild("EatRemote") or obj:FindFirstChild("Fruit") or string.find(string.lower(obj.Name), "nomi")) then
+            return true
+        end
+    elseif obj:IsA("Model") then
+        local hasHandle = obj:FindFirstChild("Handle") or obj:FindFirstChildWhichIsA("BasePart")
+        if hasHandle and (string.find(string.lower(obj.Name), "fruit", 1, true) or obj:FindFirstChild("Fruit") or obj:FindFirstChildWhichIsA("ClickDetector") or obj:FindFirstChildWhichIsA("ProximityPrompt")) then
+            return true
+        end
+    end
+    return false
+end
+
+local function getFruitAnchorPos(fruitObj)
+    if not fruitObj then return nil end
+    if fruitObj:IsA("BasePart") then
+        return fruitObj.Position
+    end
+    local part = fruitObj:FindFirstChild("Handle") or fruitObj:FindFirstChildWhichIsA("BasePart")
+    return part and part.Position or nil
+end
+
+local function findSpawnedFruits()
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local refPos = root and root.Position or Vector3.zero
+
+    local bestFruit = nil
+    local bestPos = nil
+    local bestDist = math.huge
+    local totalCount = 0
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if isFruitObject(obj) and not obj:IsDescendantOf(char or workspace) then
+            local pos = getFruitAnchorPos(obj)
+            if pos and pos.Y > -500 then
+                totalCount += 1
+                local d = (pos - refPos).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    bestFruit = obj
+                    bestPos = pos
+                end
+            end
+        end
+    end
+
+    return bestFruit, bestPos, totalCount
+end
+
+local function collectFruit(fruitObj, fruitPos, seaNum)
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not fruitObj or not fruitPos or not root then return end
+
+    moveTo(fruitPos + Vector3.new(0, 2.5, 0), seaNum)
+
+    if (root.Position - fruitPos).Magnitude <= 14 then
+        holdPosition()
+        pcall(function()
+            root.CFrame = CFrame.new(fruitPos + Vector3.new(0, 1, 0))
+        end)
+        for _, desc in ipairs(fruitObj:GetDescendants()) do
+            if desc:IsA("ClickDetector") then
+                pcall(function()
+                    fireclickdetector(desc)
+                end)
+            elseif desc:IsA("ProximityPrompt") then
+                pcall(function()
+                    fireproximityprompt(desc)
+                end)
+            end
+        end
+    end
+end
+
+local function tryRandomFruit()
+    local commF = getCommF()
+    if not commF then return false, "Không tìm thấy CommF_" end
+
+    local attempts = {
+        { "Cousin", "Buy" },
+        { "Cousin" },
+        { "RandomFruit" }
+    }
+
+    for _, args in ipairs(attempts) do
+        local ok, res = pcall(function()
+            return commF:InvokeServer(table.unpack(args))
+        end)
+        if ok and res ~= false then
+            return true, tostring(res or "Đã quay trái")
+        end
+    end
+
+    return false, "Chưa đủ điều kiện / đang hồi"
+end
+
+--========================================================--
+--                  QUEST DATABASE (SEA 1-3)              --
+--========================================================--
 local function getQuestData(level, seaNum)
     if seaNum == 1 then
         if level < 10 then
@@ -621,16 +784,13 @@ local function getQuestData(level, seaNum)
 end
 
 --========================================================--
---   CHỐNG GIẬT LÙI (ANTI-RUBBERBAND) + CỔNG/NPC DỊCH CHUYỂN --
+--         DI CHUYỂN TRỰC TIẾP & BÁM BÃI QUÁI             --
 --========================================================--
 local currentTween = nil
 local currentGoalPos = nil
-local lastPositionCheckTime = 0
-local lastCheckedPos = nil
-local rubberbandCount = 0
 local lastTeleportTry = 0
 
-local function stopTween()
+function stopTween()
     currentGoalPos = nil
     if currentTween then
         pcall(function()
@@ -640,7 +800,7 @@ local function stopTween()
     end
 end
 
-local function holdPosition()
+function holdPosition()
     stopTween()
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -774,7 +934,7 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
     return false, nil
 end
 
-local function moveTo(targetPos, seaNum)
+function moveTo(targetPos, seaNum)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
@@ -793,47 +953,23 @@ local function moveTo(targetPos, seaNum)
         stopTween()
         root.CFrame = CFrame.new(targetPos)
         root.AssemblyLinearVelocity = Vector3.zero
-        rubberbandCount = 0
         return
     end
 
-    local now = os.clock()
-    if lastCheckedPos and (now - lastPositionCheckTime) >= 0.9 then
-        local movedDist = (root.Position - lastCheckedPos).Magnitude
-        if currentTween and dist > 60 and movedDist < 12 then
-            rubberbandCount = rubberbandCount + 1
-            stopTween()
-            root.CFrame = CFrame.new(root.Position.X, math.max(root.Position.Y, 110), root.Position.Z)
-            root.AssemblyLinearVelocity = Vector3.zero
-        else
-            rubberbandCount = 0
-        end
-        lastCheckedPos = root.Position
-        lastPositionCheckTime = now
-    elseif not lastCheckedPos then
-        lastCheckedPos = root.Position
-        lastPositionCheckTime = now
-    end
-
-    if currentTween and currentGoalPos and (currentGoalPos - targetPos).Magnitude < 5 then
+    if currentTween and currentGoalPos and (currentGoalPos - targetPos).Magnitude < 4.5 then
         return
     end
 
     stopTween()
     currentGoalPos = targetPos
 
-    local flightPos = targetPos
-    if dist > 350 and targetPos.Y < 95 and root.Position.Y < 2000 then
-        flightPos = Vector3.new(targetPos.X, 95, targetPos.Z)
-    end
-
-    local speed = rubberbandCount > 0 and 180 or getgenv().NghungConfig.TweenSpeed
-    local duration = math.clamp((root.Position - flightPos).Magnitude / math.max(speed, 80), 0.08, 18)
+    local speed = math.max(getgenv().NghungConfig.TweenSpeed, 120)
+    local duration = math.clamp(dist / speed, 0.05, 14)
 
     currentTween = TweenService:Create(
         root,
         TweenInfo.new(duration, Enum.EasingStyle.Linear),
-        { CFrame = CFrame.new(flightPos) }
+        { CFrame = CFrame.new(targetPos) }
     )
     currentTween.Completed:Connect(function()
         if currentGoalPos == targetPos then
@@ -845,7 +981,7 @@ local function moveTo(targetPos, seaNum)
 end
 
 RunService.Stepped:Connect(function()
-    if getgenv().NghungConfig.AutoFarm then
+    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit then
         local char = player.Character
         if char then
             for _, part in ipairs(char:GetDescendants()) do
@@ -862,7 +998,7 @@ RunService.Stepped:Connect(function()
 end)
 
 --========================================================--
---         NHẬN DIỆN QUÁI + GOM & ĐÁNH CHUẨN XÁC          --
+--         NHẬN DIỆN QUÁI + GOM & ĐÁNH TRỰC TIẾP          --
 --========================================================--
 local function isRealAliveMob(mob)
     if not mob or not mob.Parent then return false end
@@ -873,22 +1009,6 @@ local function isRealAliveMob(mob)
     if not mRoot:IsDescendantOf(workspace) then return false end
     if mRoot.Position.Y < -500 then return false end
     return true
-end
-
-local function getGroundY(pos, defaultY)
-    local rayParams = RaycastParams.new()
-    rayParams.FilterType = Enum.RaycastFilterType.Exclude
-    local exclude = {}
-    if player.Character then table.insert(exclude, player.Character) end
-    local enemies = workspace:FindFirstChild("Enemies")
-    if enemies then table.insert(exclude, enemies) end
-    rayParams.FilterDescendantsInstances = exclude
-
-    local result = workspace:Raycast(pos + Vector3.new(0, 25, 0), Vector3.new(0, -120, 0), rayParams)
-    if result then
-        return result.Position.Y + 3.2
-    end
-    return defaultY
 end
 
 local function matchMobName(mob, enemyPatterns)
@@ -918,7 +1038,7 @@ local function findEnemies(enemyPatterns, areaAnchorPos)
     for _, mob in ipairs(enemies:GetChildren()) do
         if isRealAliveMob(mob) and matchMobName(mob, enemyPatterns) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
-            if (mRoot.Position - referencePos).Magnitude <= 650 then
+            if (mRoot.Position - referencePos).Magnitude <= 900 then
                 table.insert(list, mob)
                 local d = (root.Position - mRoot.Position).Magnitude
                 if d < closestDist then
@@ -933,7 +1053,7 @@ local function findEnemies(enemyPatterns, areaAnchorPos)
         for _, mob in ipairs(enemies:GetChildren()) do
             if isRealAliveMob(mob) then
                 local mRoot = mob:FindFirstChild("HumanoidRootPart")
-                if (mRoot.Position - referencePos).Magnitude <= 220 then
+                if (mRoot.Position - referencePos).Magnitude <= 260 then
                     table.insert(list, mob)
                     local d = (root.Position - mRoot.Position).Magnitude
                     if d < closestDist then
@@ -948,7 +1068,7 @@ local function findEnemies(enemyPatterns, areaAnchorPos)
     return closest, list
 end
 
-local function bringMobs(mobList, fixedCenter, fallbackGroundY)
+local function bringMobs(mobList, fixedCenter)
     if not getgenv().NghungConfig.BringMob then return end
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -960,28 +1080,16 @@ local function bringMobs(mobList, fixedCenter, fallbackGroundY)
         end
     end)
 
-    local safeY = math.max(getGroundY(fixedCenter, fallbackGroundY), fallbackGroundY)
-
     for _, mob in ipairs(mobList) do
         if isRealAliveMob(mob) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             local distToCenter = (mRoot.Position - fixedCenter).Magnitude
-            if distToCenter > 4 and distToCenter <= getgenv().NghungConfig.BringDistance then
-                local hasOwnership = true
-                if typeof(isnetworkowner) == "function" then
-                    local ok, owned = pcall(isnetworkowner, mRoot)
-                    if ok then
-                        hasOwnership = owned
-                    end
-                end
-
-                if hasOwnership then
-                    pcall(function()
-                        mRoot.CFrame = CFrame.new(fixedCenter.X, safeY, fixedCenter.Z)
-                        mRoot.AssemblyLinearVelocity = Vector3.zero
-                        mRoot.CanCollide = false
-                    end)
-                end
+            if distToCenter > 3 and distToCenter <= getgenv().NghungConfig.BringDistance then
+                pcall(function()
+                    mRoot.CFrame = CFrame.new(fixedCenter.X, fixedCenter.Y, fixedCenter.Z)
+                    mRoot.AssemblyLinearVelocity = Vector3.zero
+                    mRoot.CanCollide = false
+                end)
             end
         end
     end
@@ -1044,7 +1152,7 @@ local function doFastAttack(mobList, primaryTarget)
 end
 
 --========================================================--
---         Nghung Hub by Nghung [Premium] - UI            --
+--      Nghung Hub by Nghung [Premium] - POLISHED UI      --
 --========================================================--
 local guiParent = pcall(function() return CoreGui.Name end) and CoreGui or playerGui
 for _, name in ipairs({
@@ -1062,56 +1170,72 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = guiParent
 
-local GlassBg = Color3.fromRGB(18, 20, 26)
-local GlassPanel = Color3.fromRGB(28, 31, 40)
-local Accent = Color3.fromRGB(110, 196, 255)
-local AccentSoft = Color3.fromRGB(72, 145, 210)
-local TextMain = Color3.fromRGB(242, 245, 250)
-local TextSub = Color3.fromRGB(165, 174, 190)
+local GlassBg = Color3.fromRGB(16, 19, 27)
+local GlassPanel = Color3.fromRGB(26, 31, 43)
+local Accent = Color3.fromRGB(92, 206, 255)
+local AccentPurple = Color3.fromRGB(146, 128, 255)
+local AccentSoft = Color3.fromRGB(58, 136, 208)
+local TextMain = Color3.fromRGB(246, 249, 255)
+local TextSub = Color3.fromRGB(164, 176, 198)
 local StrokeCol = Color3.fromRGB(255, 255, 255)
 
 local ToggleBubble = Instance.new("TextButton")
-ToggleBubble.Size = UDim2.new(0, 42, 0, 42)
+ToggleBubble.Size = UDim2.new(0, 44, 0, 44)
 ToggleBubble.Position = UDim2.new(0, 14, 0.24, 0)
 ToggleBubble.BackgroundColor3 = GlassBg
-ToggleBubble.BackgroundTransparency = 0.28
+ToggleBubble.BackgroundTransparency = 0.2
 ToggleBubble.Text = "NH"
-ToggleBubble.TextColor3 = TextMain
+ToggleBubble.TextColor3 = Accent
 ToggleBubble.Font = Enum.Font.GothamBold
-ToggleBubble.TextSize = 13
+ToggleBubble.TextSize = 14
 ToggleBubble.Active = true
 ToggleBubble.Draggable = true
 ToggleBubble.Visible = false
 ToggleBubble.Parent = ScreenGui
 Instance.new("UICorner", ToggleBubble).CornerRadius = UDim.new(1, 0)
 local bStroke = Instance.new("UIStroke", ToggleBubble)
-bStroke.Color = StrokeCol
-bStroke.Transparency = 0.72
-bStroke.Thickness = 1
+bStroke.Color = Accent
+bStroke.Transparency = 0.35
+bStroke.Thickness = 1.5
 
 local Main = Instance.new("Frame")
-Main.Size = UDim2.new(0, 456, 0, 268)
-Main.Position = UDim2.new(0.5, -228, 0.5, -134)
+Main.Size = UDim2.new(0, 474, 0, 286)
+Main.Position = UDim2.new(0.5, -237, 0.5, -143)
 Main.BackgroundColor3 = GlassBg
-Main.BackgroundTransparency = 0.34
+Main.BackgroundTransparency = 0.26
 Main.BorderSizePixel = 0
 Main.Active = true
 Main.Draggable = true
 Main.Parent = ScreenGui
-Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 12)
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 14)
+
+local mainGrad = Instance.new("UIGradient", Main)
+mainGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 30, 46)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 17, 26))
+})
+mainGrad.Rotation = 135
 
 local mainStroke = Instance.new("UIStroke", Main)
 mainStroke.Color = StrokeCol
-mainStroke.Transparency = 0.76
-mainStroke.Thickness = 1
+mainStroke.Transparency = 0.72
+mainStroke.Thickness = 1.2
 
 local TopBar = Instance.new("Frame")
-TopBar.Size = UDim2.new(1, 0, 0, 36)
+TopBar.Size = UDim2.new(1, 0, 0, 38)
 TopBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 TopBar.BackgroundTransparency = 0.94
 TopBar.BorderSizePixel = 0
 TopBar.Parent = Main
-Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 12)
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 14)
+
+local accentStrip = Instance.new("Frame")
+accentStrip.Size = UDim2.new(0, 4, 0, 18)
+accentStrip.Position = UDim2.new(0, 12, 0.5, -9)
+accentStrip.BackgroundColor3 = Accent
+accentStrip.BorderSizePixel = 0
+accentStrip.Parent = TopBar
+Instance.new("UICorner", accentStrip).CornerRadius = UDim.new(1, 0)
 
 local divider = Instance.new("Frame")
 divider.Size = UDim2.new(1, -24, 0, 1)
@@ -1122,12 +1246,12 @@ divider.BorderSizePixel = 0
 divider.Parent = TopBar
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -80, 1, 0)
-Title.Position = UDim2.new(0, 14, 0, 0)
+Title.Size = UDim2.new(1, -96, 1, 0)
+Title.Position = UDim2.new(0, 24, 0, 0)
 Title.BackgroundTransparency = 1
 Title.Text = "Nghung Hub by Nghung [Premium]"
 Title.TextColor3 = TextMain
-Title.Font = Enum.Font.GothamSemibold
+Title.Font = Enum.Font.GothamBold
 Title.TextSize = 13
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.Parent = TopBar
@@ -1142,74 +1266,83 @@ MinBtn.TextColor3 = TextMain
 MinBtn.Font = Enum.Font.GothamBold
 MinBtn.TextSize = 12
 MinBtn.Parent = TopBar
-Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 7)
 
 local CloseBtn = Instance.new("TextButton")
 CloseBtn.Size = UDim2.new(0, 24, 0, 24)
 CloseBtn.Position = UDim2.new(1, -28, 0.5, -12)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(235, 87, 87)
-CloseBtn.BackgroundTransparency = 0.35
+CloseBtn.BackgroundColor3 = Color3.fromRGB(238, 86, 98)
+CloseBtn.BackgroundTransparency = 0.25
 CloseBtn.Text = "×"
 CloseBtn.TextColor3 = TextMain
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.TextSize = 14
 CloseBtn.Parent = TopBar
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 7)
 
 MinBtn.MouseButton1Click:Connect(function()
+    TweenService:Create(Main, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+        BackgroundTransparency = 1
+    }):Play()
+    task.wait(0.12)
     Main.Visible = false
     ToggleBubble.Visible = true
 end)
 ToggleBubble.MouseButton1Click:Connect(function()
     Main.Visible = true
     ToggleBubble.Visible = false
+    TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        BackgroundTransparency = 0.26
+    }):Play()
 end)
 CloseBtn.MouseButton1Click:Connect(function()
     getgenv().NghungConfig.AutoFarm = false
     getgenv().NghungConfig.AutoStats = false
+    getgenv().NghungConfig.FindFruit = false
+    getgenv().NghungConfig.AutoRandomFruit = false
     holdPosition()
     ScreenGui:Destroy()
 end)
 
 local Sidebar = Instance.new("Frame")
-Sidebar.Size = UDim2.new(0, 112, 1, -72)
-Sidebar.Position = UDim2.new(0, 10, 0, 44)
+Sidebar.Size = UDim2.new(0, 118, 1, -76)
+Sidebar.Position = UDim2.new(0, 10, 0, 46)
 Sidebar.BackgroundColor3 = GlassPanel
-Sidebar.BackgroundTransparency = 0.48
+Sidebar.BackgroundTransparency = 0.45
 Sidebar.BorderSizePixel = 0
 Sidebar.Parent = Main
-Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 9)
+Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
 local sStroke = Instance.new("UIStroke", Sidebar)
 sStroke.Color = StrokeCol
 sStroke.Transparency = 0.84
 sStroke.Thickness = 1
 
 local sLayout = Instance.new("UIListLayout", Sidebar)
-sLayout.Padding = UDim.new(0, 5)
+sLayout.Padding = UDim.new(0, 6)
 sLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-Instance.new("UIPadding", Sidebar).PaddingTop = UDim.new(0, 7)
+Instance.new("UIPadding", Sidebar).PaddingTop = UDim.new(0, 8)
 
 local PageArea = Instance.new("Frame")
-PageArea.Size = UDim2.new(1, -138, 1, -72)
-PageArea.Position = UDim2.new(0, 128, 0, 44)
+PageArea.Size = UDim2.new(1, -144, 1, -76)
+PageArea.Position = UDim2.new(0, 134, 0, 46)
 PageArea.BackgroundTransparency = 1
 PageArea.Parent = Main
 
 local StatusBar = Instance.new("TextLabel")
-StatusBar.Size = UDim2.new(1, -20, 0, 20)
-StatusBar.Position = UDim2.new(0, 10, 1, -24)
+StatusBar.Size = UDim2.new(1, -20, 0, 22)
+StatusBar.Position = UDim2.new(0, 10, 1, -26)
 StatusBar.BackgroundColor3 = GlassPanel
-StatusBar.BackgroundTransparency = 0.45
-StatusBar.TextColor3 = TextSub
-StatusBar.Font = Enum.Font.Gotham
+StatusBar.BackgroundTransparency = 0.42
+StatusBar.TextColor3 = Accent
+StatusBar.Font = Enum.Font.GothamMedium
 StatusBar.TextSize = 11
 StatusBar.Text = "  Sẵn sàng"
 StatusBar.TextXAlignment = Enum.TextXAlignment.Left
 StatusBar.Parent = Main
-Instance.new("UICorner", StatusBar).CornerRadius = UDim.new(0, 6)
+Instance.new("UICorner", StatusBar).CornerRadius = UDim.new(0, 7)
 local stStroke = Instance.new("UIStroke", StatusBar)
 stStroke.Color = StrokeCol
-stStroke.Transparency = 0.84
+stStroke.Transparency = 0.82
 stStroke.Thickness = 1
 
 local pages, tabBtns = {}, {}
@@ -1221,13 +1354,13 @@ local function makeTab(name)
     page.BorderSizePixel = 0
     page.ScrollBarThickness = 2
     page.ScrollBarImageColor3 = Accent
-    page.CanvasSize = UDim2.new(0, 0, 0, 210)
+    page.CanvasSize = UDim2.new(0, 0, 0, 225)
     page.Visible = false
     page.Parent = PageArea
     Instance.new("UIListLayout", page).Padding = UDim.new(0, 6)
 
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -12, 0, 31)
+    btn.Size = UDim2.new(1, -12, 0, 32)
     btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     btn.BackgroundTransparency = 0.92
     btn.Text = name
@@ -1235,19 +1368,23 @@ local function makeTab(name)
     btn.Font = Enum.Font.GothamMedium
     btn.TextSize = 12
     btn.Parent = Sidebar
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 
     btn.MouseButton1Click:Connect(function()
         for _, p in pairs(pages) do p.Visible = false end
         for _, b in pairs(tabBtns) do
-            b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-            b.BackgroundTransparency = 0.92
-            b.TextColor3 = TextSub
+            TweenService:Create(b, TweenInfo.new(0.14), {
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                BackgroundTransparency = 0.92,
+                TextColor3 = TextSub
+            }):Play()
         end
         page.Visible = true
-        btn.BackgroundColor3 = AccentSoft
-        btn.BackgroundTransparency = 0.35
-        btn.TextColor3 = TextMain
+        TweenService:Create(btn, TweenInfo.new(0.16), {
+            BackgroundColor3 = AccentSoft,
+            BackgroundTransparency = 0.28,
+            TextColor3 = TextMain
+        }):Play()
     end)
 
     pages[name] = page
@@ -1260,10 +1397,10 @@ local function makeToggle(parent, text, defaultVal, cb)
     local row = Instance.new("Frame")
     row.Size = UDim2.new(1, -2, 0, 36)
     row.BackgroundColor3 = GlassPanel
-    row.BackgroundTransparency = 0.45
+    row.BackgroundTransparency = 0.44
     row.BorderSizePixel = 0
     row.Parent = parent
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
     local rStroke = Instance.new("UIStroke", row)
     rStroke.Color = StrokeCol
     rStroke.Transparency = 0.85
@@ -1271,7 +1408,7 @@ local function makeToggle(parent, text, defaultVal, cb)
 
     local lbl = Instance.new("TextLabel")
     lbl.Size = UDim2.new(1, -64, 1, 0)
-    lbl.Position = UDim2.new(0, 11, 0, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
     lbl.BackgroundTransparency = 1
     lbl.Text = text
     lbl.TextColor3 = TextMain
@@ -1281,17 +1418,17 @@ local function makeToggle(parent, text, defaultVal, cb)
     lbl.Parent = row
 
     local pill = Instance.new("TextButton")
-    pill.Size = UDim2.new(0, 42, 0, 20)
-    pill.Position = UDim2.new(1, -50, 0.5, -10)
+    pill.Size = UDim2.new(0, 44, 0, 22)
+    pill.Position = UDim2.new(1, -52, 0.5, -11)
     pill.BackgroundColor3 = state and AccentSoft or Color3.fromRGB(255, 255, 255)
-    pill.BackgroundTransparency = state and 0.25 or 0.82
+    pill.BackgroundTransparency = state and 0.2 or 0.82
     pill.Text = ""
     pill.Parent = row
     Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
 
     local knob = Instance.new("Frame")
-    knob.Size = UDim2.new(0, 14, 0, 14)
-    knob.Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
     knob.BackgroundColor3 = TextMain
     knob.BorderSizePixel = 0
     knob.Parent = pill
@@ -1301,10 +1438,14 @@ local function makeToggle(parent, text, defaultVal, cb)
         state = not state
         TweenService:Create(pill, TweenInfo.new(0.16), {
             BackgroundColor3 = state and AccentSoft or Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = state and 0.25 or 0.82
+            BackgroundTransparency = state and 0.2 or 0.82
         }):Play()
         TweenService:Create(knob, TweenInfo.new(0.16), {
-            Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+            Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+        }):Play()
+        TweenService:Create(rStroke, TweenInfo.new(0.16), {
+            Color = state and Accent or StrokeCol,
+            Transparency = state and 0.55 or 0.85
         }):Play()
         cb(state)
     end)
@@ -1315,18 +1456,18 @@ local function makeCycleBtn(parent, prefix, options, currentIdx, cb)
     local row = Instance.new("TextButton")
     row.Size = UDim2.new(1, -2, 0, 35)
     row.BackgroundColor3 = GlassPanel
-    row.BackgroundTransparency = 0.45
+    row.BackgroundTransparency = 0.44
     row.Text = ""
     row.Parent = parent
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
     local bSt = Instance.new("UIStroke", row)
     bSt.Color = StrokeCol
     bSt.Transparency = 0.85
     bSt.Thickness = 1
 
     local leftLbl = Instance.new("TextLabel")
-    leftLbl.Size = UDim2.new(0.62, 0, 1, 0)
-    leftLbl.Position = UDim2.new(0, 11, 0, 0)
+    leftLbl.Size = UDim2.new(0.60, 0, 1, 0)
+    leftLbl.Position = UDim2.new(0, 12, 0, 0)
     leftLbl.BackgroundTransparency = 1
     leftLbl.Text = prefix
     leftLbl.TextColor3 = TextMain
@@ -1336,8 +1477,8 @@ local function makeCycleBtn(parent, prefix, options, currentIdx, cb)
     leftLbl.Parent = row
 
     local valLbl = Instance.new("TextLabel")
-    valLbl.Size = UDim2.new(0.35, -10, 1, 0)
-    valLbl.Position = UDim2.new(0.65, 0, 0, 0)
+    valLbl.Size = UDim2.new(0.37, -10, 1, 0)
+    valLbl.Position = UDim2.new(0.63, 0, 0, 0)
     valLbl.BackgroundTransparency = 1
     valLbl.Text = tostring(options[idx])
     valLbl.TextColor3 = Accent
@@ -1353,13 +1494,39 @@ local function makeCycleBtn(parent, prefix, options, currentIdx, cb)
     end)
 end
 
+local function makeActionBtn(parent, labelText, accentCol, cb)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -2, 0, 35)
+    btn.BackgroundColor3 = accentCol or AccentSoft
+    btn.BackgroundTransparency = 0.32
+    btn.Text = labelText
+    btn.TextColor3 = TextMain
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 12
+    btn.Parent = parent
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
+    local st = Instance.new("UIStroke", btn)
+    st.Color = accentCol or Accent
+    st.Transparency = 0.55
+    st.Thickness = 1
+
+    btn.MouseButton1Click:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.08), { BackgroundTransparency = 0.1 }):Play()
+        task.wait(0.08)
+        TweenService:Create(btn, TweenInfo.new(0.14), { BackgroundTransparency = 0.32 }):Play()
+        cb(btn)
+    end)
+    return btn
+end
+
 local farmTab = makeTab("Farm")
+local fruitTab = makeTab("Fruit")
 local combatTab = makeTab("Combat")
 local statsTab = makeTab("Stats")
 
 makeToggle(farmTab, "Auto Farm Level", getgenv().NghungConfig.AutoFarm, function(v)
     getgenv().NghungConfig.AutoFarm = v
-    if not v then
+    if not v and not getgenv().NghungConfig.FindFruit then
         holdPosition()
     end
 end)
@@ -1368,6 +1535,20 @@ makeToggle(farmTab, "Auto Accept Quest", getgenv().NghungConfig.AutoAcceptQuest,
 end)
 makeToggle(farmTab, "Bring Mob", getgenv().NghungConfig.BringMob, function(v)
     getgenv().NghungConfig.BringMob = v
+end)
+
+makeToggle(fruitTab, "Find Fruit (Server/Respawn)", getgenv().NghungConfig.FindFruit, function(v)
+    getgenv().NghungConfig.FindFruit = v
+    if not v and not getgenv().NghungConfig.AutoFarm then
+        holdPosition()
+    end
+end)
+makeToggle(fruitTab, "Auto Random Fruit", getgenv().NghungConfig.AutoRandomFruit, function(v)
+    getgenv().NghungConfig.AutoRandomFruit = v
+end)
+makeActionBtn(fruitTab, "Random Fruit Ngay", AccentPurple, function(btn)
+    local ok, msg = tryRandomFruit()
+    StatusBar.Text = ok and ("  Random Fruit: " .. msg) or ("  Random Fruit: " .. msg)
 end)
 
 makeToggle(combatTab, "Fast Attack", getgenv().NghungConfig.FastAttack, function(v)
@@ -1389,7 +1570,7 @@ end)
 
 pages["Farm"].Visible = true
 tabBtns["Farm"].BackgroundColor3 = AccentSoft
-tabBtns["Farm"].BackgroundTransparency = 0.35
+tabBtns["Farm"].BackgroundTransparency = 0.28
 tabBtns["Farm"].TextColor3 = TextMain
 
 --========================================================--
@@ -1409,6 +1590,17 @@ task.spawn(function()
     end
 end)
 
+task.spawn(function()
+    while task.wait(12) do
+        if getgenv().NghungConfig.AutoRandomFruit then
+            local ok, msg = tryRandomFruit()
+            if ok then
+                StatusBar.Text = "  Auto Random Fruit: " .. msg
+            end
+        end
+    end
+end)
+
 local activeMobList = {}
 local primaryMob = nil
 
@@ -1420,10 +1612,41 @@ task.spawn(function()
     end
 end)
 
+-- Theo dõi trái spawn mới theo thời gian thực khi server / đảo respawn trái
+local lastFruitSpawnScan = 0
+local cachedFruit, cachedFruitPos, cachedFruitCount = nil, nil, 0
+
+workspace.DescendantAdded:Connect(function(obj)
+    if getgenv().NghungConfig.FindFruit and isFruitObject(obj) then
+        lastFruitSpawnScan = 0
+    end
+end)
+
 task.spawn(function()
-    while task.wait(0.15) do
+    while task.wait(0.12) do
         local seaNum, seaName = getCurrentSea()
         local level = getLevel()
+
+        -- Ưu tiên Find Fruit khi bật (quét cả trái đã có trong server và trái mới respawn)
+        if getgenv().NghungConfig.FindFruit then
+            if (os.clock() - lastFruitSpawnScan) > 0.6 then
+                lastFruitSpawnScan = os.clock()
+                cachedFruit, cachedFruitPos, cachedFruitCount = findSpawnedFruits()
+            end
+
+            if cachedFruit and cachedFruitPos then
+                activeMobList = {}
+                primaryMob = nil
+                collectFruit(cachedFruit, cachedFruitPos, seaNum)
+                StatusBar.Text = string.format("  %s  •  Tìm thấy %d trái • Đang nhặt: %s", seaName, cachedFruitCount, cachedFruit.Name)
+                continue
+            else
+                if not getgenv().NghungConfig.AutoFarm then
+                    StatusBar.Text = string.format("  %s  •  Đang chờ trái spawn/respawn...", seaName)
+                    continue
+                end
+            end
+        end
 
         if not getgenv().NghungConfig.AutoFarm then
             activeMobList = {}
@@ -1437,35 +1660,32 @@ task.spawn(function()
                 holdPosition()
                 StatusBar.Text = string.format("  %s  •  Lv.%d  •  Chưa hỗ trợ mốc này", seaName, level)
             else
-                local questStatus, isCompleted, curCount, reqCount = evaluateQuestThreeState(q.QuestName)
+                local qStatus, isDone, curCount, reqCount = evaluateQuestComplete(q.QuestName)
 
-                -- Chỉ nhận NV mới khi CHẮC CHẮN chưa có ("NO") hoặc đã hoàn thành ("YES" + isCompleted)
-                -- Khi trạng thái là "UNKNOWN" hoặc đang làm dở ("YES" + not isCompleted) -> giữ farm tại bãi, không bỏ bãi
-                local shouldFetchQuest = getgenv().NghungConfig.AutoAcceptQuest
-                    and ((questStatus == "NO") or (questStatus == "YES" and isCompleted))
+                -- Chỉ đi nhận NV khi:
+                -- + AutoAcceptQuest bật
+                -- + Trạng thái là "NO" (chưa có NV) HOẶC ("YES" và đã hoàn thành đủ số lượng)
+                -- + Không chạy về NPC nếu đang làm dở hoặc đang "UNKNOWN" (đang chờ xác nhận / nháy UI)
+                local needQuest = getgenv().NghungConfig.AutoAcceptQuest
+                    and ((qStatus == "NO") or (qStatus == "YES" and isDone))
 
-                if shouldFetchQuest then
+                if needQuest then
                     activeMobList = {}
                     primaryMob = nil
                     StatusBar.Text = string.format("  Lv.%d  •  Nhận NV: %s", level, q.QuestName)
                     moveTo(q.NPCPos + Vector3.new(0, 3, 0), seaNum)
+
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
                     if root and (root.Position - q.NPCPos).Magnitude < 18 then
                         holdPosition()
                         local commF = getCommF()
-                        local invokedOk = false
                         if commF then
-                            local ok = pcall(function()
+                            pcall(function()
                                 commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
-                            invokedOk = ok
-                        end
-                        if invokedOk then
-                            questMemory.QuestName = q.QuestName
-                            questMemory.AcceptedAt = os.clock()
-                            questMemory.PendingAccept = true
-                            task.wait(0.35)
+                            markQuestAcceptRequested(q.QuestName)
+                            task.wait(0.2)
                             moveTo(q.MobPos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
                         end
                     end
@@ -1473,29 +1693,37 @@ task.spawn(function()
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
                     local target, mobList = findEnemies(q.Enemies, q.MobPos)
-                    local progText = (reqCount and reqCount > 0)
-                        and string.format(" [%d/%d]", curCount or 0, reqCount)
-                        or (questStatus == "UNKNOWN" and " [?]" or "")
+
+                    local stateTag = ""
+                    if reqCount and reqCount > 0 then
+                        stateTag = string.format(" [%d/%d]", curCount or 0, reqCount)
+                    elseif qStatus == "UNKNOWN" then
+                        stateTag = " [CHK]"
+                    elseif qStatus == "YES" then
+                        stateTag = " [NV]"
+                    end
 
                     if target and isRealAliveMob(target) then
                         primaryMob = target
                         activeMobList = mobList
                         local realTargetPos = target.HumanoidRootPart.Position
-                        bringMobs(mobList, realTargetPos, q.MobPos.Y)
-                        local safeY = math.max(getGroundY(realTargetPos, q.MobPos.Y), q.MobPos.Y)
-                        moveTo(Vector3.new(realTargetPos.X, safeY + getgenv().NghungConfig.FarmHeight, realTargetPos.Z), seaNum)
+                        bringMobs(mobList, realTargetPos)
+                        moveTo(Vector3.new(realTargetPos.X, realTargetPos.Y + getgenv().NghungConfig.FarmHeight, realTargetPos.Z), seaNum)
                         equipWeapon(getgenv().NghungConfig.WeaponType)
-                        StatusBar.Text = string.format("  Lv.%d  •  %s%s (%d)", level, q.Enemies[1], progText, #mobList)
+                        if root and (root.Position - realTargetPos).Magnitude <= getgenv().NghungConfig.ReachRadius then
+                            doFastAttack(mobList, primaryMob)
+                        end
+                        StatusBar.Text = string.format("  Lv.%d  •  %s%s (%d)", level, q.Enemies[1], stateTag, #mobList)
                     else
                         primaryMob = nil
                         activeMobList = {}
                         local waitPos = q.MobPos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0)
-                        if root and (root.Position - waitPos).Magnitude > 14 then
-                            StatusBar.Text = string.format("  Tới bãi %s%s", q.Enemies[1], progText)
+                        if root and (root.Position - waitPos).Magnitude > 12 then
+                            StatusBar.Text = string.format("  Tới bãi %s%s", q.Enemies[1], stateTag)
                             moveTo(waitPos, seaNum)
                         else
                             holdPosition()
-                            StatusBar.Text = string.format("  Chờ quái%s...", progText)
+                            StatusBar.Text = string.format("  Chờ quái%s...", stateTag)
                         end
                     end
                 end
