@@ -1,8 +1,9 @@
 --========================================================--
 --               Nghung Hub by Nghung [Premium]           --
---  Complete Upgrade: Visual Polish, Smooth UI Effects,    --
---  Random Fruit, Find Fruit on Server/Respawn,           --
---  Full Three-State Quest Engine (YES / NO / UNKNOWN)    --
+--  Complete Upgrade: Toast Notification (Bottom-Right),  --
+--  Fruit Names in Status + Collect Status,               --
+--  Exact Quest Progress Check (Never Leave Unfinished),  --
+--  Random Fruit, Find Fruit on Server/Respawn           --
 --========================================================--
 
 if not game:IsLoaded() then
@@ -48,9 +49,9 @@ getgenv().NghungConfig = {
 }
 
 -- Quản lý nhiệm vụ chặt chẽ theo 3 trạng thái:
--- "YES"     : Xác nhận đang có nhiệm vụ (kèm tiến độ cur/req hoặc khung NV đang mở)
--- "NO"      : Chưa có nhiệm vụ (hoặc nhiệm vụ trước đó đã hoàn thành/bị hủy/hết hạn)
--- "UNKNOWN" : Chưa thể kết luận chắc chắn (ví dụ vừa gửi yêu cầu nhận NV hoặc UI vừa đổi trạng thái)
+-- "YES"     : Đang có nhiệm vụ (đã đọc tiến độ cur/req hoặc xác nhận đang làm)
+-- "NO"      : Chưa có nhiệm vụ (chưa nhận hoặc đã hoàn thành đủ số lượng)
+-- "UNKNOWN" : Chưa thể kết luận chắc chắn (vừa bấm nhận NV hoặc UI đang cập nhật)
 local questState = {
     Name = nil,
     Status = "NO",
@@ -93,6 +94,184 @@ local function getCommF()
     return remotes and remotes:FindFirstChild("CommF_") or nil
 end
 
+--========================================================--
+--         UI SETUP (POLISHED GLASS + BOTTOM-RIGHT TOAST) --
+--========================================================--
+local guiParent = pcall(function() return CoreGui.Name end) and CoreGui or playerGui
+for _, name in ipairs({
+    "NghungHubUI", "NghungHubV2", "NghungHubV3", "NghungHubV4",
+    "NghungHubPremium", "NghungBananaHub", "NghungBananaHubV6",
+    "NghungBananaHubV7", "NghungGlassHubV8", "NghungGlassHubV9", "NghungGlassHubV10"
+}) do
+    local old = guiParent:FindFirstChild(name)
+    if old then old:Destroy() end
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "NghungHubPremium"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = guiParent
+
+local GlassBg = Color3.fromRGB(16, 19, 27)
+local GlassPanel = Color3.fromRGB(26, 31, 43)
+local Accent = Color3.fromRGB(92, 206, 255)
+local AccentPurple = Color3.fromRGB(146, 128, 255)
+local AccentSoft = Color3.fromRGB(58, 136, 208)
+local TextMain = Color3.fromRGB(246, 249, 255)
+local TextSub = Color3.fromRGB(164, 176, 198)
+local StrokeCol = Color3.fromRGB(255, 255, 255)
+
+-- Khung thông báo góc dưới bên phải kiểu Banana Hub (AVT + Tên script + Tiêu đề + Nội dung)
+local ToastHolder = Instance.new("Frame")
+ToastHolder.Size = UDim2.new(0, 310, 1, -20)
+ToastHolder.Position = UDim2.new(1, -322, 0, 10)
+ToastHolder.BackgroundTransparency = 1
+ToastHolder.BorderSizePixel = 0
+ToastHolder.Parent = ScreenGui
+
+local toastLayout = Instance.new("UIListLayout", ToastHolder)
+toastLayout.Padding = UDim.new(0, 8)
+toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+toastLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+
+local function getPlayerAvatarUrl()
+    local ok, url = pcall(function()
+        return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+    end)
+    return (ok and url) or "rbxasset://textures/ui/GuiImagePlaceholder.png"
+end
+
+local cachedAvatarUrl = getPlayerAvatarUrl()
+
+local function notifyBanner(titleText, bodyText, accentColor, duration)
+    local dur = duration or 4.0
+    local badgeColor = accentColor or Accent
+
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(0, 304, 0, 74)
+    card.Position = UDim2.new(1, 320, 0, 0)
+    card.BackgroundColor3 = GlassBg
+    card.BackgroundTransparency = 0.14
+    card.BorderSizePixel = 0
+    card.ClipsDescendants = true
+    card.Parent = ToastHolder
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 11)
+
+    local cardGrad = Instance.new("UIGradient", card)
+    cardGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 34, 52)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 17, 26))
+    })
+    cardGrad.Rotation = 120
+
+    local cStroke = Instance.new("UIStroke", card)
+    cStroke.Color = badgeColor
+    cStroke.Transparency = 0.35
+    cStroke.Thickness = 1.3
+
+    local leftBar = Instance.new("Frame")
+    leftBar.Size = UDim2.new(0, 4, 1, -12)
+    leftBar.Position = UDim2.new(0, 6, 0, 6)
+    leftBar.BackgroundColor3 = badgeColor
+    leftBar.BorderSizePixel = 0
+    leftBar.Parent = card
+    Instance.new("UICorner", leftBar).CornerRadius = UDim.new(1, 0)
+
+    local avtFrame = Instance.new("Frame")
+    avtFrame.Size = UDim2.new(0, 44, 0, 44)
+    avtFrame.Position = UDim2.new(0, 16, 0.5, -22)
+    avtFrame.BackgroundColor3 = GlassPanel
+    avtFrame.BorderSizePixel = 0
+    avtFrame.Parent = card
+    Instance.new("UICorner", avtFrame).CornerRadius = UDim.new(0, 9)
+    local avtStroke = Instance.new("UIStroke", avtFrame)
+    avtStroke.Color = badgeColor
+    avtStroke.Transparency = 0.45
+    avtStroke.Thickness = 1.2
+
+    local avtImg = Instance.new("ImageLabel")
+    avtImg.Size = UDim2.new(1, -2, 1, -2)
+    avtImg.Position = UDim2.new(0, 1, 0, 1)
+    avtImg.BackgroundTransparency = 1
+    avtImg.Image = cachedAvatarUrl
+    avtImg.Parent = avtFrame
+    Instance.new("UICorner", avtImg).CornerRadius = UDim.new(0, 8)
+
+    local hubTag = Instance.new("TextLabel")
+    hubTag.Size = UDim2.new(1, -74, 0, 14)
+    hubTag.Position = UDim2.new(0, 68, 0, 8)
+    hubTag.BackgroundTransparency = 1
+    hubTag.Text = "Nghung Hub [Premium]"
+    hubTag.TextColor3 = badgeColor
+    hubTag.Font = Enum.Font.GothamBold
+    hubTag.TextSize = 10
+    hubTag.TextXAlignment = Enum.TextXAlignment.Left
+    hubTag.Parent = card
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -74, 0, 17)
+    titleLbl.Position = UDim2.new(0, 68, 0, 21)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Text = tostring(titleText or "Thông báo")
+    titleLbl.TextColor3 = TextMain
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.TextSize = 12
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    titleLbl.Parent = card
+
+    local bodyLbl = Instance.new("TextLabel")
+    bodyLbl.Size = UDim2.new(1, -74, 0, 28)
+    bodyLbl.Position = UDim2.new(0, 68, 0, 38)
+    bodyLbl.BackgroundTransparency = 1
+    bodyLbl.Text = tostring(bodyText or "")
+    bodyLbl.TextColor3 = TextSub
+    bodyLbl.Font = Enum.Font.Gotham
+    bodyLbl.TextSize = 11
+    bodyLbl.TextWrapped = true
+    bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
+    bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
+    bodyLbl.Parent = card
+
+    local progBg = Instance.new("Frame")
+    progBg.Size = UDim2.new(1, -16, 0, 2)
+    progBg.Position = UDim2.new(0, 8, 1, -3)
+    progBg.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    progBg.BackgroundTransparency = 0.88
+    progBg.BorderSizePixel = 0
+    progBg.Parent = card
+
+    local progFill = Instance.new("Frame")
+    progFill.Size = UDim2.new(1, 0, 1, 0)
+    progFill.BackgroundColor3 = badgeColor
+    progFill.BorderSizePixel = 0
+    progFill.Parent = progBg
+
+    task.spawn(function()
+        TweenService:Create(card, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            Position = UDim2.new(0, 0, 0, 0)
+        }):Play()
+        TweenService:Create(progFill, TweenInfo.new(dur, Enum.EasingStyle.Linear), {
+            Size = UDim2.new(0, 0, 1, 0)
+        }):Play()
+        task.wait(dur)
+        if card and card.Parent then
+            local outTween = TweenService:Create(card, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                BackgroundTransparency = 1
+            })
+            outTween:Play()
+            outTween.Completed:Wait()
+            if card and card.Parent then
+                card:Destroy()
+            end
+        end
+    end)
+end
+
+--========================================================--
+--         QUEST SCANNER & STRICT PROGRESS ENGINE         --
+--========================================================--
 -- Trích xuất tiến độ nhiệm vụ dạng a/b từ một container UI
 local function extractQuestProgress(container)
     if not container or not container:IsA("GuiObject") then
@@ -143,7 +322,7 @@ local function extractQuestProgress(container)
     return bestCur, bestReq, bestText
 end
 
--- Quét toàn bộ khung nhiệm vụ trong PlayerGui
+-- Quét toàn bộ khung nhiệm vụ trong PlayerGui (kể cả khi tên frame/label đổi theo ngôn ngữ)
 local function scanQuestGui()
     local rootsToCheck = {}
 
@@ -185,6 +364,27 @@ local function scanQuestGui()
         end
     end
 
+    -- Quét dự phòng toàn PlayerGui nếu game đặt khung nhiệm vụ ở tên khác
+    if not anyVisibleFrame then
+        for _, obj in ipairs(playerGui:GetDescendants()) do
+            if obj:IsA("TextLabel") and obj.Visible and typeof(obj.Text) == "string" then
+                local txt = obj.Text
+                local cur, req = string.match(txt, "%((%d+)%s*/%s*(%d+)%)")
+                if not cur then
+                    cur, req = string.match(txt, "(%d+)%s*/%s*(%d+)")
+                end
+                if cur and req then
+                    local cNum, rNum = tonumber(cur), tonumber(req)
+                    local lower = string.lower(txt)
+                    if cNum and rNum and rNum > 0 and rNum <= 100 and cNum <= rNum
+                        and (string.find(lower, "đánh bại", 1, true) or string.find(lower, "defeat", 1, true) or string.find(lower, "nhiệm vụ", 1, true) or string.find(lower, "quest", 1, true)) then
+                        return "PROGRESS", cNum, rNum, txt
+                    end
+                end
+            end
+        end
+    end
+
     if anyVisibleFrame then
         return "VISIBLE_NO_PROGRESS", nil, nil, nil
     end
@@ -215,7 +415,9 @@ local function markQuestAcceptRequested(questName)
     questState.Status = "UNKNOWN"
 end
 
--- Bộ kiểm tra nhiệm vụ hoàn chỉnh 3 trạng thái: "YES" / "NO" / "UNKNOWN"
+-- Bộ kiểm tra nhiệm vụ hoàn chỉnh 3 trạng thái:
+-- Chỉ coi là đã xong nhiệm vụ khi cur >= req (hoặc nhiệm vụ trước đó đã đủ số lượng và kết thúc)
+-- Tuyệt đối không kết luận xong NV khi đang làm dở (cur < req) hoặc đang chờ cập nhật
 local function evaluateQuestComplete(expectedQuestName)
     local now = os.clock()
 
@@ -248,7 +450,7 @@ local function evaluateQuestComplete(expectedQuestName)
     if guiMode == "VISIBLE_NO_PROGRESS" then
         questState.LastConfirmedActiveAt = now
         questState.AwaitingAcceptConfirm = false
-        if questState.Completed and (now - questState.LastCompletedAt) < 2.0 then
+        if questState.Completed and (now - questState.LastCompletedAt) < 1.5 then
             questState.Status = "YES"
             return "YES", true, questState.Cur, questState.Req
         end
@@ -257,21 +459,29 @@ local function evaluateQuestComplete(expectedQuestName)
     end
 
     -- Khi khung nhiệm vụ đang ẩn ("HIDDEN"):
-    -- 1. Nếu vừa bấm nhận NV trong vòng 6s -> đang chờ game cập nhật UI -> "UNKNOWN"
+    -- 1. Nếu trước đó đang làm nhiệm vụ và chưa đủ số lượng (cur < req):
+    --    + Nếu vừa thấy tiến độ trong vòng 25s -> vẫn đang làm dở (chưa xong NV) -> giữ "YES" (chưa xong)
+    if questState.Cur and questState.Req and (questState.Cur < questState.Req) then
+        if (now - questState.LastVisibleProgressAt) <= 25.0 then
+            questState.Status = "YES"
+            return "YES", false, questState.Cur, questState.Req
+        end
+    end
+
+    -- 2. Nếu vừa bấm nhận NV trong vòng 6s -> đang chờ game cập nhật UI -> "UNKNOWN"
     if questState.AwaitingAcceptConfirm then
         if (now - questState.AcceptRequestedAt) <= 6.0 then
             questState.Status = "UNKNOWN"
             return "UNKNOWN", false, questState.Cur, questState.Req
         else
-            -- Quá 6s mà vẫn không hiện NV -> coi như nhận chưa thành công, cho phép thử nhận lại
             questState.AwaitingAcceptConfirm = false
             questState.Status = "NO"
             return "NO", false, nil, nil
         end
     end
 
-    -- 2. Nếu trước đó nhiệm vụ đã hoàn thành (cur >= req) rồi UI ẩn đi -> đã nộp/xong NV -> "NO"
-    if questState.Completed and (now - questState.LastCompletedAt) >= 0.4 then
+    -- 3. Nếu trước đó nhiệm vụ đã hoàn thành đủ số lượng (cur >= req) -> đã xong NV -> "NO" để nhận NV tiếp
+    if questState.Completed and (now - questState.LastCompletedAt) >= 0.3 then
         questState.Completed = false
         questState.Cur = nil
         questState.Req = nil
@@ -279,8 +489,8 @@ local function evaluateQuestComplete(expectedQuestName)
         return "NO", false, nil, nil
     end
 
-    -- 3. Nếu trước đó đang làm dở và mới ẩn trong vòng 12s (nháy frame/đổi text) -> "UNKNOWN"
-    if questState.LastVisibleProgressAt > 0 and (now - questState.LastVisibleProgressAt) <= 12.0 then
+    -- 4. Nếu vừa có khung NV hiển thị trong vòng 10s -> "UNKNOWN"
+    if questState.LastVisibleProgressAt > 0 and (now - questState.LastVisibleProgressAt) <= 10.0 then
         questState.Status = "UNKNOWN"
         return "UNKNOWN", false, questState.Cur, questState.Req
     end
@@ -330,6 +540,14 @@ end
 --========================================================--
 --         FRUIT SCANNER (SERVER & RESPAWN) + RANDOM       --
 --========================================================--
+local function cleanFruitName(rawName)
+    local s = tostring(rawName or "Fruit")
+    s = string.gsub(s, "%s*Fruit%s*$", "")
+    s = string.gsub(s, "^%s+", "")
+    s = string.gsub(s, "%s+$", "")
+    return s ~= "" and s or tostring(rawName)
+end
+
 local function isFruitObject(obj)
     if not obj then return false end
     if obj:IsA("Tool") then
@@ -365,13 +583,13 @@ local function findSpawnedFruits()
     local bestFruit = nil
     local bestPos = nil
     local bestDist = math.huge
-    local totalCount = 0
+    local fruitNames = {}
 
     for _, obj in ipairs(workspace:GetDescendants()) do
         if isFruitObject(obj) and not obj:IsDescendantOf(char or workspace) then
             local pos = getFruitAnchorPos(obj)
             if pos and pos.Y > -500 then
-                totalCount += 1
+                table.insert(fruitNames, cleanFruitName(obj.Name))
                 local d = (pos - refPos).Magnitude
                 if d < bestDist then
                     bestDist = d
@@ -382,7 +600,7 @@ local function findSpawnedFruits()
         end
     end
 
-    return bestFruit, bestPos, totalCount
+    return bestFruit, bestPos, fruitNames
 end
 
 local function collectFruit(fruitObj, fruitPos, seaNum)
@@ -413,24 +631,35 @@ end
 
 local function tryRandomFruit()
     local commF = getCommF()
-    if not commF then return false, "Không tìm thấy CommF_" end
-
-    local attempts = {
-        { "Cousin", "Buy" },
-        { "Cousin" },
-        { "RandomFruit" }
-    }
-
-    for _, args in ipairs(attempts) do
-        local ok, res = pcall(function()
-            return commF:InvokeServer(table.unpack(args))
-        end)
-        if ok and res ~= false then
-            return true, tostring(res or "Đã quay trái")
-        end
+    if not commF then
+        return false, "Không tìm thấy Remote (CommF_)"
     end
 
-    return false, "Chưa đủ điều kiện / đang hồi"
+    local ok, res = pcall(function()
+        return commF:InvokeServer("Cousin", "Buy")
+    end)
+
+    if not ok then
+        return false, "Lỗi kết nối server hoặc chưa đủ điều kiện quay trái"
+    end
+
+    if res == false or res == nil then
+        return false, "Chưa đủ tiền (Beli) hoặc chưa hết thời gian hồi quay trái"
+    end
+
+    local resStr = tostring(res)
+    local lower = string.lower(resStr)
+    if string.find(lower, "wait", 1, true) or string.find(lower, "cooldown", 1, true) or string.find(lower, "time", 1, true) then
+        return false, "Chưa hết thời gian chờ quay trái"
+    end
+    if string.find(lower, "beli", 1, true) or string.find(lower, "money", 1, true) or string.find(lower, "afford", 1, true) then
+        return false, "Chưa đủ tiền Beli để quay trái"
+    end
+    if string.find(lower, "level", 1, true) then
+        return false, "Chưa đủ cấp độ để quay trái"
+    end
+
+    return true, "Nhận được trái: " .. cleanFruitName(resStr)
 end
 
 --========================================================--
@@ -1154,31 +1383,6 @@ end
 --========================================================--
 --      Nghung Hub by Nghung [Premium] - POLISHED UI      --
 --========================================================--
-local guiParent = pcall(function() return CoreGui.Name end) and CoreGui or playerGui
-for _, name in ipairs({
-    "NghungHubUI", "NghungHubV2", "NghungHubV3", "NghungHubV4",
-    "NghungHubPremium", "NghungBananaHub", "NghungBananaHubV6",
-    "NghungBananaHubV7", "NghungGlassHubV8", "NghungGlassHubV9", "NghungGlassHubV10"
-}) do
-    local old = guiParent:FindFirstChild(name)
-    if old then old:Destroy() end
-end
-
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "NghungHubPremium"
-ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = guiParent
-
-local GlassBg = Color3.fromRGB(16, 19, 27)
-local GlassPanel = Color3.fromRGB(26, 31, 43)
-local Accent = Color3.fromRGB(92, 206, 255)
-local AccentPurple = Color3.fromRGB(146, 128, 255)
-local AccentSoft = Color3.fromRGB(58, 136, 208)
-local TextMain = Color3.fromRGB(246, 249, 255)
-local TextSub = Color3.fromRGB(164, 176, 198)
-local StrokeCol = Color3.fromRGB(255, 255, 255)
-
 local ToggleBubble = Instance.new("TextButton")
 ToggleBubble.Size = UDim2.new(0, 44, 0, 44)
 ToggleBubble.Position = UDim2.new(0, 14, 0.24, 0)
@@ -1338,6 +1542,7 @@ StatusBar.Font = Enum.Font.GothamMedium
 StatusBar.TextSize = 11
 StatusBar.Text = "  Sẵn sàng"
 StatusBar.TextXAlignment = Enum.TextXAlignment.Left
+StatusBar.TextTruncate = Enum.TextTruncate.AtEnd
 StatusBar.Parent = Main
 Instance.new("UICorner", StatusBar).CornerRadius = UDim.new(0, 7)
 local stStroke = Instance.new("UIStroke", StatusBar)
@@ -1526,6 +1731,7 @@ local statsTab = makeTab("Stats")
 
 makeToggle(farmTab, "Auto Farm Level", getgenv().NghungConfig.AutoFarm, function(v)
     getgenv().NghungConfig.AutoFarm = v
+    notifyBanner("Auto Farm Level", v and "Đã bật tự động làm nhiệm vụ và đánh quái." or "Đã tắt Auto Farm Level.", v and Accent or TextSub, 3.0)
     if not v and not getgenv().NghungConfig.FindFruit then
         holdPosition()
     end
@@ -1539,16 +1745,27 @@ end)
 
 makeToggle(fruitTab, "Find Fruit (Server/Respawn)", getgenv().NghungConfig.FindFruit, function(v)
     getgenv().NghungConfig.FindFruit = v
-    if not v and not getgenv().NghungConfig.AutoFarm then
-        holdPosition()
+    if v then
+        notifyBanner("Find Fruit", "Đang quét trái trong server và theo dõi trái respawn.", Accent, 3.5)
+    else
+        notifyBanner("Find Fruit", "Đã tắt chế độ tìm và nhặt trái.", TextSub, 3.0)
+        if not getgenv().NghungConfig.AutoFarm then
+            holdPosition()
+        end
     end
 end)
 makeToggle(fruitTab, "Auto Random Fruit", getgenv().NghungConfig.AutoRandomFruit, function(v)
     getgenv().NghungConfig.AutoRandomFruit = v
+    notifyBanner("Auto Random Fruit", v and "Đã bật tự động quay trái định kỳ." or "Đã tắt tự động quay trái.", AccentPurple, 3.0)
 end)
 makeActionBtn(fruitTab, "Random Fruit Ngay", AccentPurple, function(btn)
     local ok, msg = tryRandomFruit()
-    StatusBar.Text = ok and ("  Random Fruit: " .. msg) or ("  Random Fruit: " .. msg)
+    StatusBar.Text = "  Random Fruit: " .. msg
+    if ok then
+        notifyBanner("Random Fruit Thành Công", msg, Accent, 4.5)
+    else
+        notifyBanner("Random Fruit Thất Bại", msg, Color3.fromRGB(255, 112, 125), 4.5)
+    end
 end)
 
 makeToggle(combatTab, "Fast Attack", getgenv().NghungConfig.FastAttack, function(v)
@@ -1596,6 +1813,7 @@ task.spawn(function()
             local ok, msg = tryRandomFruit()
             if ok then
                 StatusBar.Text = "  Auto Random Fruit: " .. msg
+                notifyBanner("Auto Random Fruit", msg, Accent, 4.5)
             end
         end
     end
@@ -1614,7 +1832,8 @@ end)
 
 -- Theo dõi trái spawn mới theo thời gian thực khi server / đảo respawn trái
 local lastFruitSpawnScan = 0
-local cachedFruit, cachedFruitPos, cachedFruitCount = nil, nil, 0
+local cachedFruit, cachedFruitPos, cachedFruitNames = nil, nil, {}
+local lastNotifiedFruitSig = ""
 
 workspace.DescendantAdded:Connect(function(obj)
     if getgenv().NghungConfig.FindFruit and isFruitObject(obj) then
@@ -1627,52 +1846,60 @@ task.spawn(function()
         local seaNum, seaName = getCurrentSea()
         local level = getLevel()
 
-        -- Ưu tiên Find Fruit khi bật (quét cả trái đã có trong server và trái mới respawn)
-        if getgenv().NghungConfig.FindFruit then
-            if (os.clock() - lastFruitSpawnScan) > 0.6 then
-                lastFruitSpawnScan = os.clock()
-                cachedFruit, cachedFruitPos, cachedFruitCount = findSpawnedFruits()
+        -- Quét danh sách trái hiện có trong server/đảo
+        if (os.clock() - lastFruitSpawnScan) > 0.6 then
+            lastFruitSpawnScan = os.clock()
+            cachedFruit, cachedFruitPos, cachedFruitNames = findSpawnedFruits()
+            local sig = table.concat(cachedFruitNames, ", ")
+            if #cachedFruitNames > 0 and sig ~= lastNotifiedFruitSig then
+                lastNotifiedFruitSig = sig
+                notifyBanner("Phát Hiện Trái Ác Quỷ", "Có trái: " .. sig, Accent, 4.5)
+            elseif #cachedFruitNames == 0 then
+                lastNotifiedFruitSig = ""
             end
+        end
 
-            if cachedFruit and cachedFruitPos then
-                activeMobList = {}
-                primaryMob = nil
-                collectFruit(cachedFruit, cachedFruitPos, seaNum)
-                StatusBar.Text = string.format("  %s  •  Tìm thấy %d trái • Đang nhặt: %s", seaName, cachedFruitCount, cachedFruit.Name)
-                continue
-            else
-                if not getgenv().NghungConfig.AutoFarm then
-                    StatusBar.Text = string.format("  %s  •  Đang chờ trái spawn/respawn...", seaName)
-                    continue
-                end
-            end
+        local fruitListText = (#cachedFruitNames > 0) and (" • Trái: " .. table.concat(cachedFruitNames, ", ")) or ""
+
+        -- Nếu bật Find Fruit và có trái spawn: đi nhặt và báo rõ trong status + thông báo
+        if getgenv().NghungConfig.FindFruit and cachedFruit and cachedFruitPos then
+            activeMobList = {}
+            primaryMob = nil
+            local currentFruitName = cleanFruitName(cachedFruit.Name)
+            collectFruit(cachedFruit, cachedFruitPos, seaNum)
+            StatusBar.Text = string.format("  %s • Đang đi nhặt: %s%s", seaName, currentFruitName, fruitListText)
+            continue
         end
 
         if not getgenv().NghungConfig.AutoFarm then
             activeMobList = {}
             primaryMob = nil
-            StatusBar.Text = string.format("  %s  •  Lv.%d  •  Pts: %d  •  Tạm dừng", seaName, level, getStatPoints())
+            if getgenv().NghungConfig.FindFruit then
+                StatusBar.Text = string.format("  %s • Chờ trái spawn/respawn%s", seaName, fruitListText)
+            else
+                StatusBar.Text = string.format("  %s • Lv.%d • Pts: %d%s", seaName, level, getStatPoints(), fruitListText)
+            end
         else
             local q = getQuestData(level, seaNum)
             if not q then
                 activeMobList = {}
                 primaryMob = nil
                 holdPosition()
-                StatusBar.Text = string.format("  %s  •  Lv.%d  •  Chưa hỗ trợ mốc này", seaName, level)
+                StatusBar.Text = string.format("  %s • Lv.%d • Chưa hỗ trợ mốc này%s", seaName, level, fruitListText)
             else
                 local qStatus, isDone, curCount, reqCount = evaluateQuestComplete(q.QuestName)
 
-                -- Chỉ đi nhận NV khi:
+                -- Chỉ đi nhận NV mới khi:
                 -- + AutoAcceptQuest bật
-                -- + Trạng thái là "NO" (chưa có NV) HOẶC ("YES" và đã hoàn thành đủ số lượng)
-                -- + Không chạy về NPC nếu đang làm dở hoặc đang "UNKNOWN" (đang chờ xác nhận / nháy UI)
+                -- + Trạng thái là "NO" (chưa có NV hoặc đã hoàn thành đủ số lượng trước đó)
+                -- + Không rời bãi về NPC khi đang làm dở (isDone == false) hoặc đang "UNKNOWN"
                 local needQuest = getgenv().NghungConfig.AutoAcceptQuest
                     and ((qStatus == "NO") or (qStatus == "YES" and isDone))
 
                 if needQuest then
                     activeMobList = {}
                     primaryMob = nil
-                    StatusBar.Text = string.format("  Lv.%d  •  Nhận NV: %s", level, q.QuestName)
+                    StatusBar.Text = string.format("  Lv.%d • Nhận NV: %s%s", level, q.QuestName, fruitListText)
                     moveTo(q.NPCPos + Vector3.new(0, 3, 0), seaNum)
 
                     local char = player.Character
@@ -1713,23 +1940,27 @@ task.spawn(function()
                         if root and (root.Position - realTargetPos).Magnitude <= getgenv().NghungConfig.ReachRadius then
                             doFastAttack(mobList, primaryMob)
                         end
-                        StatusBar.Text = string.format("  Lv.%d  •  %s%s (%d)", level, q.Enemies[1], stateTag, #mobList)
+                        StatusBar.Text = string.format("  Lv.%d • %s%s (%d)%s", level, q.Enemies[1], stateTag, #mobList, fruitListText)
                     else
                         primaryMob = nil
                         activeMobList = {}
                         local waitPos = q.MobPos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0)
                         if root and (root.Position - waitPos).Magnitude > 12 then
-                            StatusBar.Text = string.format("  Tới bãi %s%s", q.Enemies[1], stateTag)
+                            StatusBar.Text = string.format("  Tới bãi %s%s%s", q.Enemies[1], stateTag, fruitListText)
                             moveTo(waitPos, seaNum)
                         else
                             holdPosition()
-                            StatusBar.Text = string.format("  Chờ quái%s...", stateTag)
+                            StatusBar.Text = string.format("  Chờ quái%s...%s", stateTag, fruitListText)
                         end
                     end
                 end
             end
         end
     end
+end)
+
+task.delay(0.6, function()
+    notifyBanner("Đã Tải Xong", "Chào " .. player.Name .. ", sẵn sàng sử dụng.", Accent, 3.5)
 end)
 
 print("[Nghung Hub by Nghung [Premium]] loaded")
