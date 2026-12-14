@@ -1,6 +1,7 @@
 --========================================================--
 --               Nghung Hub by Nghung [Premium]           --
---  Strict Quest Completion Lock + Anti-Rubberband Tween  --
+--  Three-State Quest Check (Yes / No / Unknown)          --
+--  Dynamic Quest GUI Scanner + Anti-Rubberband Tween     --
 --  Full Sea 1 / Sea 2 / Sea 3 Portal & NPC Travel        --
 --========================================================--
 
@@ -44,13 +45,13 @@ getgenv().NghungConfig = {
     BringDistance = 260
 }
 
--- Khóa chặt nhiệm vụ: CHỈ mở khóa khi đã đủ số lượng hoặc lên cấp sang nhiệm vụ mới
-local questTracker = {
-    ActiveQuestName = nil,
-    IsLocked = false,
-    CompletedConfirmedAt = 0,
-    LastAcceptedAt = 0,
-    LastSeenAt = 0
+-- Quản lý trạng thái nhiệm vụ theo ba trạng thái: "YES" (đang có), "NO" (không có), "UNKNOWN" (chưa rõ)
+local questMemory = {
+    QuestName = nil,
+    AcceptedAt = 0,
+    ConfirmedActiveAt = 0,
+    PendingAccept = false,
+    LastSeenQuestText = nil
 }
 
 --========================================================--
@@ -81,88 +82,159 @@ local function getCommF()
     return remotes and remotes:FindFirstChild("CommF_") or nil
 end
 
--- Đọc tiến độ nhiệm vụ trực tiếp từ UI (hỗ trợ cả tiếng Anh và tiếng Việt như "4/8", "(4/8)")
-local function readQuestCounterFromGui()
-    local questContainer = playerGui:FindFirstChild("QuestContainer")
-    if questContainer and questContainer:IsA("GuiObject") and questContainer.Visible then
-        for _, obj in ipairs(questContainer:GetDescendants()) do
-            if obj:IsA("TextLabel") and obj.Visible and typeof(obj.Text) == "string" then
-                local cur, req = string.match(obj.Text, "%((%d+)%s*/%s*(%d+)%)")
-                if not cur then
-                    cur, req = string.match(obj.Text, "(%d+)%s*/%s*(%d+)")
-                end
-                if cur and req then
-                    return tonumber(cur), tonumber(req), true
+-- Hàm dò chuỗi a/b từ một container UI bất kỳ, ưu tiên dòng có từ khóa nhiệm vụ / quái
+local function extractQuestProgressFromContainer(container)
+    if not container or not container:IsA("GuiObject") then
+        return nil, nil, nil
+    end
+
+    local bestCur, bestReq, bestText = nil, nil, nil
+    local bestScore = -1
+
+    for _, obj in ipairs(container:GetDescendants()) do
+        if obj:IsA("TextLabel") and obj.Visible and typeof(obj.Text) == "string" then
+            local txt = obj.Text
+            local cur, req = string.match(txt, "%((%d+)%s*/%s*(%d+)%)")
+            if not cur then
+                cur, req = string.match(txt, "(%d+)%s*/%s*(%d+)")
+            end
+            if cur and req then
+                local cNum = tonumber(cur)
+                local rNum = tonumber(req)
+                if cNum and rNum and rNum > 0 and rNum <= 100 and cNum <= rNum then
+                    local lower = string.lower(txt)
+                    local parentName = obj.Parent and string.lower(obj.Parent.Name) or ""
+                    local score = 1
+                    if string.find(lower, "quest", 1, true)
+                        or string.find(lower, "nhiệm vụ", 1, true)
+                        or string.find(lower, "defeat", 1, true)
+                        or string.find(lower, "đánh bại", 1, true)
+                        or string.find(lower, "kill", 1, true)
+                        or string.find(parentName, "quest", 1, true) then
+                        score = 10
+                    end
+                    -- Loại trừ các chuỗi chỉ số máu/năng lượng/kinh nghiệm dạng số lớn
+                    if not string.find(lower, "máu", 1, true)
+                        and not string.find(lower, "năng lượng", 1, true)
+                        and not string.find(lower, "exp", 1, true)
+                        and score > bestScore then
+                        bestScore = score
+                        bestCur = cNum
+                        bestReq = rNum
+                        bestText = txt
+                    end
                 end
             end
         end
+    end
+
+    return bestCur, bestReq, bestText
+end
+
+-- Dò động các khung nhiệm vụ trong PlayerGui (không fix cứng 1 đường dẫn duy nhất)
+local function scanQuestGui()
+    local rootsToCheck = {}
+
+    local questContainer = playerGui:FindFirstChild("QuestContainer")
+    if questContainer then
+        table.insert(rootsToCheck, questContainer)
     end
 
     local mainGui = playerGui:FindFirstChild("Main")
-    local questFrame = mainGui and mainGui:FindFirstChild("Quest")
-    if questFrame and questFrame:IsA("GuiObject") and questFrame.Visible then
-        for _, obj in ipairs(questFrame:GetDescendants()) do
-            if obj:IsA("TextLabel") and obj.Visible and typeof(obj.Text) == "string" then
-                local cur, req = string.match(obj.Text, "%((%d+)%s*/%s*(%d+)%)")
-                if not cur then
-                    cur, req = string.match(obj.Text, "(%d+)%s*/%s*(%d+)")
-                end
-                if cur and req then
-                    return tonumber(cur), tonumber(req), true
-                end
+    if mainGui then
+        local questFrame = mainGui:FindFirstChild("Quest")
+        if questFrame then
+            table.insert(rootsToCheck, questFrame)
+        end
+        for _, child in ipairs(mainGui:GetChildren()) do
+            if child ~= questFrame and child:IsA("GuiObject") and string.find(string.lower(child.Name), "quest", 1, true) then
+                table.insert(rootsToCheck, child)
             end
         end
-        return 0, 0, true
     end
 
-    return nil, nil, false
+    for _, guiChild in ipairs(playerGui:GetChildren()) do
+        if guiChild ~= questContainer and guiChild ~= mainGui and guiChild:IsA("GuiObject") then
+            local nLower = string.lower(guiChild.Name)
+            if string.find(nLower, "quest", 1, true) or string.find(nLower, "nhiem", 1, true) then
+                table.insert(rootsToCheck, guiChild)
+            end
+        end
+    end
+
+    local anyVisibleQuestGui = false
+    for _, rootObj in ipairs(rootsToCheck) do
+        if rootObj:IsA("GuiObject") and rootObj.Visible then
+            anyVisibleQuestGui = true
+            local cur, req, rawTxt = extractQuestProgressFromContainer(rootObj)
+            if cur and req then
+                return "VISIBLE_PROGRESS", cur, req, rawTxt
+            end
+        end
+    end
+
+    if anyVisibleQuestGui then
+        return "VISIBLE_NO_COUNT", nil, nil, nil
+    end
+
+    return "HIDDEN", nil, nil, nil
 end
 
--- Trả về: (hasActiveQuest, isFinished, currentCount, requiredCount)
--- Nguyên tắc: Đang có NV và CHƯA ĐỦ SỐ LƯỢNG thì TUYỆT ĐỐI KHÔNG đi nhận NV lại
-local function getQuestState(expectedQuestName)
+-- Kiểm tra có thực sự đang ở gần NPC nhiệm vụ hoặc vừa nhận nhiệm vụ thành công hay không
+local function isQuestAcceptedAndActive(expectedQuestName)
+    local now = os.clock()
+    if questMemory.QuestName == expectedQuestName and questMemory.PendingAccept then
+        if (now - questMemory.AcceptedAt) <= 3.0 then
+            return true
+        end
+        questMemory.PendingAccept = false
+    end
+    return false
+end
+
+-- Phép kiểm tra 3 trạng thái:
+-- Trả về: status ("YES" | "NO" | "UNKNOWN"), isCompleted (boolean), cur (number|nil), req (number|nil)
+local function evaluateQuestThreeState(expectedQuestName)
     local now = os.clock()
 
-    if questTracker.ActiveQuestName ~= expectedQuestName then
-        questTracker.ActiveQuestName = expectedQuestName
-        questTracker.IsLocked = false
-        questTracker.CompletedConfirmedAt = 0
+    if questMemory.QuestName ~= expectedQuestName then
+        questMemory.QuestName = expectedQuestName
+        questMemory.AcceptedAt = 0
+        questMemory.ConfirmedActiveAt = 0
+        questMemory.PendingAccept = false
+        questMemory.LastSeenQuestText = nil
     end
 
-    local cur, req, guiVisible = readQuestCounterFromGui()
+    local guiState, cur, req, rawTxt = scanQuestGui()
 
-    if guiVisible then
-        questTracker.LastSeenAt = now
-        if cur and req and req > 0 then
-            if cur >= req then
-                questTracker.IsLocked = false
-                if questTracker.CompletedConfirmedAt == 0 then
-                    questTracker.CompletedConfirmedAt = now
-                end
-                return true, true, cur, req
-            else
-                questTracker.IsLocked = true
-                questTracker.CompletedConfirmedAt = 0
-                return true, false, cur, req
-            end
+    if guiState == "VISIBLE_PROGRESS" then
+        questMemory.ConfirmedActiveAt = now
+        questMemory.PendingAccept = false
+        questMemory.LastSeenQuestText = rawTxt
+        if cur >= req then
+            return "YES", true, cur, req
         else
-            questTracker.IsLocked = true
-            return true, false, 0, 0
+            return "YES", false, cur, req
         end
     end
 
-    -- Nếu vừa nhận NV xong hoặc UI đang chuyển cảnh ngắn (< 8s) mà chưa hoàn thành thì giữ khóa, KHÔNG đi nhận lại
-    if questTracker.IsLocked and (now - questTracker.LastAcceptedAt) < 8 then
-        return true, false, 0, 0
+    if guiState == "VISIBLE_NO_COUNT" then
+        questMemory.ConfirmedActiveAt = now
+        questMemory.PendingAccept = false
+        return "YES", false, nil, nil
     end
 
-    -- Nếu đã xác nhận hoàn thành trước đó và vừa nhận thưởng xong (< 1.5s) thì chờ ngắn rồi sang nhận NV mới
-    if questTracker.CompletedConfirmedAt > 0 and (now - questTracker.CompletedConfirmedAt) < 1.5 then
-        return true, true, 1, 1
+    -- guiState == "HIDDEN": UI nhiệm vụ không hiện rõ -> không vội gộp thành "NO"
+    if isQuestAcceptedAndActive(expectedQuestName) then
+        return "UNKNOWN", false, nil, nil
     end
 
-    questTracker.IsLocked = false
-    return false, false, 0, 0
+    -- Nếu trước đó đã xác nhận đang làm nhiệm vụ này và mới ẩn trong vài giây ngắn -> trạng thái là UNKNOWN (chưa biết), chưa kết luận là mất NV
+    if questMemory.ConfirmedActiveAt > 0 and (now - questMemory.ConfirmedActiveAt) < 4.5 then
+        return "UNKNOWN", false, nil, nil
+    end
+
+    return "NO", false, nil, nil
 end
 
 local function equipWeapon(preferredName)
@@ -1365,12 +1437,14 @@ task.spawn(function()
                 holdPosition()
                 StatusBar.Text = string.format("  %s  •  Lv.%d  •  Chưa hỗ trợ mốc này", seaName, level)
             else
-                local hasQuest, isFinished, curCount, reqCount = getQuestState(q.QuestName)
+                local questStatus, isCompleted, curCount, reqCount = evaluateQuestThreeState(q.QuestName)
 
-                -- CHỈ đi nhận NV mới khi CHƯA có NV hoặc ĐÃ XONG NV (curCount >= reqCount)
-                local canTakeNewQuest = getgenv().NghungConfig.AutoAcceptQuest and (not hasQuest or isFinished)
+                -- Chỉ nhận NV mới khi CHẮC CHẮN chưa có ("NO") hoặc đã hoàn thành ("YES" + isCompleted)
+                -- Khi trạng thái là "UNKNOWN" hoặc đang làm dở ("YES" + not isCompleted) -> giữ farm tại bãi, không bỏ bãi
+                local shouldFetchQuest = getgenv().NghungConfig.AutoAcceptQuest
+                    and ((questStatus == "NO") or (questStatus == "YES" and isCompleted))
 
-                if canTakeNewQuest then
+                if shouldFetchQuest then
                     activeMobList = {}
                     primaryMob = nil
                     StatusBar.Text = string.format("  Lv.%d  •  Nhận NV: %s", level, q.QuestName)
@@ -1380,24 +1454,28 @@ task.spawn(function()
                     if root and (root.Position - q.NPCPos).Magnitude < 18 then
                         holdPosition()
                         local commF = getCommF()
+                        local invokedOk = false
                         if commF then
-                            pcall(function()
+                            local ok = pcall(function()
                                 commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
+                            invokedOk = ok
                         end
-                        questTracker.ActiveQuestName = q.QuestName
-                        questTracker.IsLocked = true
-                        questTracker.CompletedConfirmedAt = 0
-                        questTracker.LastAcceptedAt = os.clock()
-                        task.wait(0.35)
-                        moveTo(q.MobPos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
+                        if invokedOk then
+                            questMemory.QuestName = q.QuestName
+                            questMemory.AcceptedAt = os.clock()
+                            questMemory.PendingAccept = true
+                            task.wait(0.35)
+                            moveTo(q.MobPos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
+                        end
                     end
                 else
-                    -- Đang làm nhiệm vụ chưa xong -> bám bãi đánh quái đến khi đủ số lượng
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
                     local target, mobList = findEnemies(q.Enemies, q.MobPos)
-                    local progText = (reqCount and reqCount > 0) and string.format(" [%d/%d]", curCount or 0, reqCount) or ""
+                    local progText = (reqCount and reqCount > 0)
+                        and string.format(" [%d/%d]", curCount or 0, reqCount)
+                        or (questStatus == "UNKNOWN" and " [?]" or "")
 
                     if target and isRealAliveMob(target) then
                         primaryMob = target
