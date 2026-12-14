@@ -1,7 +1,7 @@
 --========================================================--
 --               Nghung Hub by Nghung [Premium]           --
---   Fixed: Island Portal/NPC Teleport (Skypiea, Sea 2/3),--
---          Anti-Rubberband Tween, Locked Quest State     --
+--  Strict Quest Completion Lock + Anti-Rubberband Tween  --
+--  Full Sea 1 / Sea 2 / Sea 3 Portal & NPC Travel        --
 --========================================================--
 
 if not game:IsLoaded() then
@@ -39,17 +39,18 @@ getgenv().NghungConfig = {
     AttackCooldown = 0.08,
     ReachRadius = 70,
     FarmHeight = 8,
-    TweenSpeed = 240, -- Tốc độ chuẩn chống rubberband kéo ngược lại đảo cũ
+    TweenSpeed = 240,
     WeaponType = "Combat",
     BringDistance = 260
 }
 
--- Khóa trạng thái nhiệm vụ: một khi đã nhận thì khóa cứng cho đến khi hoàn thành hoặc hủy thực sự
-local questState = {
-    LockedActive = false,
-    QuestName = nil,
-    AcceptedAt = 0,
-    LastSeenVisibleAt = 0
+-- Khóa chặt nhiệm vụ: CHỈ mở khóa khi đã đủ số lượng hoặc lên cấp sang nhiệm vụ mới
+local questTracker = {
+    ActiveQuestName = nil,
+    IsLocked = false,
+    CompletedConfirmedAt = 0,
+    LastAcceptedAt = 0,
+    LastSeenAt = 0
 }
 
 --========================================================--
@@ -80,17 +81,26 @@ local function getCommF()
     return remotes and remotes:FindFirstChild("CommF_") or nil
 end
 
--- Kiểm tra chính xác trạng thái nhiệm vụ (Chống lỗi tự nhảy về nhận NV khi đang đánh quái)
-local function getQuestProgressStatus(expectedQuestName)
-    local now = os.clock()
+-- Đọc tiến độ nhiệm vụ trực tiếp từ UI (hỗ trợ cả tiếng Anh và tiếng Việt như "4/8", "(4/8)")
+local function readQuestCounterFromGui()
+    local questContainer = playerGui:FindFirstChild("QuestContainer")
+    if questContainer and questContainer:IsA("GuiObject") and questContainer.Visible then
+        for _, obj in ipairs(questContainer:GetDescendants()) do
+            if obj:IsA("TextLabel") and obj.Visible and typeof(obj.Text) == "string" then
+                local cur, req = string.match(obj.Text, "%((%d+)%s*/%s*(%d+)%)")
+                if not cur then
+                    cur, req = string.match(obj.Text, "(%d+)%s*/%s*(%d+)")
+                end
+                if cur and req then
+                    return tonumber(cur), tonumber(req), true
+                end
+            end
+        end
+    end
+
     local mainGui = playerGui:FindFirstChild("Main")
     local questFrame = mainGui and mainGui:FindFirstChild("Quest")
-
     if questFrame and questFrame:IsA("GuiObject") and questFrame.Visible then
-        questState.LockedActive = true
-        questState.QuestName = expectedQuestName
-        questState.LastSeenVisibleAt = now
-
         for _, obj in ipairs(questFrame:GetDescendants()) do
             if obj:IsA("TextLabel") and obj.Visible and typeof(obj.Text) == "string" then
                 local cur, req = string.match(obj.Text, "%((%d+)%s*/%s*(%d+)%)")
@@ -98,29 +108,61 @@ local function getQuestProgressStatus(expectedQuestName)
                     cur, req = string.match(obj.Text, "(%d+)%s*/%s*(%d+)")
                 end
                 if cur and req then
-                    local cNum = tonumber(cur) or 0
-                    local rNum = tonumber(req) or 0
-                    if rNum > 0 and cNum >= rNum then
-                        -- Đã hoàn thành đủ số lượng -> mở khóa để đi nhận nhiệm vụ mới
-                        questState.LockedActive = false
-                        return true, true
-                    end
-                    return true, false
+                    return tonumber(cur), tonumber(req), true
                 end
             end
         end
-        return true, false
+        return 0, 0, true
     end
 
-    -- Nếu đang trong thời gian chờ server cập nhật UI (12s sau khi bấm nhận) hoặc UI vừa nháy ẩn tạm thời -> vẫn giữ trạng thái ĐANG LÀM NV
-    if questState.LockedActive and questState.QuestName == expectedQuestName then
-        if (now - questState.AcceptedAt) < 12 or (now - questState.LastSeenVisibleAt) < 3.5 then
-            return true, false
+    return nil, nil, false
+end
+
+-- Trả về: (hasActiveQuest, isFinished, currentCount, requiredCount)
+-- Nguyên tắc: Đang có NV và CHƯA ĐỦ SỐ LƯỢNG thì TUYỆT ĐỐI KHÔNG đi nhận NV lại
+local function getQuestState(expectedQuestName)
+    local now = os.clock()
+
+    if questTracker.ActiveQuestName ~= expectedQuestName then
+        questTracker.ActiveQuestName = expectedQuestName
+        questTracker.IsLocked = false
+        questTracker.CompletedConfirmedAt = 0
+    end
+
+    local cur, req, guiVisible = readQuestCounterFromGui()
+
+    if guiVisible then
+        questTracker.LastSeenAt = now
+        if cur and req and req > 0 then
+            if cur >= req then
+                questTracker.IsLocked = false
+                if questTracker.CompletedConfirmedAt == 0 then
+                    questTracker.CompletedConfirmedAt = now
+                end
+                return true, true, cur, req
+            else
+                questTracker.IsLocked = true
+                questTracker.CompletedConfirmedAt = 0
+                return true, false, cur, req
+            end
+        else
+            questTracker.IsLocked = true
+            return true, false, 0, 0
         end
     end
 
-    questState.LockedActive = false
-    return false, false
+    -- Nếu vừa nhận NV xong hoặc UI đang chuyển cảnh ngắn (< 8s) mà chưa hoàn thành thì giữ khóa, KHÔNG đi nhận lại
+    if questTracker.IsLocked and (now - questTracker.LastAcceptedAt) < 8 then
+        return true, false, 0, 0
+    end
+
+    -- Nếu đã xác nhận hoàn thành trước đó và vừa nhận thưởng xong (< 1.5s) thì chờ ngắn rồi sang nhận NV mới
+    if questTracker.CompletedConfirmedAt > 0 and (now - questTracker.CompletedConfirmedAt) < 1.5 then
+        return true, true, 1, 1
+    end
+
+    questTracker.IsLocked = false
+    return false, false, 0, 0
 end
 
 local function equipWeapon(preferredName)
@@ -158,347 +200,347 @@ local function equipWeapon(preferredName)
     return nil
 end
 
--- Bảng nhiệm vụ theo mốc Level + Đánh dấu vùng đảo (Zone) để dùng Cổng/NPC dịch chuyển
+-- Bảng nhiệm vụ đầy đủ Sea 1, Sea 2, Sea 3
 local function getQuestData(level, seaNum)
     if seaNum == 1 then
         if level < 10 then
-            return { QuestName = "BanditQuest1", QuestIndex = 1, Zone = "Starter",
+            return { QuestName = "BanditQuest1", QuestIndex = 1,
                      Enemies = { "Bandit", "Băng Cướp" },
                      NPCPos = Vector3.new(1059, 16, 1544), MobPos = Vector3.new(1145, 17, 1630) }
         elseif level < 15 then
-            return { QuestName = "JungleQuest", QuestIndex = 1, Zone = "Jungle",
+            return { QuestName = "JungleQuest", QuestIndex = 1,
                      Enemies = { "Monkey", "Khỉ" },
                      NPCPos = Vector3.new(-1598, 37, 153), MobPos = Vector3.new(-1490, 40, 40) }
         elseif level < 30 then
-            return { QuestName = "JungleQuest", QuestIndex = 2, Zone = "Jungle",
+            return { QuestName = "JungleQuest", QuestIndex = 2,
                      Enemies = { "Gorilla", "Khỉ Đột" },
                      NPCPos = Vector3.new(-1598, 37, 153), MobPos = Vector3.new(-1237, 6, -486) }
         elseif level < 40 then
-            return { QuestName = "BuggyQuest1", QuestIndex = 1, Zone = "PirateVillage",
+            return { QuestName = "BuggyQuest1", QuestIndex = 1,
                      Enemies = { "Pirate", "Hải Tặc" },
                      NPCPos = Vector3.new(-1141, 4, 3831), MobPos = Vector3.new(-1202, 4, 3915) }
         elseif level < 60 then
-            return { QuestName = "BuggyQuest1", QuestIndex = 2, Zone = "PirateVillage",
+            return { QuestName = "BuggyQuest1", QuestIndex = 2,
                      Enemies = { "Brute", "Tên Hung Bạo", "Kẻ Hung Bạo" },
                      NPCPos = Vector3.new(-1141, 4, 3831), MobPos = Vector3.new(-1145, 14, 4350) }
         elseif level < 75 then
-            return { QuestName = "DesertQuest", QuestIndex = 1, Zone = "Desert",
+            return { QuestName = "DesertQuest", QuestIndex = 1,
                      Enemies = { "Desert Bandit", "Cướp Sa Mạc" },
                      NPCPos = Vector3.new(894, 6, 4392), MobPos = Vector3.new(932, 7, 4484) }
         elseif level < 90 then
-            return { QuestName = "DesertQuest", QuestIndex = 2, Zone = "Desert",
+            return { QuestName = "DesertQuest", QuestIndex = 2,
                      Enemies = { "Desert Officer", "Sĩ Quan Sa Mạc" },
                      NPCPos = Vector3.new(894, 6, 4392), MobPos = Vector3.new(1572, 10, 4373) }
         elseif level < 100 then
-            return { QuestName = "SnowQuest", QuestIndex = 1, Zone = "Snow",
+            return { QuestName = "SnowQuest", QuestIndex = 1,
                      Enemies = { "Snow Bandit", "Cướp Tuyết" },
                      NPCPos = Vector3.new(1389, 87, -1298), MobPos = Vector3.new(1354, 87, -1447) }
         elseif level < 120 then
-            return { QuestName = "SnowQuest", QuestIndex = 2, Zone = "Snow",
+            return { QuestName = "SnowQuest", QuestIndex = 2,
                      Enemies = { "Snowman", "Người Tuyết" },
                      NPCPos = Vector3.new(1389, 87, -1298), MobPos = Vector3.new(1201, 145, -1442) }
         elseif level < 150 then
-            return { QuestName = "MarineQuest2", QuestIndex = 1, Zone = "MarineFord",
+            return { QuestName = "MarineQuest2", QuestIndex = 1,
                      Enemies = { "Chief Petty Officer", "Hạ Sĩ Quan" },
                      NPCPos = Vector3.new(-5039, 29, 4324), MobPos = Vector3.new(-4881, 23, 4273) }
         elseif level < 175 then
-            return { QuestName = "SkyQuest", QuestIndex = 1, Zone = "SkyLow",
+            return { QuestName = "SkyQuest", QuestIndex = 1,
                      Enemies = { "Sky Bandit", "Cướp Bầu Trời" },
                      NPCPos = Vector3.new(-4839, 718, -2619), MobPos = Vector3.new(-4953, 296, -2899) }
         elseif level < 190 then
-            return { QuestName = "SkyQuest", QuestIndex = 2, Zone = "SkyLow",
+            return { QuestName = "SkyQuest", QuestIndex = 2,
                      Enemies = { "Dark Master", "Bậc Thầy Bóng Tối" },
                      NPCPos = Vector3.new(-4839, 718, -2619), MobPos = Vector3.new(-5259, 391, -2229) }
         elseif level < 210 then
-            return { QuestName = "PrisonerQuest", QuestIndex = 1, Zone = "Prison",
+            return { QuestName = "PrisonerQuest", QuestIndex = 1,
                      Enemies = { "Prisoner", "Tù Nhân" },
                      NPCPos = Vector3.new(5308, 2, 475), MobPos = Vector3.new(5098, 2, 474) }
         elseif level < 250 then
-            return { QuestName = "PrisonerQuest", QuestIndex = 2, Zone = "Prison",
+            return { QuestName = "PrisonerQuest", QuestIndex = 2,
                      Enemies = { "Dangerous Prisoner", "Tù Nhân Nguy Hiểm" },
                      NPCPos = Vector3.new(5308, 2, 475), MobPos = Vector3.new(5654, 15, 866) }
         elseif level < 275 then
-            return { QuestName = "ColosseumQuest", QuestIndex = 1, Zone = "Colosseum",
+            return { QuestName = "ColosseumQuest", QuestIndex = 1,
                      Enemies = { "Toga Warrior", "Chiến Binh Toga" },
                      NPCPos = Vector3.new(-1580, 7, -2986), MobPos = Vector3.new(-1820, 51, -2740) }
         elseif level < 300 then
-            return { QuestName = "ColosseumQuest", QuestIndex = 2, Zone = "Colosseum",
+            return { QuestName = "ColosseumQuest", QuestIndex = 2,
                      Enemies = { "Gladiator", "Đấu Sĩ" },
                      NPCPos = Vector3.new(-1580, 7, -2986), MobPos = Vector3.new(-1292, 56, -3339) }
         elseif level < 325 then
-            return { QuestName = "MagmaQuest", QuestIndex = 1, Zone = "Magma",
+            return { QuestName = "MagmaQuest", QuestIndex = 1,
                      Enemies = { "Military Soldier", "Binh Lính Quân Đội" },
                      NPCPos = Vector3.new(-5313, 12, 8515), MobPos = Vector3.new(-5411, 11, 8454) }
         elseif level < 375 then
-            return { QuestName = "MagmaQuest", QuestIndex = 2, Zone = "Magma",
+            return { QuestName = "MagmaQuest", QuestIndex = 2,
                      Enemies = { "Military Spy", "Điệp Viên Quân Đội" },
                      NPCPos = Vector3.new(-5313, 12, 8515), MobPos = Vector3.new(-5802, 86, 8828) }
         elseif level < 400 then
-            return { QuestName = "FishmanQuest", QuestIndex = 1, Zone = "Underwater",
+            return { QuestName = "FishmanQuest", QuestIndex = 1,
                      Enemies = { "Fishman Warrior", "Chiến Binh Người Cá" },
                      NPCPos = Vector3.new(61122, 18, 1569), MobPos = Vector3.new(60878, 18, 1543) }
         elseif level < 450 then
-            return { QuestName = "FishmanQuest", QuestIndex = 2, Zone = "Underwater",
+            return { QuestName = "FishmanQuest", QuestIndex = 2,
                      Enemies = { "Fishman Commando", "Đặc Công Người Cá" },
                      NPCPos = Vector3.new(61122, 18, 1569), MobPos = Vector3.new(61922, 18, 1493) }
         elseif level < 475 then
-            return { QuestName = "SkyExp1Quest", QuestIndex = 1, Zone = "SkyMid",
+            return { QuestName = "SkyExp1Quest", QuestIndex = 1,
                      Enemies = { "God's Guard", "Cận Vệ Của Chúa" },
                      NPCPos = Vector3.new(-4721, 843, -1949), MobPos = Vector3.new(-4710, 845, -1927) }
         elseif level < 525 then
-            return { QuestName = "SkyExp1Quest", QuestIndex = 2, Zone = "SkyMid",
+            return { QuestName = "SkyExp1Quest", QuestIndex = 2,
                      Enemies = { "Shanda" },
                      NPCPos = Vector3.new(-7859, 5544, -381), MobPos = Vector3.new(-7678, 5566, -497) }
         elseif level < 550 then
-            return { QuestName = "SkyExp2Quest", QuestIndex = 1, Zone = "SkyHigh",
+            return { QuestName = "SkyExp2Quest", QuestIndex = 1,
                      Enemies = { "Royal Squad", "Đội Hoàng Gia" },
                      NPCPos = Vector3.new(-7906, 5635, -1411), MobPos = Vector3.new(-7624, 5637, -1465) }
         elseif level < 625 then
-            return { QuestName = "SkyExp2Quest", QuestIndex = 2, Zone = "SkyHigh",
+            return { QuestName = "SkyExp2Quest", QuestIndex = 2,
                      Enemies = { "Royal Soldier", "Lính Hoàng Gia" },
                      NPCPos = Vector3.new(-7906, 5635, -1411), MobPos = Vector3.new(-7836, 5645, -1790) }
         elseif level < 650 then
-            return { QuestName = "FountainQuest", QuestIndex = 1, Zone = "Fountain",
+            return { QuestName = "FountainQuest", QuestIndex = 1,
                      Enemies = { "Galley Pirate", "Hải Tặc Galley" },
                      NPCPos = Vector3.new(5259, 37, 4050), MobPos = Vector3.new(5551, 78, 3930) }
         else
-            return { QuestName = "FountainQuest", QuestIndex = 2, Zone = "Fountain",
+            return { QuestName = "FountainQuest", QuestIndex = 2,
                      Enemies = { "Galley Captain", "Thuyền Trưởng Galley" },
                      NPCPos = Vector3.new(5259, 37, 4050), MobPos = Vector3.new(5677, 92, 4966) }
         end
     elseif seaNum == 2 then
         if level < 725 then
-            return { QuestName = "Area1Quest", QuestIndex = 1, Zone = "KingdomOfRose",
+            return { QuestName = "Area1Quest", QuestIndex = 1,
                      Enemies = { "Raider", "Kẻ Cướp Bóc" },
                      NPCPos = Vector3.new(-427, 73, 1836), MobPos = Vector3.new(-746, 39, 2390) }
         elseif level < 775 then
-            return { QuestName = "Area1Quest", QuestIndex = 2, Zone = "KingdomOfRose",
+            return { QuestName = "Area1Quest", QuestIndex = 2,
                      Enemies = { "Mercenary", "Lính Đánh Thuê" },
                      NPCPos = Vector3.new(-427, 73, 1836), MobPos = Vector3.new(-972, 73, 1419) }
         elseif level < 800 then
-            return { QuestName = "Area2Quest", QuestIndex = 1, Zone = "KingdomOfRose",
+            return { QuestName = "Area2Quest", QuestIndex = 1,
                      Enemies = { "Swan Pirate", "Hải Tặc Swan" },
                      NPCPos = Vector3.new(632, 73, 918), MobPos = Vector3.new(878, 122, 1235) }
         elseif level < 875 then
-            return { QuestName = "Area2Quest", QuestIndex = 2, Zone = "KingdomOfRose",
+            return { QuestName = "Area2Quest", QuestIndex = 2,
                      Enemies = { "Factory Staff", "Nhân Viên Nhà Máy" },
                      NPCPos = Vector3.new(632, 73, 918), MobPos = Vector3.new(295, 73, -56) }
         elseif level < 900 then
-            return { QuestName = "MarineQuest3", QuestIndex = 1, Zone = "GreenZone",
+            return { QuestName = "MarineQuest3", QuestIndex = 1,
                      Enemies = { "Marine Lieutenant", "Trung Úy Hải Quân" },
                      NPCPos = Vector3.new(-2442, 73, -3219), MobPos = Vector3.new(-2821, 73, -3039) }
         elseif level < 950 then
-            return { QuestName = "MarineQuest3", QuestIndex = 2, Zone = "GreenZone",
+            return { QuestName = "MarineQuest3", QuestIndex = 2,
                      Enemies = { "Marine Captain", "Thuyền Trưởng Hải Quân" },
                      NPCPos = Vector3.new(-2442, 73, -3219), MobPos = Vector3.new(-1861, 73, -3254) }
         elseif level < 975 then
-            return { QuestName = "ZombieQuest", QuestIndex = 1, Zone = "Graveyard",
+            return { QuestName = "ZombieQuest", QuestIndex = 1,
                      Enemies = { "Zombie" },
                      NPCPos = Vector3.new(-5497, 47, -795), MobPos = Vector3.new(-5657, 78, -928) }
         elseif level < 1000 then
-            return { QuestName = "ZombieQuest", QuestIndex = 2, Zone = "Graveyard",
+            return { QuestName = "ZombieQuest", QuestIndex = 2,
                      Enemies = { "Vampire", "Ma Cà Rồng" },
                      NPCPos = Vector3.new(-5497, 47, -795), MobPos = Vector3.new(-6037, 32, -1340) }
         elseif level < 1050 then
-            return { QuestName = "SnowMountainQuest", QuestIndex = 1, Zone = "SnowMountain",
+            return { QuestName = "SnowMountainQuest", QuestIndex = 1,
                      Enemies = { "Snow Trooper", "Lính Tuyết" },
                      NPCPos = Vector3.new(609, 401, -5372), MobPos = Vector3.new(549, 427, -5563) }
         elseif level < 1100 then
-            return { QuestName = "SnowMountainQuest", QuestIndex = 2, Zone = "SnowMountain",
+            return { QuestName = "SnowMountainQuest", QuestIndex = 2,
                      Enemies = { "Winter Warrior", "Chiến Binh Mùa Đông" },
                      NPCPos = Vector3.new(609, 401, -5372), MobPos = Vector3.new(1142, 475, -5180) }
         elseif level < 1125 then
-            return { QuestName = "IceSideQuest", QuestIndex = 1, Zone = "HotAndCold",
+            return { QuestName = "IceSideQuest", QuestIndex = 1,
                      Enemies = { "Lab Subordinate", "Thuộc Hạ Phòng Thí Nghiệm" },
                      NPCPos = Vector3.new(-6064, 15, -4902), MobPos = Vector3.new(-5707, 15, -4513) }
         elseif level < 1175 then
-            return { QuestName = "IceSideQuest", QuestIndex = 2, Zone = "HotAndCold",
+            return { QuestName = "IceSideQuest", QuestIndex = 2,
                      Enemies = { "Horned Warrior", "Chiến Binh Có Sừng" },
                      NPCPos = Vector3.new(-6064, 15, -4902), MobPos = Vector3.new(-6341, 15, -5723) }
         elseif level < 1200 then
-            return { QuestName = "FireSideQuest", QuestIndex = 1, Zone = "HotAndCold",
+            return { QuestName = "FireSideQuest", QuestIndex = 1,
                      Enemies = { "Magma Ninja", "Ninja Dung Nham" },
                      NPCPos = Vector3.new(-5428, 15, -5299), MobPos = Vector3.new(-5449, 76, -5808) }
         elseif level < 1250 then
-            return { QuestName = "FireSideQuest", QuestIndex = 2, Zone = "HotAndCold",
+            return { QuestName = "FireSideQuest", QuestIndex = 2,
                      Enemies = { "Lava Pirate", "Hải Tặc Dung Nham" },
                      NPCPos = Vector3.new(-5428, 15, -5299), MobPos = Vector3.new(-5213, 49, -4701) }
         elseif level < 1275 then
-            return { QuestName = "ShipQuest1", QuestIndex = 1, Zone = "CursedShip",
+            return { QuestName = "ShipQuest1", QuestIndex = 1,
                      Enemies = { "Ship Deckhand", "Thủy Thủ Tàu" },
                      NPCPos = Vector3.new(1037, 125, 32911), MobPos = Vector3.new(1212, 150, 33059) }
         elseif level < 1300 then
-            return { QuestName = "ShipQuest1", QuestIndex = 2, Zone = "CursedShip",
+            return { QuestName = "ShipQuest1", QuestIndex = 2,
                      Enemies = { "Ship Engineer", "Kỹ Sư Tàu" },
                      NPCPos = Vector3.new(1037, 125, 32911), MobPos = Vector3.new(919, 43, 32777) }
         elseif level < 1325 then
-            return { QuestName = "ShipQuest2", QuestIndex = 1, Zone = "CursedShip",
+            return { QuestName = "ShipQuest2", QuestIndex = 1,
                      Enemies = { "Ship Steward", "Quản Gia Tàu" },
                      NPCPos = Vector3.new(968, 125, 33244), MobPos = Vector3.new(919, 129, 33436) }
         elseif level < 1350 then
-            return { QuestName = "ShipQuest2", QuestIndex = 2, Zone = "CursedShip",
+            return { QuestName = "ShipQuest2", QuestIndex = 2,
                      Enemies = { "Ship Officer", "Sĩ Quan Tàu" },
                      NPCPos = Vector3.new(968, 125, 33244), MobPos = Vector3.new(1036, 181, 33315) }
         elseif level < 1375 then
-            return { QuestName = "FrostQuest", QuestIndex = 1, Zone = "IceCastle",
+            return { QuestName = "FrostQuest", QuestIndex = 1,
                      Enemies = { "Arctic Warrior", "Chiến Binh Bắc Cực" },
                      NPCPos = Vector3.new(5667, 26, -6486), MobPos = Vector3.new(5966, 77, -6179) }
         elseif level < 1425 then
-            return { QuestName = "FrostQuest", QuestIndex = 2, Zone = "IceCastle",
+            return { QuestName = "FrostQuest", QuestIndex = 2,
                      Enemies = { "Snow Lurker", "Kẻ Rình Rập Tuyết" },
                      NPCPos = Vector3.new(5667, 26, -6486), MobPos = Vector3.new(5407, 69, -6880) }
         elseif level < 1450 then
-            return { QuestName = "ForgottenQuest", QuestIndex = 1, Zone = "ForgottenIsland",
+            return { QuestName = "ForgottenQuest", QuestIndex = 1,
                      Enemies = { "Sea Soldier", "Lính Biển" },
                      NPCPos = Vector3.new(-3054, 235, -10142), MobPos = Vector3.new(-3028, 64, -9775) }
         else
-            return { QuestName = "ForgottenQuest", QuestIndex = 2, Zone = "ForgottenIsland",
+            return { QuestName = "ForgottenQuest", QuestIndex = 2,
                      Enemies = { "Water Fighter", "Võ Sĩ Nước" },
                      NPCPos = Vector3.new(-3054, 235, -10142), MobPos = Vector3.new(-3352, 285, -10534) }
         end
     elseif seaNum == 3 then
         if level < 1525 then
-            return { QuestName = "PiratePortQuest", QuestIndex = 1, Zone = "PortTown",
+            return { QuestName = "PiratePortQuest", QuestIndex = 1,
                      Enemies = { "Pirate Millionaire" },
                      NPCPos = Vector3.new(-290, 44, 5580), MobPos = Vector3.new(-245, 47, 5584) }
         elseif level < 1575 then
-            return { QuestName = "PiratePortQuest", QuestIndex = 2, Zone = "PortTown",
+            return { QuestName = "PiratePortQuest", QuestIndex = 2,
                      Enemies = { "Pistol Billionaire" },
                      NPCPos = Vector3.new(-290, 44, 5580), MobPos = Vector3.new(-187, 86, 6013) }
         elseif level < 1600 then
-            return { QuestName = "AmazonQuest", QuestIndex = 1, Zone = "HydraIsland",
+            return { QuestName = "AmazonQuest", QuestIndex = 1,
                      Enemies = { "Dragon Crew Warrior" },
                      NPCPos = Vector3.new(5832, 51, -1101), MobPos = Vector3.new(6141, 51, -1340) }
         elseif level < 1625 then
-            return { QuestName = "AmazonQuest", QuestIndex = 2, Zone = "HydraIsland",
+            return { QuestName = "AmazonQuest", QuestIndex = 2,
                      Enemies = { "Dragon Crew Archer" },
                      NPCPos = Vector3.new(5832, 51, -1101), MobPos = Vector3.new(6616, 441, 449) }
         elseif level < 1650 then
-            return { QuestName = "AmazonQuest2", QuestIndex = 1, Zone = "HydraIsland",
+            return { QuestName = "AmazonQuest2", QuestIndex = 1,
                      Enemies = { "Female Islander" },
                      NPCPos = Vector3.new(5446, 601, 749), MobPos = Vector3.new(4685, 735, 815) }
         elseif level < 1700 then
-            return { QuestName = "AmazonQuest2", QuestIndex = 2, Zone = "HydraIsland",
+            return { QuestName = "AmazonQuest2", QuestIndex = 2,
                      Enemies = { "Giant Islander" },
                      NPCPos = Vector3.new(5446, 601, 749), MobPos = Vector3.new(4729, 590, -36) }
         elseif level < 1725 then
-            return { QuestName = "MarineTreeIsland", QuestIndex = 1, Zone = "GreatTree",
+            return { QuestName = "MarineTreeIsland", QuestIndex = 1,
                      Enemies = { "Marine Commodore" },
                      NPCPos = Vector3.new(2180, 28, -6740), MobPos = Vector3.new(2286, 73, -7158) }
         elseif level < 1775 then
-            return { QuestName = "MarineTreeIsland", QuestIndex = 2, Zone = "GreatTree",
+            return { QuestName = "MarineTreeIsland", QuestIndex = 2,
                      Enemies = { "Marine Rear Admiral" },
                      NPCPos = Vector3.new(2180, 28, -6740), MobPos = Vector3.new(3656, 160, -7001) }
         elseif level < 1800 then
-            return { QuestName = "DeepForestIsland3", QuestIndex = 1, Zone = "FloatingTurtle",
+            return { QuestName = "DeepForestIsland3", QuestIndex = 1,
                      Enemies = { "Fishman Raider" },
                      NPCPos = Vector3.new(-10581, 330, -8761), MobPos = Vector3.new(-10407, 331, -8368) }
         elseif level < 1825 then
-            return { QuestName = "DeepForestIsland3", QuestIndex = 2, Zone = "FloatingTurtle",
+            return { QuestName = "DeepForestIsland3", QuestIndex = 2,
                      Enemies = { "Fishman Captain" },
                      NPCPos = Vector3.new(-10581, 330, -8761), MobPos = Vector3.new(-10994, 352, -9002) }
         elseif level < 1850 then
-            return { QuestName = "DeepForestIsland", QuestIndex = 1, Zone = "FloatingTurtle",
+            return { QuestName = "DeepForestIsland", QuestIndex = 1,
                      Enemies = { "Forest Pirate" },
                      NPCPos = Vector3.new(-13234, 331, -7625), MobPos = Vector3.new(-13274, 332, -7769) }
         elseif level < 1900 then
-            return { QuestName = "DeepForestIsland", QuestIndex = 2, Zone = "FloatingTurtle",
+            return { QuestName = "DeepForestIsland", QuestIndex = 2,
                      Enemies = { "Mythological Pirate" },
                      NPCPos = Vector3.new(-13234, 331, -7625), MobPos = Vector3.new(-13680, 501, -6991) }
         elseif level < 1925 then
-            return { QuestName = "DeepForestIsland2", QuestIndex = 1, Zone = "FloatingTurtle",
+            return { QuestName = "DeepForestIsland2", QuestIndex = 1,
                      Enemies = { "Jungle Pirate" },
                      NPCPos = Vector3.new(-12680, 388, -9902), MobPos = Vector3.new(-12256, 331, -10485) }
         elseif level < 1975 then
-            return { QuestName = "DeepForestIsland2", QuestIndex = 2, Zone = "FloatingTurtle",
+            return { QuestName = "DeepForestIsland2", QuestIndex = 2,
                      Enemies = { "Musketeer Pirate" },
                      NPCPos = Vector3.new(-12680, 388, -9902), MobPos = Vector3.new(-13457, 391, -9859) }
         elseif level < 2000 then
-            return { QuestName = "HauntedQuest1", QuestIndex = 1, Zone = "HauntedCastle",
+            return { QuestName = "HauntedQuest1", QuestIndex = 1,
                      Enemies = { "Reborn Skeleton" },
                      NPCPos = Vector3.new(-9479, 141, 5566), MobPos = Vector3.new(-8763, 165, 6159) }
         elseif level < 2025 then
-            return { QuestName = "HauntedQuest1", QuestIndex = 2, Zone = "HauntedCastle",
+            return { QuestName = "HauntedQuest1", QuestIndex = 2,
                      Enemies = { "Living Zombie" },
                      NPCPos = Vector3.new(-9479, 141, 5566), MobPos = Vector3.new(-10144, 138, 5838) }
         elseif level < 2050 then
-            return { QuestName = "HauntedQuest2", QuestIndex = 1, Zone = "HauntedCastle",
+            return { QuestName = "HauntedQuest2", QuestIndex = 1,
                      Enemies = { "Demonic Soul" },
                      NPCPos = Vector3.new(-9516, 172, 6078), MobPos = Vector3.new(-9505, 172, 6158) }
         elseif level < 2075 then
-            return { QuestName = "HauntedQuest2", QuestIndex = 2, Zone = "HauntedCastle",
+            return { QuestName = "HauntedQuest2", QuestIndex = 2,
                      Enemies = { "Posessed Mummy" },
                      NPCPos = Vector3.new(-9516, 172, 6078), MobPos = Vector3.new(-9582, 6, 6205) }
         elseif level < 2100 then
-            return { QuestName = "NutsIslandQuest", QuestIndex = 1, Zone = "PeanutLand",
+            return { QuestName = "NutsIslandQuest", QuestIndex = 1,
                      Enemies = { "Peanut Scout" },
                      NPCPos = Vector3.new(-2104, 38, -10194), MobPos = Vector3.new(-2143, 47, -10029) }
         elseif level < 2125 then
-            return { QuestName = "NutsIslandQuest", QuestIndex = 2, Zone = "PeanutLand",
+            return { QuestName = "NutsIslandQuest", QuestIndex = 2,
                      Enemies = { "Peanut President" },
                      NPCPos = Vector3.new(-2104, 38, -10194), MobPos = Vector3.new(-1859, 38, -10422) }
         elseif level < 2150 then
-            return { QuestName = "IceCreamIslandQuest", QuestIndex = 1, Zone = "IceCreamLand",
+            return { QuestName = "IceCreamIslandQuest", QuestIndex = 1,
                      Enemies = { "Ice Cream Chef" },
                      NPCPos = Vector3.new(-820, 65, -10965), MobPos = Vector3.new(-872, 65, -10919) }
         elseif level < 2200 then
-            return { QuestName = "IceCreamIslandQuest", QuestIndex = 2, Zone = "IceCreamLand",
+            return { QuestName = "IceCreamIslandQuest", QuestIndex = 2,
                      Enemies = { "Ice Cream Commander" },
                      NPCPos = Vector3.new(-820, 65, -10965), MobPos = Vector3.new(-558, 112, -11290) }
         elseif level < 2225 then
-            return { QuestName = "CakeQuest1", QuestIndex = 1, Zone = "CakeLand",
+            return { QuestName = "CakeQuest1", QuestIndex = 1,
                      Enemies = { "Cookie Crafter" },
                      NPCPos = Vector3.new(-2021, 37, -12028), MobPos = Vector3.new(-2374, 37, -12125) }
         elseif level < 2250 then
-            return { QuestName = "CakeQuest1", QuestIndex = 2, Zone = "CakeLand",
+            return { QuestName = "CakeQuest1", QuestIndex = 2,
                      Enemies = { "Cake Guard" },
                      NPCPos = Vector3.new(-2021, 37, -12028), MobPos = Vector3.new(-1598, 43, -12244) }
         elseif level < 2275 then
-            return { QuestName = "CakeQuest2", QuestIndex = 1, Zone = "CakeLand",
+            return { QuestName = "CakeQuest2", QuestIndex = 1,
                      Enemies = { "Baking Staff" },
                      NPCPos = Vector3.new(-1927, 37, -12842), MobPos = Vector3.new(-1887, 77, -12998) }
         elseif level < 2300 then
-            return { QuestName = "CakeQuest2", QuestIndex = 2, Zone = "CakeLand",
+            return { QuestName = "CakeQuest2", QuestIndex = 2,
                      Enemies = { "Head Baker" },
                      NPCPos = Vector3.new(-1927, 37, -12842), MobPos = Vector3.new(-2216, 82, -12869) }
         elseif level < 2325 then
-            return { QuestName = "ChocQuest1", QuestIndex = 1, Zone = "ChocolateLand",
+            return { QuestName = "ChocQuest1", QuestIndex = 1,
                      Enemies = { "Cocoa Warrior" },
                      NPCPos = Vector3.new(233, 29, -12201), MobPos = Vector3.new(-21, 80, -12352) }
         elseif level < 2350 then
-            return { QuestName = "ChocQuest1", QuestIndex = 2, Zone = "ChocolateLand",
+            return { QuestName = "ChocQuest1", QuestIndex = 2,
                      Enemies = { "Chocolate Bar Battler" },
                      NPCPos = Vector3.new(233, 29, -12201), MobPos = Vector3.new(582, 77, -12463) }
         elseif level < 2375 then
-            return { QuestName = "ChocQuest2", QuestIndex = 1, Zone = "ChocolateLand",
+            return { QuestName = "ChocQuest2", QuestIndex = 1,
                      Enemies = { "Sweet Thief" },
                      NPCPos = Vector3.new(150, 30, -12774), MobPos = Vector3.new(165, 76, -12600) }
         elseif level < 2400 then
-            return { QuestName = "ChocQuest2", QuestIndex = 2, Zone = "ChocolateLand",
+            return { QuestName = "ChocQuest2", QuestIndex = 2,
                      Enemies = { "Candy Rebel" },
                      NPCPos = Vector3.new(150, 30, -12774), MobPos = Vector3.new(134, 77, -12876) }
         elseif level < 2425 then
-            return { QuestName = "CandyQuest1", QuestIndex = 1, Zone = "CandyCane",
+            return { QuestName = "CandyQuest1", QuestIndex = 1,
                      Enemies = { "Candy Pirate" },
                      NPCPos = Vector3.new(-1150, 20, -14446), MobPos = Vector3.new(-1310, 20, -14500) }
         elseif level < 2450 then
-            return { QuestName = "CandyQuest1", QuestIndex = 2, Zone = "CandyCane",
+            return { QuestName = "CandyQuest1", QuestIndex = 2,
                      Enemies = { "Snow Demon" },
                      NPCPos = Vector3.new(-1150, 20, -14446), MobPos = Vector3.new(-880, 20, -14500) }
         elseif level < 2475 then
-            return { QuestName = "TikiQuest1", QuestIndex = 1, Zone = "TikiOutpost",
+            return { QuestName = "TikiQuest1", QuestIndex = 1,
                      Enemies = { "Isle Outlaw" },
                      NPCPos = Vector3.new(-16547, 55, -173), MobPos = Vector3.new(-16442, 116, -264) }
         elseif level < 2500 then
-            return { QuestName = "TikiQuest1", QuestIndex = 2, Zone = "TikiOutpost",
+            return { QuestName = "TikiQuest1", QuestIndex = 2,
                      Enemies = { "Island Boy" },
                      NPCPos = Vector3.new(-16547, 55, -173), MobPos = Vector3.new(-16901, 84, -192) }
         elseif level < 2525 then
-            return { QuestName = "TikiQuest2", QuestIndex = 1, Zone = "TikiOutpost",
+            return { QuestName = "TikiQuest2", QuestIndex = 1,
                      Enemies = { "Sun-kissed Warrior" },
                      NPCPos = Vector3.new(-16539, 55, 1051), MobPos = Vector3.new(-16349, 86, 1004) }
         else
-            return { QuestName = "TikiQuest2", QuestIndex = 2, Zone = "TikiOutpost",
+            return { QuestName = "TikiQuest2", QuestIndex = 2,
                      Enemies = { "Isle Champion" },
                      NPCPos = Vector3.new(-16539, 55, 1051), MobPos = Vector3.new(-16634, 85, 1106) }
         end
@@ -536,7 +578,6 @@ local function holdPosition()
     end
 end
 
--- Kiểm tra & sử dụng Cổng dịch chuyển / NPC dịch chuyển cho các đảo đặc biệt
 local function handleSpecialIslandTravel(targetPos, seaNum)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -547,11 +588,9 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
     local myPos = root.Position
 
     if seaNum == 1 then
-        -- 1. Lên Upper Yard / Sky Island cao (Y > 3500) bằng cổng dịch chuyển tại Skypiea
         if targetPos.Y > 3500 and myPos.Y < 2500 then
             local portalEntrance = Vector3.new(-4607, 872, -1667)
             if (myPos - portalEntrance).Magnitude > 14 then
-                StatusBar.Text = "  Bay tới cổng dịch chuyển Skypiea..."
                 return false, portalEntrance
             else
                 holdPosition()
@@ -565,11 +604,9 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
             end
         end
 
-        -- 2. Xuống từ Skypiea cao (Y > 3500) về biển (Y < 2000) qua cổng xuống
         if targetPos.Y < 2000 and myPos.Y > 3500 then
             local portalExit = Vector3.new(-7894, 5547, -380)
             if (myPos - portalExit).Magnitude > 14 then
-                StatusBar.Text = "  Tới cổng rời đảo trên mây..."
                 return false, portalExit
             else
                 holdPosition()
@@ -583,11 +620,9 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
             end
         end
 
-        -- 3. Vào Đảo Người Cá (Fishman Island: X > 50000) bằng xoáy nước (Whirlpool)
         if targetPos.X > 50000 and myPos.X < 40000 then
             local whirlpoolPos = Vector3.new(3864, 5, -1926)
             if (myPos - whirlpoolPos).Magnitude > 15 then
-                StatusBar.Text = "  Di chuyển tới xoáy nước Đảo Người Cá..."
                 return false, whirlpoolPos
             else
                 holdPosition()
@@ -601,11 +636,9 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
             end
         end
 
-        -- 4. Rời Đảo Người Cá (X > 50000) ra ngoài biển (X < 40000) qua cổng thoát
         if targetPos.X < 40000 and myPos.X > 50000 then
             local fishmanExit = Vector3.new(61163, 11, 1819)
             if (myPos - fishmanExit).Magnitude > 15 then
-                StatusBar.Text = "  Tới cổng thoát Đảo Người Cá..."
                 return false, fishmanExit
             else
                 holdPosition()
@@ -620,11 +653,9 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
         end
 
     elseif seaNum == 2 then
-        -- 5. Vào Cursed Ship (Z > 25000) qua cổng dịch chuyển tại Graveyard
         if targetPos.Z > 25000 and myPos.Z < 15000 then
             local shipEntrance = Vector3.new(-6508, 89, -132)
             if (myPos - shipEntrance).Magnitude > 14 then
-                StatusBar.Text = "  Bay tới cổng lên Cursed Ship..."
                 return false, shipEntrance
             else
                 holdPosition()
@@ -638,11 +669,9 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
             end
         end
 
-        -- 6. Rời Cursed Ship (Z > 25000) về đất liền (Z < 15000)
         if targetPos.Z < 15000 and myPos.Z > 25000 then
             local shipExit = Vector3.new(923, 126, 32852)
             if (myPos - shipExit).Magnitude > 14 then
-                StatusBar.Text = "  Tới cổng rời Cursed Ship..."
                 return false, shipExit
             else
                 holdPosition()
@@ -657,7 +686,6 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
         end
 
     elseif seaNum == 3 then
-        -- 7. Dịch chuyển qua lại giữa Hydra Island & Floating Turtle / Castle on the Sea
         local isTargetHydra = (targetPos - Vector3.new(5749, 611, -276)).Magnitude < 2200
         local isMyHydra = (myPos - Vector3.new(5749, 611, -276)).Magnitude < 2200
         if isTargetHydra and not isMyHydra and (myPos - targetPos).Magnitude > 3500 then
@@ -679,7 +707,6 @@ local function moveTo(targetPos, seaNum)
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
 
-    -- Ưu tiên kiểm tra cổng/NPC dịch chuyển nếu phải đi qua đảo đặc biệt
     if seaNum then
         local handled, waypoint = handleSpecialIslandTravel(targetPos, seaNum)
         if handled then
@@ -698,14 +725,12 @@ local function moveTo(targetPos, seaNum)
         return
     end
 
-    -- Phát hiện nếu bị server kéo giật ngược lại (rubberband) khi bay qua biển
     local now = os.clock()
     if lastCheckedPos and (now - lastPositionCheckTime) >= 0.9 then
         local movedDist = (root.Position - lastCheckedPos).Magnitude
         if currentTween and dist > 60 and movedDist < 12 then
             rubberbandCount = rubberbandCount + 1
             stopTween()
-            -- Nâng độ cao lên Y = 110 để tránh va phải vách núi/đảo ngầm dưới biển gây giật lùi
             root.CFrame = CFrame.new(root.Position.X, math.max(root.Position.Y, 110), root.Position.Z)
             root.AssemblyLinearVelocity = Vector3.zero
         else
@@ -725,13 +750,11 @@ local function moveTo(targetPos, seaNum)
     stopTween()
     currentGoalPos = targetPos
 
-    -- Nếu đang bay đường dài giữa các đảo (dist > 350), giữ độ cao tối thiểu Y = 95 để không kẹt vào địa hình biển
     local flightPos = targetPos
     if dist > 350 and targetPos.Y < 95 and root.Position.Y < 2000 then
         flightPos = Vector3.new(targetPos.X, 95, targetPos.Z)
     end
 
-    -- Nếu vừa bị giật ngược, tự động hạ tốc độ bay xuống 180 để server chấp nhận tọa độ mượt mà
     local speed = rubberbandCount > 0 and 180 or getgenv().NghungConfig.TweenSpeed
     local duration = math.clamp((root.Position - flightPos).Magnitude / math.max(speed, 80), 0.08, 18)
 
@@ -1342,15 +1365,12 @@ task.spawn(function()
                 holdPosition()
                 StatusBar.Text = string.format("  %s  •  Lv.%d  •  Chưa hỗ trợ mốc này", seaName, level)
             else
-                if questState.QuestName ~= q.QuestName then
-                    questState.LockedActive = false
-                    questState.QuestName = q.QuestName
-                    questState.AcceptedAt = 0
-                end
+                local hasQuest, isFinished, curCount, reqCount = getQuestState(q.QuestName)
 
-                local hasQuest, isCompleted = getQuestProgressStatus(q.QuestName)
+                -- CHỈ đi nhận NV mới khi CHƯA có NV hoặc ĐÃ XONG NV (curCount >= reqCount)
+                local canTakeNewQuest = getgenv().NghungConfig.AutoAcceptQuest and (not hasQuest or isFinished)
 
-                if getgenv().NghungConfig.AutoAcceptQuest and (not hasQuest or isCompleted) then
+                if canTakeNewQuest then
                     activeMobList = {}
                     primaryMob = nil
                     StatusBar.Text = string.format("  Lv.%d  •  Nhận NV: %s", level, q.QuestName)
@@ -1365,16 +1385,20 @@ task.spawn(function()
                                 commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
                         end
-                        questState.LockedActive = true
-                        questState.QuestName = q.QuestName
-                        questState.AcceptedAt = os.clock()
+                        questTracker.ActiveQuestName = q.QuestName
+                        questTracker.IsLocked = true
+                        questTracker.CompletedConfirmedAt = 0
+                        questTracker.LastAcceptedAt = os.clock()
                         task.wait(0.35)
                         moveTo(q.MobPos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
                     end
                 else
+                    -- Đang làm nhiệm vụ chưa xong -> bám bãi đánh quái đến khi đủ số lượng
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
                     local target, mobList = findEnemies(q.Enemies, q.MobPos)
+                    local progText = (reqCount and reqCount > 0) and string.format(" [%d/%d]", curCount or 0, reqCount) or ""
+
                     if target and isRealAliveMob(target) then
                         primaryMob = target
                         activeMobList = mobList
@@ -1383,17 +1407,17 @@ task.spawn(function()
                         local safeY = math.max(getGroundY(realTargetPos, q.MobPos.Y), q.MobPos.Y)
                         moveTo(Vector3.new(realTargetPos.X, safeY + getgenv().NghungConfig.FarmHeight, realTargetPos.Z), seaNum)
                         equipWeapon(getgenv().NghungConfig.WeaponType)
-                        StatusBar.Text = string.format("  Lv.%d  •  Farm %s (%d)", level, q.Enemies[1], #mobList)
+                        StatusBar.Text = string.format("  Lv.%d  •  %s%s (%d)", level, q.Enemies[1], progText, #mobList)
                     else
                         primaryMob = nil
                         activeMobList = {}
                         local waitPos = q.MobPos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0)
                         if root and (root.Position - waitPos).Magnitude > 14 then
-                            StatusBar.Text = "  Di chuyển tới bãi " .. q.Enemies[1]
+                            StatusBar.Text = string.format("  Tới bãi %s%s", q.Enemies[1], progText)
                             moveTo(waitPos, seaNum)
                         else
                             holdPosition()
-                            StatusBar.Text = "  Chờ quái hồi sinh..."
+                            StatusBar.Text = string.format("  Chờ quái%s...", progText)
                         end
                     end
                 end
