@@ -29,7 +29,7 @@ getgenv().NghungConfig = {
     FindFruit = false,
     AutoRandomFruit = false,
     AttackCooldown = 0.08,
-    ReachRadius = 70,
+    ReachRadius = 100,
     FarmHeight = 8,
     TweenSpeed = 240,
     WeaponType = "Melee",
@@ -140,6 +140,7 @@ local I18N = {
         status_idle = "  %s • Lv.%d • Điểm: %d%s", status_nosupport = "  %s • Lv.%d • Chưa hỗ trợ cấp này%s",
         status_quest = "  Lv.%d • Nhận nhiệm vụ: %s%s",
         status_goto = "  Tới bãi %s%s%s", status_wait = "  Chờ quái%s...%s",
+        atk_noremote_title = "Không tìm thấy lệnh đánh", atk_noremote_body = "Game có thể đã đổi remote tấn công, kiểm tra lại.",
         loaded_title = "Đã tải xong", loaded_body = "Chào %s, script đã sẵn sàng."
     },
     en = {
@@ -176,6 +177,7 @@ local I18N = {
         status_idle = "  %s • Lv.%d • Points: %d%s", status_nosupport = "  %s • Lv.%d • Level not supported yet%s",
         status_quest = "  Lv.%d • Picking up quest: %s%s",
         status_goto = "  Heading to %s%s%s", status_wait = "  Waiting for mobs%s...%s",
+        atk_noremote_title = "Attack remote missing", atk_noremote_body = "The game may have changed its attack remotes.",
         loaded_title = "Loaded", loaded_body = "Welcome, %s. Ready to go."
     }
 }
@@ -467,7 +469,7 @@ end
 
 local function tryLoadLogo()
     local ok, asset = pcall(function()
-        local getAsset = getcustomasset or getsynasset
+        local getAsset = getcustomasset or getsynasset or (getgenv and getgenv().getcustomasset)
         if not (writefile and getAsset) then return nil end
         local bytes = decodeLogoBytes()
         local needWrite = true
@@ -483,16 +485,16 @@ local function tryLoadLogo()
         pcall(function()
             game:GetService("ContentProvider"):PreloadAsync({ probe })
         end)
-        local loaded = probe.IsLoaded
         probe:Destroy()
-        if loaded then return a end
-        return nil
+        return a
     end)
     if ok and asset then
         LogoAsset = asset
         for _, label in ipairs(LogoLabels) do
             if label and label.Parent then
                 label.Image = asset
+                local fb = label:FindFirstChild("BO_LogoFallback")
+                if fb then fb:Destroy() end
             end
         end
         return true
@@ -504,6 +506,15 @@ local function bindLogo(label)
     if LogoAsset then
         label.Image = LogoAsset
     else
+        local fb = Instance.new("TextLabel")
+        fb.Name = "BO_LogoFallback"
+        fb.Size = UDim2.new(1, 0, 1, 0)
+        fb.BackgroundTransparency = 1
+        fb.Text = "BO"
+        fb.TextColor3 = Color3.fromRGB(255, 205, 40)
+        fb.Font = Enum.Font.GothamBlack
+        fb.TextScaled = true
+        fb.Parent = label
         table.insert(LogoLabels, label)
     end
 end
@@ -884,7 +895,10 @@ local function evaluateQuestComplete(expectedQuestName)
             questState.Cur, questState.Req = cur, req
         end
         questState.Status = "YES"
-        return "YES", false, questState.Cur, questState.Req
+        local done = questState.Cur ~= nil and questState.Req ~= nil and questState.Req > 0
+            and questState.Cur >= questState.Req
+            and (now - questState.AcceptRequestedAt) > 3
+        return "YES", done, questState.Cur, questState.Req
     end
 
     if questState.AwaitingAcceptConfirm and (now - questState.AcceptRequestedAt) < 6 then
@@ -1873,6 +1887,12 @@ local function bringMobs(mobList, fixedCenter)
     end
 end
 
+local function getHitPart(mob)
+    return mob:FindFirstChild("Head") or mob:FindFirstChild("UpperTorso") or mob:FindFirstChild("HumanoidRootPart")
+end
+
+local warnedNoNet = false
+
 local function doFastAttack(mobList, primaryTarget)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1898,31 +1918,36 @@ local function doFastAttack(mobList, primaryTarget)
         if net then
             local regAttack = net:FindFirstChild("RE/RegisterAttack")
             local regHit = net:FindFirstChild("RE/RegisterHit")
-            if regAttack then
-                regAttack:FireServer(0)
+            if (not regAttack or not regHit) and not warnedNoNet then
+                warnedNoNet = true
+                notifyBanner(T("atk_noremote_title"), T("atk_noremote_body"), Color3.fromRGB(255, 112, 125), 6)
             end
-            if regHit then
-                local hits = {}
-                if primaryTarget and isRealAliveMob(primaryTarget) then
-                    local pRoot = primaryTarget:FindFirstChild("HumanoidRootPart")
-                    if (pRoot.Position - root.Position).Magnitude <= getgenv().NghungConfig.ReachRadius then
-                        table.insert(hits, { primaryTarget, pRoot })
-                    end
-                end
+            local reach = math.max(getgenv().NghungConfig.ReachRadius, 60)
+            local hits, mainPart = {}, nil
 
-                if mobList then
-                    for _, mob in ipairs(mobList) do
-                        if mob ~= primaryTarget and isRealAliveMob(mob) then
-                            local mRoot = mob:FindFirstChild("HumanoidRootPart")
-                            if (mRoot.Position - root.Position).Magnitude <= getgenv().NghungConfig.ReachRadius then
-                                table.insert(hits, { mob, mRoot })
-                            end
-                        end
-                    end
-                end
+            local function addTarget(mob)
+                if not mob or not isRealAliveMob(mob) then return end
+                local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                local part = getHitPart(mob)
+                if not mRoot or not part then return end
+                if (mRoot.Position - root.Position).Magnitude > reach then return end
+                if not mainPart then mainPart = part end
+                table.insert(hits, { mob, part })
+            end
 
-                if #hits > 0 then
-                    regHit:FireServer(hits[1][2], hits)
+            addTarget(primaryTarget)
+            if mobList then
+                for _, mob in ipairs(mobList) do
+                    if mob ~= primaryTarget then addTarget(mob) end
+                end
+            end
+
+            if #hits > 0 then
+                if regAttack then
+                    regAttack:FireServer(0)
+                end
+                if regHit then
+                    regHit:FireServer(mainPart, hits)
                 end
             end
         end
@@ -2691,7 +2716,14 @@ task.spawn(function()
             end
         else
 
-            local q = questState.Locked or getQuestData(level, seaNum)
+            local freshQuest = getQuestData(level, seaNum)
+            if questState.Locked and freshQuest
+                and (questState.Locked.QuestName ~= freshQuest.QuestName
+                    or questState.Locked.QuestIndex ~= freshQuest.QuestIndex) then
+                questState.Locked = nil
+                questState.NeedSwitch = true
+            end
+            local q = questState.Locked or freshQuest
             if not q then
                 activeMobList = {}
                 primaryMob = nil
@@ -2706,7 +2738,7 @@ task.spawn(function()
                 end
 
                 local needQuest = getgenv().NghungConfig.AutoAcceptQuest
-                    and ((qStatus == "NO") or (qStatus == "YES" and isDone))
+                    and ((qStatus == "NO") or (qStatus == "YES" and isDone) or questState.NeedSwitch == true)
 
                 if needQuest then
                     activeMobList = {}
@@ -2720,9 +2752,16 @@ task.spawn(function()
                         holdPosition()
                         local commF = getCommF()
                         if commF then
+                            if questState.NeedSwitch then
+                                pcall(function()
+                                    commF:InvokeServer("AbandonQuest")
+                                end)
+                                task.wait(0.3)
+                            end
                             pcall(function()
                                 commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
+                            questState.NeedSwitch = false
                             questState.Locked = q
                             markQuestAcceptRequested(q.QuestName)
                             task.wait(0.2)
