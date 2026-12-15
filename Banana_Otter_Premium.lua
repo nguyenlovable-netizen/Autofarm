@@ -29,15 +29,13 @@ getgenv().NghungConfig = {
     FindFruit = false,
     AutoRandomFruit = false,
     AttackCooldown = 0.08,
-    ReachRadius = 100,
+    ReachRadius = 70,
     FarmHeight = 8,
     TweenSpeed = 240,
     WeaponType = "Melee",
     BringDistance = 260,
     Language = "vi",
     Notifications = true,
-    SafeMode = true,
-    SafeHP = 30,
     FruitESP = false,
     AutoStoreFruit = false
 }
@@ -46,7 +44,7 @@ local SaveFile = "BananaOtter_Config_v1.json"
 local SAVE_KEYS = {
     "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob",
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
-    "Language", "Notifications", "SafeMode", "SafeHP", "FruitESP", "AutoStoreFruit"
+    "Language", "Notifications", "FruitESP", "AutoStoreFruit"
 }
 
 local function loadSavedConfig()
@@ -109,10 +107,7 @@ local I18N = {
     vi = {
         tab_farm = "Farm", tab_fruit = "Trái cây", tab_combat = "Chiến đấu", tab_stats = "Chỉ số", tab_session = "Phiên", tab_settings = "Cài đặt",
         combat_weapon = "Vũ khí", weapon_Melee = "Cận chiến", weapon_Sword = "Kiếm", weapon_Gun = "Súng", weapon_Fruit = "Trái ác quỷ",
-        combat_safe = "Chế độ an toàn", combat_safehp = "Ngưỡng máu",
         fruit_esp = "Hiện trái trên màn hình", fruit_store = "Tự cất trái vào kho",
-        safe_pause_title = "Tạm dừng farm", safe_pause_body = "Máu còn %d%%, đã bay lên chỗ an toàn.",
-        safe_resume_title = "Tiếp tục farm", safe_resume_body = "Máu đã hồi đủ.", status_safe = "  Đang hồi máu • %d%%",
         fruit_stored_title = "Đã cất trái", fruit_stored_body = "%s đã vào kho.",
         sess_time = "Thời gian chạy", sess_exp = "EXP nhận được", sess_levels = "Cấp đã tăng", sess_fruits = "Trái đã nhặt",
         farm_auto = "Tự động farm cấp", farm_quest = "Tự nhận nhiệm vụ", farm_bring = "Gom quái",
@@ -140,16 +135,12 @@ local I18N = {
         status_idle = "  %s • Lv.%d • Điểm: %d%s", status_nosupport = "  %s • Lv.%d • Chưa hỗ trợ cấp này%s",
         status_quest = "  Lv.%d • Nhận nhiệm vụ: %s%s",
         status_goto = "  Tới bãi %s%s%s", status_wait = "  Chờ quái%s...%s",
-        atk_noremote_title = "Không tìm thấy lệnh đánh", atk_noremote_body = "Game có thể đã đổi remote tấn công, kiểm tra lại.",
         loaded_title = "Đã tải xong", loaded_body = "Chào %s, script đã sẵn sàng."
     },
     en = {
         tab_farm = "Farm", tab_fruit = "Fruit", tab_combat = "Combat", tab_stats = "Stats", tab_session = "Session", tab_settings = "Settings",
         combat_weapon = "Weapon", weapon_Melee = "Melee", weapon_Sword = "Sword", weapon_Gun = "Gun", weapon_Fruit = "Fruit",
-        combat_safe = "Safe Mode", combat_safehp = "Safe HP",
         fruit_esp = "Fruit ESP", fruit_store = "Auto Store Fruit",
-        safe_pause_title = "Farm paused", safe_pause_body = "HP is at %d%%. Moved to a safe spot.",
-        safe_resume_title = "Farm resumed", safe_resume_body = "HP recovered.", status_safe = "  Recovering • HP %d%%",
         fruit_stored_title = "Fruit stored", fruit_stored_body = "%s is now in your inventory.",
         sess_time = "Uptime", sess_exp = "EXP gained", sess_levels = "Levels gained", sess_fruits = "Fruits collected",
         farm_auto = "Auto Farm Level", farm_quest = "Auto Accept Quest", farm_bring = "Bring Mob",
@@ -177,7 +168,6 @@ local I18N = {
         status_idle = "  %s • Lv.%d • Points: %d%s", status_nosupport = "  %s • Lv.%d • Level not supported yet%s",
         status_quest = "  Lv.%d • Picking up quest: %s%s",
         status_goto = "  Heading to %s%s%s", status_wait = "  Waiting for mobs%s...%s",
-        atk_noremote_title = "Attack remote missing", atk_noremote_body = "The game may have changed its attack remotes.",
         loaded_title = "Loaded", loaded_body = "Welcome, %s. Ready to go."
     }
 }
@@ -926,6 +916,12 @@ local function equipWeapon(weaponType)
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return nil end
 
+    local equippedNow = char:FindFirstChildOfClass("Tool")
+    if (weaponType == nil or weaponType == "Melee" or weaponType == "Combat")
+        and equippedNow and equippedNow.Parent == char then
+        return equippedNow
+    end
+
     local wanted = (weaponType == "Fruit") and "Blox Fruit" or tostring(weaponType or "Melee")
 
     local function matches(item)
@@ -1142,7 +1138,6 @@ local function tryRandomFruit()
     return true, T("rf_got", cleanFruitName(resStr))
 end
 
-local SafeState = { Paused = false, Pos = nil }
 local Session = { Start = os.clock(), StartLevel = nil, LastExp = nil, ExpGained = 0, Fruits = 0 }
 local unloaded = false
 
@@ -1887,12 +1882,6 @@ local function bringMobs(mobList, fixedCenter)
     end
 end
 
-local function getHitPart(mob)
-    return mob:FindFirstChild("Head") or mob:FindFirstChild("UpperTorso") or mob:FindFirstChild("HumanoidRootPart")
-end
-
-local warnedNoNet = false
-
 local function doFastAttack(mobList, primaryTarget)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -1918,36 +1907,31 @@ local function doFastAttack(mobList, primaryTarget)
         if net then
             local regAttack = net:FindFirstChild("RE/RegisterAttack")
             local regHit = net:FindFirstChild("RE/RegisterHit")
-            if (not regAttack or not regHit) and not warnedNoNet then
-                warnedNoNet = true
-                notifyBanner(T("atk_noremote_title"), T("atk_noremote_body"), Color3.fromRGB(255, 112, 125), 6)
+            if regAttack then
+                regAttack:FireServer(0)
             end
-            local reach = math.max(getgenv().NghungConfig.ReachRadius, 60)
-            local hits, mainPart = {}, nil
-
-            local function addTarget(mob)
-                if not mob or not isRealAliveMob(mob) then return end
-                local mRoot = mob:FindFirstChild("HumanoidRootPart")
-                local part = getHitPart(mob)
-                if not mRoot or not part then return end
-                if (mRoot.Position - root.Position).Magnitude > reach then return end
-                if not mainPart then mainPart = part end
-                table.insert(hits, { mob, part })
-            end
-
-            addTarget(primaryTarget)
-            if mobList then
-                for _, mob in ipairs(mobList) do
-                    if mob ~= primaryTarget then addTarget(mob) end
+            if regHit then
+                local hits = {}
+                if primaryTarget and isRealAliveMob(primaryTarget) then
+                    local pRoot = primaryTarget:FindFirstChild("HumanoidRootPart")
+                    if (pRoot.Position - root.Position).Magnitude <= getgenv().NghungConfig.ReachRadius then
+                        table.insert(hits, { primaryTarget, pRoot })
+                    end
                 end
-            end
 
-            if #hits > 0 then
-                if regAttack then
-                    regAttack:FireServer(0)
+                if mobList then
+                    for _, mob in ipairs(mobList) do
+                        if mob ~= primaryTarget and isRealAliveMob(mob) then
+                            local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                            if (mRoot.Position - root.Position).Magnitude <= getgenv().NghungConfig.ReachRadius then
+                                table.insert(hits, { mob, mRoot })
+                            end
+                        end
+                    end
                 end
-                if regHit then
-                    regHit:FireServer(mainPart, hits)
+
+                if #hits > 0 then
+                    regHit:FireServer(hits[1][2], hits)
                 end
             end
         end
@@ -2445,7 +2429,6 @@ end)
 local reachOptions = { 50, 70, 90, 110 }
 local heightOptions = { 6.5, 8, 10, 13 }
 local weaponOptions = { "Melee", "Sword", "Gun", "Fruit" }
-local safeOptions = { 20, 30, 40, 50 }
 local statOptions = { "Melee", "Defense", "Sword", "Gun", "Demon Fruit" }
 
 makeToggle(combatTab, "combat_fast", getgenv().NghungConfig.FastAttack, function(v)
@@ -2461,17 +2444,6 @@ makeCycleBtn(combatTab, "combat_weapon", weaponOptions, indexOf(weaponOptions, g
     getgenv().NghungConfig.WeaponType = val
 end, function(v)
     return T("weapon_" .. v)
-end)
-makeToggle(combatTab, "combat_safe", getgenv().NghungConfig.SafeMode, function(v)
-    getgenv().NghungConfig.SafeMode = v
-    if not v then
-        SafeState.Paused = false
-    end
-end)
-makeCycleBtn(combatTab, "combat_safehp", safeOptions, indexOf(safeOptions, getgenv().NghungConfig.SafeHP, 2), function(val)
-    getgenv().NghungConfig.SafeHP = val
-end, function(v)
-    return v .. "%"
 end)
 
 makeToggle(statsTab, "stats_auto", getgenv().NghungConfig.AutoStats, function(v)
@@ -2629,35 +2601,6 @@ task.spawn(function()
     while task.wait(0.12) do
         local seaNum, seaName = getCurrentSea()
         local level = getLevel()
-
-        local char0 = player.Character
-        local hum0 = char0 and char0:FindFirstChildOfClass("Humanoid")
-        local root0 = char0 and char0:FindFirstChild("HumanoidRootPart")
-        local cfg0 = getgenv().NghungConfig
-        local active0 = cfg0.AutoFarm or cfg0.FindFruit
-        local hpFrac = (hum0 and hum0.MaxHealth > 0) and (hum0.Health / hum0.MaxHealth) or 1
-
-        if SafeState.Paused and (not cfg0.SafeMode or not active0 or not hum0 or hum0.Health <= 0) then
-            SafeState.Paused = false
-        end
-        if cfg0.SafeMode and active0 and hum0 and root0 and hum0.Health > 0 then
-            if not SafeState.Paused and hpFrac < (cfg0.SafeHP / 100) then
-                SafeState.Paused = true
-                SafeState.Pos = Vector3.new(root0.Position.X, root0.Position.Y + 200, root0.Position.Z)
-                activeMobList = {}
-                primaryMob = nil
-                FruitState.Target = nil
-                notifyBanner(T("safe_pause_title"), T("safe_pause_body", math.floor(hpFrac * 100)), Color3.fromRGB(255, 112, 125), 4.0)
-            elseif SafeState.Paused and hpFrac >= 0.85 then
-                SafeState.Paused = false
-                notifyBanner(T("safe_resume_title"), T("safe_resume_body"), Accent, 3.0)
-            end
-        end
-        if SafeState.Paused and SafeState.Pos then
-            moveTo(SafeState.Pos)
-            StatusBar.Text = T("status_safe", math.floor(hpFrac * 100))
-            continue
-        end
 
         if (os.clock() - lastFruitSpawnScan) > 0.6 then
             lastFruitSpawnScan = os.clock()
