@@ -30,7 +30,7 @@ getgenv().NghungConfig = {
     BringMob = true,
     FindFruit = false,
     AutoRandomFruit = false,
-    AttackCooldown = 0.08,
+    AttackCooldown = 0.15,
     ReachRadius = 70,
     FarmHeight = 8,
     TweenSpeed = 240,
@@ -1909,10 +1909,16 @@ local function bringMobs(mobList, fixedCenter)
     end
 end
 
+local lastAttackAt = 0
 local function doFastAttack(mobList, primaryTarget)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not char or not root then return end
+
+    -- Giới hạn tốc độ: tránh spam remote làm server bỏ qua đòn đánh
+    local nowT = os.clock()
+    if nowT - lastAttackAt < 0.15 then return end
+    lastAttackAt = nowT
 
     local mode = getgenv().NghungConfig.AtkMode or 1
     local function partOf(mob)
@@ -2825,9 +2831,6 @@ task.spawn(function()
                         bringMobs(mobList, realTargetPos)
                         moveTo(Vector3.new(realTargetPos.X, realTargetPos.Y + getgenv().NghungConfig.FarmHeight, realTargetPos.Z), seaNum)
                         equipWeapon(getgenv().NghungConfig.WeaponType)
-                        if root and (root.Position - realTargetPos).Magnitude <= getgenv().NghungConfig.ReachRadius then
-                            doFastAttack(mobList, primaryMob)
-                        end
                         StatusBar.Text = string.format("  Lv.%d • %s%s (%d)%s", level, q.Enemies[1], stateTag, #mobList, fruitListText)
                     else
                         primaryMob = nil
