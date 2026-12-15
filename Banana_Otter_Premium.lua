@@ -1973,7 +1973,7 @@ local ToggleBubble = Instance.new("TextButton")
 ToggleBubble.AnchorPoint = Vector2.new(0.5, 0.5)
 ToggleBubble.Size = UDim2.new(0, BUBBLE_BIG, 0, BUBBLE_BIG)
 ToggleBubble.Position = UDim2.new(0, 14 + BUBBLE_BASE / 2, 0.24, BUBBLE_BASE / 2)
-ToggleBubble.BackgroundColor3 = Color3.fromRGB(232, 234, 238)
+ToggleBubble.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 ToggleBubble.BackgroundTransparency = 0
 ToggleBubble.Text = ""
 ToggleBubble.AutoButtonColor = false
@@ -1988,8 +1988,9 @@ bStroke.Transparency = 0
 bStroke.Thickness = 2.5
 
 local bubbleLogo = Instance.new("ImageLabel")
-bubbleLogo.Size = UDim2.new(1, -8, 1, -8)
-bubbleLogo.Position = UDim2.new(0, 4, 0, 4)
+bubbleLogo.AnchorPoint = Vector2.new(0.5, 0.5)
+bubbleLogo.Size = UDim2.new(1, -2, 1, -2)
+bubbleLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
 bubbleLogo.BackgroundTransparency = 1
 bubbleLogo.ScaleType = Enum.ScaleType.Fit
 bubbleLogo.Parent = ToggleBubble
@@ -1997,8 +1998,14 @@ bindLogo(bubbleLogo)
 
 local function setBubbleOpen(isOpen)
     local size = isOpen and BUBBLE_BIG or BUBBLE_BASE
-    TweenService:Create(ToggleBubble, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Size = UDim2.new(0, size, 0, size)
+    local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+    TweenService:Create(ToggleBubble, info, {
+        Size = UDim2.new(0, size, 0, size),
+        BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(128, 132, 140),
+        BackgroundTransparency = isOpen and 0 or 0.5
+    }):Play()
+    TweenService:Create(bubbleLogo, info, {
+        Size = isOpen and UDim2.new(1, -2, 1, -2) or UDim2.new(1, -14, 1, -14)
     }):Play()
     TweenService:Create(bStroke, TweenInfo.new(0.25), {
         Thickness = isOpen and 2.5 or 1.5,
