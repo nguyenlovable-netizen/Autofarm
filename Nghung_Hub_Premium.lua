@@ -144,89 +144,117 @@ end
 
 local cachedAvatarUrl = getPlayerAvatarUrl()
 
+local NotifyYellow = Color3.fromRGB(255, 205, 40)
+local NotifyMuted = Color3.fromRGB(150, 155, 168)
+
+-- Thông báo kiểu pop-up góc dưới phải: trượt từ mép phải vào, thanh vàng đếm ngược ở cạnh dưới.
+-- Đặt icon riêng: getgenv().NghungConfig.NotifyIcon = "rbxassetid://ID_ANH"
 local function notifyBanner(titleText, bodyText, accentColor, duration)
     local dur = duration or 4.0
-    local badgeColor = accentColor or Accent
+
+    -- Mặc định vàng; "tắt" -> xám; đỏ (lỗi/thất bại) -> giữ đỏ
+    local col = NotifyYellow
+    if accentColor == TextSub then
+        col = NotifyMuted
+    elseif accentColor and accentColor.R > 0.9 and accentColor.G < 0.6 then
+        col = accentColor
+    end
+
+    -- Giữ tối đa 4 thông báo cùng lúc
+    local olds = {}
+    for _, c in ipairs(ToastHolder:GetChildren()) do
+        if c:IsA("Frame") then table.insert(olds, c) end
+    end
+    while #olds >= 4 do
+        table.remove(olds, 1):Destroy()
+    end
+
+    -- wrapper do UIListLayout quản lý vị trí; card bên trong mới được tween trượt
+    local wrap = Instance.new("Frame")
+    wrap.Size = UDim2.new(0, 304, 0, 74)
+    wrap.BackgroundTransparency = 1
+    wrap.BorderSizePixel = 0
+    wrap.Parent = ToastHolder
 
     local card = Instance.new("Frame")
-    card.Size = UDim2.new(0, 304, 0, 74)
-    card.Position = UDim2.new(1, 320, 0, 0)
-    card.BackgroundColor3 = GlassBg
-    card.BackgroundTransparency = 0.14
+    card.Size = UDim2.new(1, 0, 1, 0)
+    card.Position = UDim2.new(0, 340, 0, 0)
+    card.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
+    card.BackgroundTransparency = 0.1
     card.BorderSizePixel = 0
-    card.ClipsDescendants = true
-    card.Parent = ToastHolder
-    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 11)
-
-    local cardGrad = Instance.new("UIGradient", card)
-    cardGrad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 34, 52)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 17, 26))
-    })
-    cardGrad.Rotation = 120
+    card.Parent = wrap
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
 
     local cStroke = Instance.new("UIStroke", card)
-    cStroke.Color = badgeColor
-    cStroke.Transparency = 0.35
-    cStroke.Thickness = 1.3
+    cStroke.Color = col
+    cStroke.Transparency = 0.55
+    cStroke.Thickness = 1
 
-    local leftBar = Instance.new("Frame")
-    leftBar.Size = UDim2.new(0, 4, 1, -12)
-    leftBar.Position = UDim2.new(0, 6, 0, 6)
-    leftBar.BackgroundColor3 = badgeColor
-    leftBar.BorderSizePixel = 0
-    leftBar.Parent = card
-    Instance.new("UICorner", leftBar).CornerRadius = UDim.new(1, 0)
+    -- Icon bên trái
+    local iconFrame = Instance.new("Frame")
+    iconFrame.Size = UDim2.new(0, 46, 0, 46)
+    iconFrame.Position = UDim2.new(0, 12, 0.5, -24)
+    iconFrame.BackgroundColor3 = Color3.fromRGB(32, 32, 36)
+    iconFrame.BorderSizePixel = 0
+    iconFrame.Parent = card
+    Instance.new("UICorner", iconFrame).CornerRadius = UDim.new(0, 8)
+    local iconStroke = Instance.new("UIStroke", iconFrame)
+    iconStroke.Color = col
+    iconStroke.Transparency = 0.4
+    iconStroke.Thickness = 1
 
-    local avtFrame = Instance.new("Frame")
-    avtFrame.Size = UDim2.new(0, 44, 0, 44)
-    avtFrame.Position = UDim2.new(0, 16, 0.5, -22)
-    avtFrame.BackgroundColor3 = GlassPanel
-    avtFrame.BorderSizePixel = 0
-    avtFrame.Parent = card
-    Instance.new("UICorner", avtFrame).CornerRadius = UDim.new(0, 9)
-    local avtStroke = Instance.new("UIStroke", avtFrame)
-    avtStroke.Color = badgeColor
-    avtStroke.Transparency = 0.45
-    avtStroke.Thickness = 1.2
+    local customIcon = getgenv().NghungConfig and getgenv().NghungConfig.NotifyIcon
+    if type(customIcon) == "string" and customIcon ~= "" then
+        local img = Instance.new("ImageLabel")
+        img.Size = UDim2.new(1, -4, 1, -4)
+        img.Position = UDim2.new(0, 2, 0, 2)
+        img.BackgroundTransparency = 1
+        img.Image = customIcon
+        img.Parent = iconFrame
+        Instance.new("UICorner", img).CornerRadius = UDim.new(0, 7)
+    else
+        local emo = Instance.new("TextLabel")
+        emo.Size = UDim2.new(1, 0, 1, 0)
+        emo.BackgroundTransparency = 1
+        emo.Text = "🍌"
+        emo.TextSize = 26
+        emo.Font = Enum.Font.GothamBold
+        emo.TextColor3 = col
+        emo.Parent = iconFrame
+    end
 
-    local avtImg = Instance.new("ImageLabel")
-    avtImg.Size = UDim2.new(1, -2, 1, -2)
-    avtImg.Position = UDim2.new(0, 1, 0, 1)
-    avtImg.BackgroundTransparency = 1
-    avtImg.Image = cachedAvatarUrl
-    avtImg.Parent = avtFrame
-    Instance.new("UICorner", avtImg).CornerRadius = UDim.new(0, 8)
-
+    -- Tag tên hub (nhỏ, góc phải trên)
     local hubTag = Instance.new("TextLabel")
-    hubTag.Size = UDim2.new(1, -74, 0, 14)
-    hubTag.Position = UDim2.new(0, 68, 0, 8)
+    hubTag.Size = UDim2.new(0, 90, 0, 12)
+    hubTag.Position = UDim2.new(1, -98, 0, 7)
     hubTag.BackgroundTransparency = 1
-    hubTag.Text = "Nghung Hub [Premium]"
-    hubTag.TextColor3 = badgeColor
+    hubTag.Text = "NGHUNG HUB"
+    hubTag.TextColor3 = NotifyMuted
     hubTag.Font = Enum.Font.GothamBold
-    hubTag.TextSize = 10
-    hubTag.TextXAlignment = Enum.TextXAlignment.Left
+    hubTag.TextSize = 8
+    hubTag.TextXAlignment = Enum.TextXAlignment.Right
     hubTag.Parent = card
 
+    -- Tiêu đề (đậm, vàng)
     local titleLbl = Instance.new("TextLabel")
-    titleLbl.Size = UDim2.new(1, -74, 0, 17)
-    titleLbl.Position = UDim2.new(0, 68, 0, 21)
+    titleLbl.Size = UDim2.new(1, -150, 0, 18)
+    titleLbl.Position = UDim2.new(0, 68, 0, 8)
     titleLbl.BackgroundTransparency = 1
-    titleLbl.Text = tostring(titleText or "Thông báo")
-    titleLbl.TextColor3 = TextMain
+    titleLbl.Text = tostring(titleText or "Notification")
+    titleLbl.TextColor3 = col
     titleLbl.Font = Enum.Font.GothamBold
-    titleLbl.TextSize = 12
+    titleLbl.TextSize = 13
     titleLbl.TextXAlignment = Enum.TextXAlignment.Left
     titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
     titleLbl.Parent = card
 
+    -- Nội dung (sans-serif, trắng/xám nhạt)
     local bodyLbl = Instance.new("TextLabel")
-    bodyLbl.Size = UDim2.new(1, -74, 0, 28)
-    bodyLbl.Position = UDim2.new(0, 68, 0, 38)
+    bodyLbl.Size = UDim2.new(1, -80, 0, 32)
+    bodyLbl.Position = UDim2.new(0, 68, 0, 28)
     bodyLbl.BackgroundTransparency = 1
     bodyLbl.Text = tostring(bodyText or "")
-    bodyLbl.TextColor3 = TextSub
+    bodyLbl.TextColor3 = Color3.fromRGB(226, 228, 234)
     bodyLbl.Font = Enum.Font.Gotham
     bodyLbl.TextSize = 11
     bodyLbl.TextWrapped = true
@@ -234,22 +262,24 @@ local function notifyBanner(titleText, bodyText, accentColor, duration)
     bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
     bodyLbl.Parent = card
 
+    -- Thanh tiến trình vàng chạy dọc cạnh dưới
     local progBg = Instance.new("Frame")
-    progBg.Size = UDim2.new(1, -16, 0, 2)
-    progBg.Position = UDim2.new(0, 8, 1, -3)
+    progBg.Size = UDim2.new(1, -20, 0, 2)
+    progBg.Position = UDim2.new(0, 10, 1, -5)
     progBg.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    progBg.BackgroundTransparency = 0.88
+    progBg.BackgroundTransparency = 0.9
     progBg.BorderSizePixel = 0
     progBg.Parent = card
 
     local progFill = Instance.new("Frame")
     progFill.Size = UDim2.new(1, 0, 1, 0)
-    progFill.BackgroundColor3 = badgeColor
+    progFill.BackgroundColor3 = col
     progFill.BorderSizePixel = 0
     progFill.Parent = progBg
 
     task.spawn(function()
-        TweenService:Create(card, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        -- Trượt vào từ mép phải
+        TweenService:Create(card, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
             Position = UDim2.new(0, 0, 0, 0)
         }):Play()
         TweenService:Create(progFill, TweenInfo.new(dur, Enum.EasingStyle.Linear), {
@@ -257,14 +287,15 @@ local function notifyBanner(titleText, bodyText, accentColor, duration)
         }):Play()
         task.wait(dur)
         if card and card.Parent then
-            local outTween = TweenService:Create(card, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-                BackgroundTransparency = 1
+            -- Trượt ngược ra mép phải rồi xóa
+            local outTween = TweenService:Create(card, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+                Position = UDim2.new(0, 340, 0, 0)
             })
             outTween:Play()
             outTween.Completed:Wait()
-            if card and card.Parent then
-                card:Destroy()
-            end
+        end
+        if wrap and wrap.Parent then
+            wrap:Destroy()
         end
     end)
 end
@@ -422,7 +453,9 @@ local function evaluateQuestComplete(expectedQuestName)
     local now = os.clock()
 
     if questState.Name ~= expectedQuestName then
+        local keepHidden = questState.HiddenSince
         resetQuestState(expectedQuestName)
+        questState.HiddenSince = keepHidden
     end
 
     local mainGui = playerGui:FindFirstChild("Main")
@@ -1844,7 +1877,8 @@ task.spawn(function()
                 StatusBar.Text = string.format("  %s • Lv.%d • Pts: %d%s", seaName, level, getStatPoints(), fruitListText)
             end
         else
-            local q = getQuestData(level, seaNum)
+            -- Đang có NV đã nhận thì GIỮ NV đó (không đổi quái khi lên cấp giữa chừng)
+            local q = questState.Locked or getQuestData(level, seaNum)
             if not q then
                 activeMobList = {}
                 primaryMob = nil
@@ -1852,6 +1886,23 @@ task.spawn(function()
                 StatusBar.Text = string.format("  %s • Lv.%d • Chưa hỗ trợ mốc này%s", seaName, level, fruitListText)
             else
                 local qStatus, isDone, curCount, reqCount = evaluateQuestComplete(q.QuestName)
+
+                -- Hết NV thật sự (khung ẩn >= 2s): bỏ khóa, chọn NV mới theo level hiện tại
+                if qStatus == "NO" and questState.Locked then
+                    questState.Locked = nil
+                    q = getQuestData(level, seaNum) or q
+                end
+
+                -- Báo khi trạng thái NV đổi (không báo khi UNKNOWN) để biết lý do đi nhận / đang làm
+                if qStatus ~= "UNKNOWN" and qStatus ~= questState.LastNote then
+                    questState.LastNote = qStatus
+                    if qStatus == "YES" then
+                        local prog = (reqCount and reqCount > 0) and string.format(" [%d/%d]", curCount or 0, reqCount) or ""
+                        notifyBanner("Đang làm nhiệm vụ", q.QuestName .. prog, nil, 3.0)
+                    else
+                        notifyBanner("Khung nhiệm vụ đã ẩn", "Không còn NV, đi nhận: " .. q.QuestName, nil, 3.0)
+                    end
+                end
 
                 -- Chỉ đi nhận NV mới khi:
                 -- + AutoAcceptQuest bật
@@ -1875,7 +1926,9 @@ task.spawn(function()
                             pcall(function()
                                 commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
+                            questState.Locked = q
                             markQuestAcceptRequested(q.QuestName)
+                            notifyBanner("Nhận nhiệm vụ", "Đã gửi lệnh nhận: " .. q.QuestName, nil, 2.5)
                             task.wait(0.2)
                             moveTo(q.MobPos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
                         end
