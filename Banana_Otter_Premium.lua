@@ -138,9 +138,6 @@ local I18N = {
         fruit_gone_title = "Trái biến mất", fruit_gone_body = "%s không còn trên map, tìm trái khác.",
         fruit_skip_title = "Bỏ qua trái", fruit_skip_body = "Không tới được %s, tạm bỏ 2 phút.",
         status_idle = "  %s • Lv.%d • Điểm: %d%s", status_nosupport = "  %s • Lv.%d • Chưa hỗ trợ cấp này%s",
-        quest_active_title = "Đang làm nhiệm vụ", quest_hidden_title = "Khung nhiệm vụ đã ẩn",
-        quest_hidden_body = "Hết nhiệm vụ, đi nhận lại: %s",
-        quest_accept_title = "Nhận nhiệm vụ", quest_accept_body = "Đã gửi lệnh nhận: %s",
         status_quest = "  Lv.%d • Nhận nhiệm vụ: %s%s",
         status_goto = "  Tới bãi %s%s%s", status_wait = "  Chờ quái%s...%s",
         loaded_title = "Đã tải xong", loaded_body = "Chào %s, script đã sẵn sàng."
@@ -177,9 +174,6 @@ local I18N = {
         fruit_gone_title = "Fruit gone", fruit_gone_body = "%s is no longer on the map, looking for another.",
         fruit_skip_title = "Fruit skipped", fruit_skip_body = "Couldn't reach %s, skipping it for 2 minutes.",
         status_idle = "  %s • Lv.%d • Points: %d%s", status_nosupport = "  %s • Lv.%d • Level not supported yet%s",
-        quest_active_title = "Quest in progress", quest_hidden_title = "Quest panel hidden",
-        quest_hidden_body = "No active quest, going to pick up: %s",
-        quest_accept_title = "Accepting quest", quest_accept_body = "Request sent: %s",
         status_quest = "  Lv.%d • Picking up quest: %s%s",
         status_goto = "  Heading to %s%s%s", status_wait = "  Waiting for mobs%s...%s",
         loaded_title = "Loaded", loaded_body = "Welcome, %s. Ready to go."
@@ -2143,6 +2137,21 @@ stStroke.Color = StrokeCol
 stStroke.Transparency = 0.82
 stStroke.Thickness = 1
 
+local QuestBarBg = Instance.new("Frame")
+QuestBarBg.Size = UDim2.new(1, -16, 0, 2)
+QuestBarBg.Position = UDim2.new(0, 8, 1, -4)
+QuestBarBg.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+QuestBarBg.BackgroundTransparency = 0.82
+QuestBarBg.BorderSizePixel = 0
+QuestBarBg.Visible = false
+QuestBarBg.Parent = StatusBar
+
+local QuestBarFill = Instance.new("Frame")
+QuestBarFill.Size = UDim2.new(0, 0, 1, 0)
+QuestBarFill.BackgroundColor3 = Accent
+QuestBarFill.BorderSizePixel = 0
+QuestBarFill.Parent = QuestBarBg
+
 local pages, tabBtns = {}, {}
 
 local function makeTab(name, labelKey)
@@ -2489,8 +2498,12 @@ task.spawn(function()
         if expValue then
             local exp = tonumber(expValue.Value)
             if exp then
-                if Session.LastExp and exp > Session.LastExp then
-                    Session.ExpGained = Session.ExpGained + (exp - Session.LastExp)
+                if Session.LastExp then
+                    if exp > Session.LastExp then
+                        Session.ExpGained = Session.ExpGained + (exp - Session.LastExp)
+                    elseif exp < Session.LastExp then
+                        Session.ExpGained = Session.ExpGained + exp
+                    end
                 end
                 Session.LastExp = exp
             end
@@ -2501,6 +2514,17 @@ task.spawn(function()
         sessExpLbl.Text = formatCount(Session.ExpGained)
         sessLevelLbl.Text = tostring(math.max(0, getLevel() - Session.StartLevel))
         sessFruitLbl.Text = tostring(Session.Fruits)
+
+        local qc, qr = questState.Cur, questState.Req
+        if getgenv().NghungConfig.AutoFarm and questState.Status == "YES" and qc and qr and qr > 0 then
+            QuestBarBg.Visible = true
+            TweenService:Create(QuestBarFill, TweenInfo.new(0.4, Enum.EasingStyle.Quad), {
+                Size = UDim2.new(math.clamp(qc / qr, 0, 1), 0, 1, 0)
+            }):Play()
+        else
+            QuestBarBg.Visible = false
+            QuestBarFill.Size = UDim2.new(0, 0, 1, 0)
+        end
     end
 end)
 
