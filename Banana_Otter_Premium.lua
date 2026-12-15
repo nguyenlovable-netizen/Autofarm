@@ -12,6 +12,8 @@ local CoreGui = game:GetService("CoreGui")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
+local stopTween, holdPosition, moveTo
+
 player.Idled:Connect(function()
     VirtualUser:Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
     task.wait(0.25)
@@ -222,7 +224,25 @@ local function getCommF()
     return remotes and remotes:FindFirstChild("CommF_") or nil
 end
 
-local guiParent = pcall(function() return CoreGui.Name end) and CoreGui or playerGui
+local function resolveGuiParent()
+    local candidates = {
+        function() return gethui and gethui() end,
+        function() return CoreGui end,
+        function() return playerGui end,
+    }
+    for _, getter in ipairs(candidates) do
+        local ok, parent = pcall(getter)
+        if ok and parent then
+            local probe = Instance.new("Folder")
+            local okParent = pcall(function() probe.Parent = parent end)
+            local good = okParent and probe.Parent == parent
+            pcall(function() probe:Destroy() end)
+            if good then return parent end
+        end
+    end
+    return playerGui
+end
+local guiParent = resolveGuiParent()
 for _, name in ipairs({
     "NghungHubUI", "NghungHubV2", "NghungHubV3", "NghungHubV4",
     "NghungHubPremium", "NghungBananaHub", "NghungBananaHubV6",
@@ -236,6 +256,7 @@ local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "NghungHubPremium"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+pcall(function() if syn and syn.protect_gui then syn.protect_gui(ScreenGui) end end)
 ScreenGui.Parent = guiParent
 
 local GlassBg = Color3.fromRGB(16, 19, 27)
