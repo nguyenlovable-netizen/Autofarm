@@ -404,6 +404,7 @@ local function resetQuestState(newName)
     questState.LastCompletedAt = 0
     questState.AwaitingAcceptConfirm = false
     questState.LastRawText = nil
+    questState.HiddenSince = nil
 end
 
 local function markQuestAcceptRequested(questName)
@@ -412,12 +413,11 @@ local function markQuestAcceptRequested(questName)
     end
     questState.AcceptRequestedAt = os.clock()
     questState.AwaitingAcceptConfirm = true
+    questState.HiddenSince = nil
     questState.Status = "UNKNOWN"
 end
 
--- Bộ kiểm tra nhiệm vụ hoàn chỉnh 3 trạng thái:
--- Chỉ coi là đã xong nhiệm vụ khi cur >= req (hoặc nhiệm vụ trước đó đã đủ số lượng và kết thúc)
--- Tuyệt đối không kết luận xong NV khi đang làm dở (cur < req) hoặc đang chờ cập nhật
+-- YES: khung NV đang hiện | NO: khung ẩn đủ lâu | UNKNOWN: chưa chắc, không về NPC
 local function evaluateQuestComplete(expectedQuestName)
     local now = os.clock()
 
@@ -425,79 +425,43 @@ local function evaluateQuestComplete(expectedQuestName)
         resetQuestState(expectedQuestName)
     end
 
-    local guiMode, cur, req, rawTxt = scanQuestGui()
+    local mainGui = playerGui:FindFirstChild("Main")
+    local frame = mainGui and mainGui:FindFirstChild("Quest")
 
-    if guiMode == "PROGRESS" then
-        local isDone = (cur >= req)
-        questState.Cur = cur
-        questState.Req = req
-        questState.Completed = isDone
-        questState.LastRawText = rawTxt
-        questState.LastConfirmedActiveAt = now
-        questState.LastVisibleProgressAt = now
-        questState.AwaitingAcceptConfirm = false
-
-        if isDone then
-            questState.LastCompletedAt = now
-            questState.Status = "YES"
-            return "YES", true, cur, req
-        else
-            questState.Status = "YES"
-            return "YES", false, cur, req
-        end
+    -- Không tìm thấy khung: chưa biết
+    if not frame then
+        questState.HiddenSince = nil
+        questState.Status = "UNKNOWN"
+        return "UNKNOWN", false, questState.Cur, questState.Req
     end
 
-    if guiMode == "VISIBLE_NO_PROGRESS" then
-        questState.LastConfirmedActiveAt = now
+    if frame.Visible then
+        questState.HiddenSince = nil
         questState.AwaitingAcceptConfirm = false
-        if questState.Completed and (now - questState.LastCompletedAt) < 1.5 then
-            questState.Status = "YES"
-            return "YES", true, questState.Cur, questState.Req
+        -- Số tiến độ chỉ để hiển thị, không dùng để quyết định đã xong
+        local cur, req = extractQuestProgress(frame)
+        if cur then
+            questState.Cur, questState.Req = cur, req
         end
         questState.Status = "YES"
         return "YES", false, questState.Cur, questState.Req
     end
 
-    -- Khi khung nhiệm vụ đang ẩn ("HIDDEN"):
-    -- 1. Nếu trước đó đang làm nhiệm vụ và chưa đủ số lượng (cur < req):
-    --    + Nếu vừa thấy tiến độ trong vòng 25s -> vẫn đang làm dở (chưa xong NV) -> giữ "YES" (chưa xong)
-    if questState.Cur and questState.Req and (questState.Cur < questState.Req) then
-        if (now - questState.LastVisibleProgressAt) <= 25.0 then
-            questState.Status = "YES"
-            return "YES", false, questState.Cur, questState.Req
-        end
+    -- Vừa bấm nhận: chờ UI tối đa 6 giây
+    if questState.AwaitingAcceptConfirm and (now - questState.AcceptRequestedAt) < 6 then
+        questState.Status = "UNKNOWN"
+        return "UNKNOWN", false, nil, nil
     end
 
-    -- 2. Nếu vừa bấm nhận NV trong vòng 6s -> đang chờ game cập nhật UI -> "UNKNOWN"
-    if questState.AwaitingAcceptConfirm then
-        if (now - questState.AcceptRequestedAt) <= 6.0 then
-            questState.Status = "UNKNOWN"
-            return "UNKNOWN", false, questState.Cur, questState.Req
-        else
-            questState.AwaitingAcceptConfirm = false
-            questState.Status = "NO"
-            return "NO", false, nil, nil
-        end
-    end
-
-    -- 3. Nếu trước đó nhiệm vụ đã hoàn thành đủ số lượng (cur >= req) -> đã xong NV -> "NO" để nhận NV tiếp
-    if questState.Completed and (now - questState.LastCompletedAt) >= 0.3 then
-        questState.Completed = false
-        questState.Cur = nil
-        questState.Req = nil
-        questState.Status = "NO"
-        return "NO", false, nil, nil
-    end
-
-    -- 4. Nếu vừa có khung NV hiển thị trong vòng 10s -> "UNKNOWN"
-    if questState.LastVisibleProgressAt > 0 and (now - questState.LastVisibleProgressAt) <= 10.0 then
+    -- Ẩn liên tục 2 giây mới coi là hết NV, tránh UI chớp
+    questState.HiddenSince = questState.HiddenSince or now
+    if (now - questState.HiddenSince) < 2 then
         questState.Status = "UNKNOWN"
         return "UNKNOWN", false, questState.Cur, questState.Req
     end
 
-    questState.Cur = nil
-    questState.Req = nil
-    questState.Completed = false
+    questState.AwaitingAcceptConfirm = false
+    questState.Cur, questState.Req = nil, nil
     questState.Status = "NO"
     return "NO", false, nil, nil
 end
