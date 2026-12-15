@@ -135,6 +135,7 @@ local I18N = {
         status_idle = "  %s • Lv.%d • Điểm: %d%s", status_nosupport = "  %s • Lv.%d • Chưa hỗ trợ cấp này%s",
         status_quest = "  Lv.%d • Nhận nhiệm vụ: %s%s",
         status_goto = "  Tới bãi %s%s%s", status_wait = "  Chờ quái%s...%s",
+        atk_switch_title = "Quái không mất máu", atk_switch_body = "Đổi cách đánh sang kiểu %d/4.",
         loaded_title = "Đã tải xong", loaded_body = "Chào %s, script đã sẵn sàng."
     },
     en = {
@@ -168,6 +169,7 @@ local I18N = {
         status_idle = "  %s • Lv.%d • Points: %d%s", status_nosupport = "  %s • Lv.%d • Level not supported yet%s",
         status_quest = "  Lv.%d • Picking up quest: %s%s",
         status_goto = "  Heading to %s%s%s", status_wait = "  Waiting for mobs%s...%s",
+        atk_switch_title = "Mob not taking damage", atk_switch_body = "Switched attack method to %d/4.",
         loaded_title = "Loaded", loaded_body = "Welcome, %s. Ready to go."
     }
 }
@@ -872,6 +874,10 @@ local function evaluateQuestComplete(expectedQuestName)
 
     if not frame then
         questState.HiddenSince = nil
+        if (now - questState.AcceptRequestedAt) > 25 then
+            questState.Status = "NO"
+            return "NO", false, nil, nil
+        end
         questState.Status = "UNKNOWN"
         return "UNKNOWN", false, questState.Cur, questState.Req
     end
@@ -1887,6 +1893,16 @@ local function doFastAttack(mobList, primaryTarget)
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not char or not root then return end
 
+    local mode = getgenv().NghungConfig.AtkMode or 1
+    local function partOf(mob)
+        if mode == 2 then
+            return mob:FindFirstChild("Head") or mob:FindFirstChild("HumanoidRootPart")
+        elseif mode == 3 then
+            return mob:FindFirstChild("UpperTorso") or mob:FindFirstChild("Torso") or mob:FindFirstChild("HumanoidRootPart")
+        end
+        return mob:FindFirstChild("HumanoidRootPart")
+    end
+
     local tool = equipWeapon(getgenv().NghungConfig.WeaponType)
     if not tool then return end
 
@@ -1904,7 +1920,7 @@ local function doFastAttack(mobList, primaryTarget)
     pcall(function()
         local modules = ReplicatedStorage:FindFirstChild("Modules")
         local net = modules and modules:FindFirstChild("Net")
-        if net then
+        if net and mode ~= 4 then
             local regAttack = net:FindFirstChild("RE/RegisterAttack")
             local regHit = net:FindFirstChild("RE/RegisterHit")
             if regAttack then
@@ -1915,7 +1931,7 @@ local function doFastAttack(mobList, primaryTarget)
                 if primaryTarget and isRealAliveMob(primaryTarget) then
                     local pRoot = primaryTarget:FindFirstChild("HumanoidRootPart")
                     if (pRoot.Position - root.Position).Magnitude <= getgenv().NghungConfig.ReachRadius then
-                        table.insert(hits, { primaryTarget, pRoot })
+                        table.insert(hits, { primaryTarget, partOf(primaryTarget) or pRoot })
                     end
                 end
 
@@ -1924,7 +1940,7 @@ local function doFastAttack(mobList, primaryTarget)
                         if mob ~= primaryTarget and isRealAliveMob(mob) then
                             local mRoot = mob:FindFirstChild("HumanoidRootPart")
                             if (mRoot.Position - root.Position).Magnitude <= getgenv().NghungConfig.ReachRadius then
-                                table.insert(hits, { mob, mRoot })
+                                table.insert(hits, { mob, partOf(mob) or mRoot })
                             end
                         end
                     end
@@ -2580,9 +2596,28 @@ local activeMobList = {}
 local primaryMob = nil
 
 task.spawn(function()
+    local mon = { mob = nil, hp = 0, t = 0 }
     while task.wait(getgenv().NghungConfig.AttackCooldown) do
         if getgenv().NghungConfig.AutoFarm and getgenv().NghungConfig.FastAttack and #activeMobList > 0 then
             doFastAttack(activeMobList, primaryMob)
+
+            local m = primaryMob
+            local mh = m and m:FindFirstChildOfClass("Humanoid")
+            local mr = m and m:FindFirstChild("HumanoidRootPart")
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if mh and mr and root and (mr.Position - root.Position).Magnitude <= getgenv().NghungConfig.ReachRadius then
+                if mon.mob ~= m or mh.Health < mon.hp then
+                    mon.mob, mon.hp, mon.t = m, mh.Health, os.clock()
+                elseif os.clock() - mon.t > 4 then
+                    mon.t = os.clock()
+                    local nextMode = ((getgenv().NghungConfig.AtkMode or 1) % 4) + 1
+                    getgenv().NghungConfig.AtkMode = nextMode
+                    notifyBanner(T("atk_switch_title"), T("atk_switch_body", nextMode), Color3.fromRGB(255, 112, 125), 4)
+                end
+            else
+                mon.mob = nil
+            end
         end
     end
 end)
