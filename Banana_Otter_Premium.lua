@@ -874,7 +874,7 @@ local function evaluateQuestComplete(expectedQuestName)
 
     if not frame then
         questState.HiddenSince = nil
-        if (now - questState.AcceptRequestedAt) > 25 then
+        if (now - questState.AcceptRequestedAt) > 120 then
             questState.Status = "NO"
             return "NO", false, nil, nil
         end
@@ -1921,8 +1921,20 @@ local function doFastAttack(mobList, primaryTarget)
         local modules = ReplicatedStorage:FindFirstChild("Modules")
         local net = modules and modules:FindFirstChild("Net")
         if net and mode ~= 4 then
-            local regAttack = net:FindFirstChild("RE/RegisterAttack")
-            local regHit = net:FindFirstChild("RE/RegisterHit")
+            local function findNetRemote(exactName, keyword)
+                local r = net:FindFirstChild(exactName)
+                if r then return r end
+                for _, c in ipairs(net:GetChildren()) do
+                    if c:IsA("RemoteEvent") or c.ClassName == "UnreliableRemoteEvent" then
+                        if string.find(string.lower(c.Name), keyword, 1, true) then
+                            return c
+                        end
+                    end
+                end
+                return nil
+            end
+            local regAttack = findNetRemote("RE/RegisterAttack", "registerattack")
+            local regHit = findNetRemote("RE/RegisterHit", "registerhit")
             if regAttack then
                 regAttack:FireServer(0)
             end
@@ -2613,7 +2625,23 @@ task.spawn(function()
                     mon.t = os.clock()
                     local nextMode = ((getgenv().NghungConfig.AtkMode or 1) % 4) + 1
                     getgenv().NghungConfig.AtkMode = nextMode
-                    notifyBanner(T("atk_switch_title"), T("atk_switch_body", nextMode), Color3.fromRGB(255, 112, 125), 4)
+                    local extra = ""
+                    if not mon.dumped then
+                        mon.dumped = true
+                        pcall(function()
+                            local net = ReplicatedStorage.Modules.Net
+                            local names = {}
+                            for _, c in ipairs(net:GetChildren()) do
+                                local n = string.lower(c.Name)
+                                if string.find(n, "regist", 1, true) or string.find(n, "hit", 1, true) or string.find(n, "attack", 1, true) then
+                                    table.insert(names, c.Name)
+                                end
+                            end
+                            extra = " Net: " .. table.concat(names, ", ")
+                            print("[BananaOtter] Net remotes:", table.concat(names, ", "))
+                        end)
+                    end
+                    notifyBanner(T("atk_switch_title"), T("atk_switch_body", nextMode) .. extra, Color3.fromRGB(255, 112, 125), 8)
                 end
             else
                 mon.mob = nil
@@ -2716,7 +2744,9 @@ task.spawn(function()
                 end
 
                 local needQuest = getgenv().NghungConfig.AutoAcceptQuest
-                    and ((qStatus == "NO") or (qStatus == "YES" and isDone) or questState.NeedSwitch == true)
+                    and (questState.NeedSwitch == true
+                        or (qStatus == "YES" and isDone)
+                        or (qStatus == "NO" and (os.clock() - questState.AcceptRequestedAt) > 45))
 
                 if needQuest then
                     activeMobList = {}
