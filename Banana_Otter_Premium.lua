@@ -2854,6 +2854,7 @@ getgenv().NghungConfig = {
     FruitESP = false,
     AutoStoreFruit = false,
     AttackSpeed = 2,
+    UiSize = 2,
 }
 
 local SaveFile = "BananaOtter_Config_v1.json"
@@ -2861,7 +2862,7 @@ local SAVE_KEYS = {
     "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob",
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
-    "AttackSpeed", "AutoChest", "HeightV2"
+    "AttackSpeed", "AutoChest", "HeightV2", "UiSize"
 }
 
 local function loadSavedConfig()
@@ -2939,7 +2940,7 @@ local I18N = {
         combat_fast = "Đánh nhanh", combat_reach = "Tầm đánh", combat_height = "Độ cao khi farm",
         stats_auto = "Tự cộng điểm", stats_priority = "Ưu tiên cộng",
         stat_Melee = "Cận chiến", stat_Defense = "Phòng thủ", stat_Sword = "Kiếm", stat_Gun = "Súng", ["stat_Demon Fruit"] = "Trái ác quỷ",
-        set_lang = "Ngôn ngữ", set_notify = "Thông báo", set_version = "Phiên bản", set_author = "Tác giả", set_unload = "Tắt script",
+        set_lang = "Ngôn ngữ", set_uisize = "Cỡ bảng menu", ui_size_1 = "Nhỏ", ui_size_2 = "Vừa", ui_size_3 = "Lớn", set_notify = "Thông báo", set_version = "Phiên bản", set_author = "Tác giả", set_unload = "Tắt script",
         lang_changed = "Đã chuyển sang Tiếng Việt.", notify_on = "Đã bật thông báo.", notify_off = "Đã tắt thông báo.",
         status_ready = "  Sẵn sàng",
         farm_on = "Đã bật farm cấp.", farm_off = "Đã tắt farm cấp.",
@@ -2975,7 +2976,7 @@ local I18N = {
         combat_fast = "Fast Attack", combat_reach = "Reach Radius", combat_height = "Farm Height",
         stats_auto = "Auto Stats", stats_priority = "Stat Priority",
         stat_Melee = "Melee", stat_Defense = "Defense", stat_Sword = "Sword", stat_Gun = "Gun", ["stat_Demon Fruit"] = "Demon Fruit",
-        set_lang = "Language", set_notify = "Notifications", set_version = "Version", set_author = "Author", set_unload = "Unload Script",
+        set_lang = "Language", set_uisize = "Menu size", ui_size_1 = "Small", ui_size_2 = "Medium", ui_size_3 = "Large", set_notify = "Notifications", set_version = "Version", set_author = "Author", set_unload = "Unload Script",
         lang_changed = "Switched to English.", notify_on = "Notifications on.", notify_off = "Notifications off.",
         status_ready = "  Ready",
         farm_on = "Level farming is on.", farm_off = "Level farming is off.",
@@ -4715,12 +4716,12 @@ end
 
 local Main = Instance.new("Frame")
 Main.Size = UDim2.new(0, 474, 0, 286)
-Main.Position = UDim2.new(0.5, -237, 0.5, -143)
+Main.AnchorPoint = Vector2.new(0.5, 0.5)
+Main.Position = UDim2.new(0.5, 0, 0.5, 0)
 Main.BackgroundColor3 = GlassBg
 Main.BackgroundTransparency = 0.26
 Main.BorderSizePixel = 0
 Main.Active = true
-Main.Draggable = true
 Main.Parent = ScreenGui
 Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 14)
 
@@ -4795,6 +4796,35 @@ CloseBtn.TextSize = 14
 CloseBtn.Parent = TopBar
 Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 7)
 
+TopBar.Active = true
+do
+    local UIS = game:GetService("UserInputService")
+    local dragging, startMouse, startPos = false, nil, nil
+    local function isPointer(i)
+        return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+    end
+    TopBar.InputBegan:Connect(function(input)
+        if isPointer(input) then
+            dragging, startMouse, startPos = true, input.Position, Main.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    UIS.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - startMouse
+            local size = ScreenGui.AbsoluteSize
+            if size.X > 0 and size.Y > 0 then
+                Main.Position = UDim2.new(
+                    math.clamp(startPos.X.Scale + d.X / size.X, 0.04, 0.96), 0,
+                    math.clamp(startPos.Y.Scale + d.Y / size.Y, 0.04, 0.96), 0)
+            end
+        end
+    end)
+end
+
 local mainOpen = true
 
 local function openMain()
@@ -4863,13 +4893,20 @@ sLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 Instance.new("UIPadding", Sidebar).PaddingTop = UDim.new(0, 8)
 do
     local scale = Instance.new("UIScale", Main)
-    local function fit()
-        local h = workspace.CurrentCamera.ViewportSize.Y
-        local need = Main.Size.Y.Offset + 90
-        scale.Scale = (need > 90 and h < need) and math.max(0.6, h / need) or 1
+    local levelFactor = { 0.70, 0.85, 1.00 } -- Nhỏ / Vừa / Lớn so với mức vừa khít màn hình
+    local levelMax = { 0.75, 1.00, 1.30 }    -- trần trên máy tính màn hình lớn
+    function questState.ApplyUiSize()
+        local cam = workspace.CurrentCamera
+        local vp = ScreenGui.AbsoluteSize
+        if vp.X < 50 or vp.Y < 50 then vp = cam and cam.ViewportSize or Vector2.new(1280, 720) end
+        local lvl = math.clamp(math.floor(tonumber(getgenv().NghungConfig.UiSize) or 2), 1, 3)
+        local w, h = Main.Size.X.Offset, Main.Size.Y.Offset
+        local fit = math.min(vp.X * 0.94 / w, vp.Y * 0.88 / h) -- tỉ lệ lớn nhất còn lọt màn hình
+        scale.Scale = math.max(0.4, math.min(levelMax[lvl], fit * levelFactor[lvl]))
     end
-    pcall(fit)
-    pcall(function() workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit) end)
+    pcall(questState.ApplyUiSize)
+    pcall(function() ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(questState.ApplyUiSize) end)
+    pcall(function() workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(questState.ApplyUiSize) end)
 end
 
 local PageArea = Instance.new("Frame")
@@ -4918,13 +4955,19 @@ local function makeTab(name, labelKey)
     page.Size = UDim2.new(1, 0, 1, 0)
     page.BackgroundTransparency = 1
     page.BorderSizePixel = 0
-    page.ScrollBarThickness = 2
+    page.ScrollBarThickness = 4
     page.ScrollBarImageColor3 = Accent
+    page.ScrollBarImageTransparency = 0.2
+    page.ScrollingDirection = Enum.ScrollingDirection.Y
+    page.ScrollingEnabled = true
     page.CanvasSize = UDim2.new(0, 0, 0, 0)
     page.AutomaticCanvasSize = Enum.AutomaticSize.Y
     page.Visible = false
     page.Parent = PageArea
-    Instance.new("UIListLayout", page).Padding = UDim.new(0, 6)
+    local pageLayout = Instance.new("UIListLayout", page)
+    pageLayout.Padding = UDim.new(0, 6)
+    pageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    Instance.new("UIPadding", page).PaddingBottom = UDim.new(0, 12)
 
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, -12, 0, 28)
@@ -5001,8 +5044,7 @@ local function makeToggle(parent, text, defaultVal, cb)
     knob.Parent = pill
     Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
-    pill.MouseButton1Click:Connect(function()
-        state = not state
+    local function paint()
         TweenService:Create(pill, TweenInfo.new(0.16), {
             BackgroundColor3 = state and AccentSoft or Color3.fromRGB(255, 255, 255),
             BackgroundTransparency = state and 0.2 or 0.82
@@ -5014,8 +5056,16 @@ local function makeToggle(parent, text, defaultVal, cb)
             Color = state and Accent or StrokeCol,
             Transparency = state and 0.55 or 0.85
         }):Play()
+    end
+    pill.MouseButton1Click:Connect(function()
+        state = not state
+        paint()
         cb(state)
     end)
+    return function(v) -- đổi trạng thái bằng code, không gọi cb
+        state = v and true or false
+        paint()
+    end
 end
 
 local function makeCycleBtn(parent, prefix, options, currentIdx, cb, fmt)
@@ -5137,7 +5187,7 @@ local function indexOf(list, value, default)
     return default or 1
 end
 
-makeToggle(farmTab, "farm_auto", getgenv().NghungConfig.AutoFarm, function(v)
+questState.FarmSet = makeToggle(farmTab, "farm_auto", getgenv().NghungConfig.AutoFarm, function(v)
     getgenv().NghungConfig.AutoFarm = v
     if not v and not getgenv().NghungConfig.FindFruit then
         holdPosition()
@@ -5369,71 +5419,117 @@ do
         holdPosition()
     end)
 
-    -- bấm 2 lần mới mua để khỏi mất tiền nhầm
-    local function item(label, ...)
-        local args, armed = table.pack(...), 0
+    local function pdata(name)
+        local d = player:FindFirstChild("Data")
+        local v = d and d:FindFirstChild(name)
+        return v and tonumber(v.Value) or nil
+    end
+    local function commas(n)
+        local s = tostring(math.floor(n or 0))
+        return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+    end
+    -- mỗi mục: item(chữ, Beli cần, Fragment cần, ...tham số gửi server)
+    -- bấm lần 1 để xác nhận (6 giây), bấm lần 2 mới mua; thiếu tiền thì báo ngay, không gọi server
+    local function item(label, beli, frag, ...)
+        local args, armedAt = table.pack(...), 0
         return { label, function(b)
-            if os.clock() - armed > 3 then
-                armed = os.clock()
-                b.Text = "Bấm lần nữa để mua: " .. label
+            local haveB, haveF = pdata("Beli"), pdata("Fragments")
+            local miss = {}
+            if haveB and (beli or 0) > haveB then
+                table.insert(miss, "Beli " .. commas(haveB) .. "/" .. commas(beli))
+            end
+            if haveF and (frag or 0) > haveF then
+                table.insert(miss, "Fragment " .. commas(haveF) .. "/" .. commas(frag))
+            end
+            if #miss > 0 then
+                armedAt = 0
+                b.Text = "Thiếu " .. table.concat(miss, " · ")
+                notifyBanner("Shop", label .. ": thiếu " .. table.concat(miss, ", "), Accent, 4)
+                task.delay(3, function() if b.Parent then b.Text = label end end)
                 return
             end
-            armed = 0
+            if os.clock() - armedAt > 6 then
+                local stamp = os.clock()
+                armedAt = stamp
+                b.Text = "Bấm lần nữa để mua: " .. label
+                task.delay(6, function()
+                    if b.Parent and armedAt == stamp then armedAt = 0 b.Text = label end
+                end)
+                return
+            end
+            armedAt = 0
             local commF = getCommF()
-            if not commF then return end
+            if not commF then b.Text = label return end
             local ok, res = pcall(function() return commF:InvokeServer(table.unpack(args, 1, args.n)) end)
+            local msg
+            if not ok then
+                msg = "Lỗi gọi server"
+            elseif res == nil then
+                msg = "Server không trả lời (sai sea hoặc chưa đủ điều kiện)"
+            else
+                msg = "Server: " .. tostring(res)
+            end
             b.Text = label
-            notifyBanner("Shop", ok and ("Server: " .. tostring(res)) or "Lỗi / Error", Accent, 4)
+            notifyBanner("Shop", label .. " → " .. msg, Accent, 5)
         end }
     end
+
+    -- Chỉ hiện mục MUA ĐƯỢC ở đúng sea đang đứng (sea thấp hơn / cao hơn thì ẩn)
     local shop = questState.ShopTab
-    drop(shop, "Melee", function()
-        local n = sea()
-        local list = {
-            item("Black Leg — $150,000", "BuyBlackLeg"),
-            item("Electro — $500,000", "BuyElectro"),
-            item("Fishman Karate — $750,000", "BuyFishmanKarate"),
-        }
-        if n >= 2 then
-            table.insert(list, item("Dragon Claw — F1,500", "BlackbeardReward", "DragonClaw", "2"))
-            table.insert(list, item("Superhuman — $3,000,000", "BuySuperhuman"))
-            table.insert(list, item("Death Step — $2,500,000 + F5,000", "BuyDeathStep"))
-            table.insert(list, item("Sharkman Karate — $2,500,000 + F5,000", "BuySharkmanKarate"))
-        end
-        if n >= 3 then
-            table.insert(list, item("Electric Claw — $3,000,000 + F5,000", "BuyElectricClaw"))
-            table.insert(list, item("Dragon Talon — $3,000,000 + F5,000", "BuyDragonTalon"))
-            table.insert(list, item("Godhuman — $5,000,000 + F5,000", "BuyGodhuman"))
-            table.insert(list, item("Sanguine Art — $5,000,000 + F5,000", "BuySanguineArt"))
-        end
-        return list
-    end)
-    drop(shop, "Kiếm / Swords", function()
-        local list = {}
-        for _, v in ipairs({ { "Cutlass", "1,000" }, { "Katana", "1,000" }, { "Dual Katana", "12,000" }, { "Iron Mace", "25,000" },
-            { "Triple Katana", "60,000" }, { "Pipe", "100,000" }, { "Dual-Headed Blade", "400,000" }, { "Soul Cane", "750,000" }, { "Bisento", "1,200,000" } }) do
-            table.insert(list, item(v[1] .. " — $" .. v[2], "BuyItem", v[1]))
-        end
-        return list
-    end)
-    drop(shop, "Vật phẩm / Items", function()
-        return {
-            item("Black Cape — $50,000", "BuyItem", "Black Cape"),
-            item("Swordsman Hat — $150,000", "BuyItem", "Swordsman Hat"),
-            item("Tomoe Ring — $500,000", "BuyItem", "Tomoe Ring"),
-            item("Sky Jump — $10,000", "BuyHaki", "Geppo"),
-            item("Buso Haki — $25,000", "BuyHaki", "Buso"),
-            item("Flash Step — $100,000", "BuyHaki", "Soru"),
-            item("Observation Haki — $750,000", "KenTalk", "Buy"),
-        }
-    end)
+    local n = sea()
+    if n == 1 then
+        drop(shop, "Melee · Sea 1", function()
+            return {
+                item("Black Leg — $150,000", 150000, 0, "BuyBlackLeg"),
+                item("Electro — $500,000", 500000, 0, "BuyElectro"),
+                item("Fishman Karate — $750,000", 750000, 0, "BuyFishmanKarate"),
+            }
+        end)
+        drop(shop, "Kiếm / Swords · Sea 1", function()
+            local list = {}
+            for _, v in ipairs({ { "Cutlass", 1000 }, { "Katana", 1000 }, { "Dual Katana", 12000 }, { "Iron Mace", 25000 },
+                { "Triple Katana", 60000 }, { "Pipe", 100000 }, { "Dual-Headed Blade", 400000 }, { "Soul Cane", 750000 }, { "Bisento", 1200000 } }) do
+                table.insert(list, item(v[1] .. " — $" .. commas(v[2]), v[2], 0, "BuyItem", v[1]))
+            end
+            return list
+        end)
+        drop(shop, "Vật phẩm / Items · Sea 1", function()
+            return {
+                item("Black Cape — $50,000", 50000, 0, "BuyItem", "Black Cape"),
+                item("Swordsman Hat — $150,000", 150000, 0, "BuyItem", "Swordsman Hat"),
+                item("Tomoe Ring — $500,000", 500000, 0, "BuyItem", "Tomoe Ring"),
+                item("Sky Jump — $10,000", 10000, 0, "BuyHaki", "Geppo"),
+                item("Buso Haki — $25,000", 25000, 0, "BuyHaki", "Buso"),
+                item("Flash Step — $100,000", 100000, 0, "BuyHaki", "Soru"),
+                item("Observation Haki — $750,000", 750000, 0, "KenTalk", "Buy"),
+            }
+        end)
+    elseif n == 2 then
+        drop(shop, "Melee · Sea 2", function()
+            return {
+                item("Dragon Claw — F1,500", 0, 1500, "BlackbeardReward", "DragonClaw", "2"),
+                item("Superhuman — $3,000,000", 3000000, 0, "BuySuperhuman"),
+                item("Death Step — $2,500,000 + F5,000", 2500000, 5000, "BuyDeathStep"),
+                item("Sharkman Karate — $2,500,000 + F5,000", 2500000, 5000, "BuySharkmanKarate"),
+            }
+        end)
+    elseif n == 3 then
+        drop(shop, "Melee · Sea 3", function()
+            return {
+                item("Electric Claw — $3,000,000 + F5,000", 3000000, 5000, "BuyElectricClaw"),
+                item("Dragon Talon — $3,000,000 + F5,000", 3000000, 5000, "BuyDragonTalon"),
+                item("Godhuman — $5,000,000 + F5,000", 5000000, 5000, "BuyGodhuman"),
+                item("Sanguine Art — $5,000,000 + F5,000", 5000000, 5000, "BuySanguineArt"),
+            }
+        end)
+    end
     drop(shop, "Fruit Shop", function()
         local list = {}
         local commF = getCommF()
         local ok, fruits = pcall(function() return commF:InvokeServer("GetFruits") end)
         for _, f in ipairs(ok and type(fruits) == "table" and fruits or {}) do
             if f.OnSale then
-                table.insert(list, item(f.Name .. " — $" .. tostring(f.Price or "?"), "PurchaseRawFruit", f.Name))
+                table.insert(list, item(f.Name .. " — $" .. commas(f.Price or 0), tonumber(f.Price) or 0, 0, "PurchaseRawFruit", f.Name))
             end
         end
         return list
@@ -5504,11 +5600,17 @@ do
 
     local jobs = {}
     local status = {}
-    local function job(tab, key, title, step)
+    local function job(tab, key, title, step, seas)
+        if seas and not seas[(getCurrentSea())] then return end -- chỉ hiện job dùng được ở sea này
         local b = btn(tab, title .. ": OFF")
         local function set(on)
             jobs[key] = on or nil
             b.Text = title .. (on and ": ON" or ": OFF")
+            if not on and questState.JobFarm then -- job tự bật Auto Farm thì tự tắt khi job dừng
+                questState.JobFarm = false
+                getgenv().NghungConfig.AutoFarm = false
+                if questState.FarmSet then questState.FarmSet(false) end
+            end
         end
         b.MouseButton1Click:Connect(function()
             set(not jobs[key])
@@ -5569,13 +5671,13 @@ do
             end
         end
         return false
-    end)
+    end, { [1] = true })
 
     job(tab, "pole", "Auto Pole (1st Form)", function()
         if findTool("Pole (1st Form)") then return true end
         fightBoss("Thunder God")
         return false
-    end)
+    end, { [1] = true })
 
     job(tab, "saber", "Auto Saber", function()
         if findTool("Saber") then return true end
@@ -5618,7 +5720,7 @@ do
             fightBoss("Saber Expert")
         end
         return false
-    end)
+    end, { [1] = true })
 
     job(tab, "sea2", "Auto Second Sea", function()
         if getCurrentSea() ~= 1 then return "Bạn đã qua Sea 1" end
@@ -5641,7 +5743,7 @@ do
             say("Sea 2", "Đang chờ Ice Admiral / cửa mở")
         end
         return false
-    end)
+    end, { [1] = true })
 
     job(tab, "sea3", "Auto Third Sea", function()
         if getCurrentSea() ~= 2 then return "Chỉ dùng ở Sea 2" end
@@ -5655,65 +5757,145 @@ do
             say("Sea 3", "Cần xong tay: Bartilo, Colosseum, đưa trái 1M cho Trevor, hạ Don Swan")
         end
         return false
-    end)
+    end, { [2] = true })
 
-    -- Auto Fighting Style: cày thông thạo + nguyên liệu rồi mua
+    -- Auto Fighting Style: thiếu gì tự đi farm cái đó (Beli → farm cấp, mastery → farm bằng Melee,
+    -- nguyên liệu → săn quái rớt đồ), đủ hết thì tự mua. Chỉ hiện ở sea bán võ đó.
+    local function farmOn(on)
+        local cfg = getgenv().NghungConfig
+        if on then
+            cfg.WeaponType = "Melee"
+            questState.JobFarm = true
+        else
+            questState.JobFarm = false
+        end
+        cfg.AutoFarm = on
+        if questState.FarmSet then questState.FarmSet(on) end
+    end
+    local function num(n) return (tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")) end
+    local priceOf = { BuyBlackLeg = 150000, BuyElectro = 500000, BuyFishmanKarate = 750000 }
     local styles = {
-        { "Superhuman", "BuySuperhuman", { { "Black Leg", "BuyBlackLeg", 300 }, { "Electro", "BuyElectro", 300 },
+        { name = "Superhuman", remote = "BuySuperhuman", sea = 2, beli = 3000000, frag = 0, need = {
+            { "Black Leg", "BuyBlackLeg", 300 }, { "Electro", "BuyElectro", 300 },
             { "Water Kung Fu", "BuyFishmanKarate", 300 }, { "Dragon Claw", "BlackbeardReward", 300 } } },
-        { "Death Step", "BuyDeathStep", { { "Black Leg", "BuyBlackLeg", 400 } } },
-        { "Sharkman Karate", "BuySharkmanKarate", { { "Water Kung Fu", "BuyFishmanKarate", 400 } } },
-        { "Electric Claw", "BuyElectricClaw", { { "Electro", "BuyElectro", 400 } } },
-        { "Dragon Talon", "BuyDragonTalon", { { "Dragon Claw", "BlackbeardReward", 400 } } },
-        { "Godhuman", "BuyGodhuman", { { "Superhuman", "BuySuperhuman", 400 }, { "Death Step", "BuyDeathStep", 400 },
+        { name = "Death Step", remote = "BuyDeathStep", sea = 2, beli = 2500000, frag = 5000, need = {
+            { "Black Leg", "BuyBlackLeg", 400 } } },
+        { name = "Sharkman Karate", remote = "BuySharkmanKarate", sea = 2, beli = 2500000, frag = 5000, need = {
+            { "Water Kung Fu", "BuyFishmanKarate", 400 } } },
+        { name = "Electric Claw", remote = "BuyElectricClaw", sea = 3, beli = 3000000, frag = 5000, need = {
+            { "Electro", "BuyElectro", 400 } } },
+        { name = "Dragon Talon", remote = "BuyDragonTalon", sea = 3, beli = 3000000, frag = 5000, need = {
+            { "Dragon Claw", "BlackbeardReward", 400 } } },
+        { name = "Godhuman", remote = "BuyGodhuman", sea = 3, beli = 5000000, frag = 5000, need = {
+            { "Superhuman", "BuySuperhuman", 400 }, { "Death Step", "BuyDeathStep", 400 },
             { "Sharkman Karate", "BuySharkmanKarate", 400 }, { "Electric Claw", "BuyElectricClaw", 400 },
             { "Dragon Talon", "BuyDragonTalon", 400 } },
-            { ["Fish Tail"] = 20, ["Magma Ore"] = 20, ["Dragon Scale"] = 10, ["Mystic Droplet"] = 10 } },
+            mats = { ["Fish Tail"] = 20, ["Magma Ore"] = 20, ["Dragon Scale"] = 10, ["Mystic Droplet"] = 10 } },
     }
+    local function seasWithMaterial(name)
+        local out = {}
+        for s, list in pairs(questState.Materials) do
+            for _, m in ipairs(list) do
+                if m[1] == name or string.find(m[1], name, 1, true) then table.insert(out, "Sea " .. s) break end
+            end
+        end
+        table.sort(out)
+        return #out > 0 and table.concat(out, "/") or "?"
+    end
     local mastered = {}
     for _, st in ipairs(styles) do
-        job(tab, st[1], "Auto " .. st[1], function()
-            if findTool(st[1]) then return true end
+        job(tab, st.name, "Auto " .. st.name, function()
+            if findTool(st.name) then farmOn(false) questState.Material = nil return "Đã có " .. st.name end
             local cfg = getgenv().NghungConfig
-            for _, need in ipairs(st[3]) do
+            local haveF = data("Fragments")
+
+            -- 1) võ nền: mua nếu chưa có, cày thông thạo nếu chưa đủ
+            for _, need in ipairs(st.need) do
                 if not mastered[need[1] .. need[3]] then
-                    if not findTool(need[1]) then
-                        if need[2] == "BlackbeardReward" then call(need[2], "DragonClaw", "2") else call(need[2]) end
-                        task.wait(1)
-                    end
                     local tool = findTool(need[1])
-                    local lv = tool and tool:FindFirstChild("Level")
                     if not tool then
-                        say(st[1], "Chưa mua được " .. need[1] .. " (thiếu tiền / điều kiện)")
-                    elseif lv and lv.Value >= need[3] then
-                        mastered[need[1] .. need[3]] = true
+                        local isClaw = need[2] == "BlackbeardReward"
+                        local price, fr = priceOf[need[2]] or 0, isClaw and 1500 or 0
+                        if data("Beli") < price then
+                            questState.Material = nil
+                            farmOn(true)
+                            say(st.name, ("Thiếu Beli mua %s (%s/%s): đang farm cấp lấy tiền"):format(need[1], num(data("Beli")), num(price)))
+                            return false
+                        elseif haveF < fr then
+                            farmOn(false)
+                            return ("Thiếu Fragment mua %s (%s/%s): cần đi Raid / Cursed Ship"):format(need[1], num(haveF), num(fr))
+                        end
+                        local res
+                        if isClaw then res = call(need[2], "DragonClaw", "2") else res = call(need[2]) end
+                        task.wait(1.5)
+                        if not findTool(need[1]) then
+                            farmOn(false)
+                            return ("Không mua được %s (server: %s). Võ này mua ở sea khác / thiếu điều kiện"):format(need[1], tostring(res))
+                        end
                     else
-                        cfg.WeaponType, cfg.AutoFarm = "Melee", true
-                        say(st[1], "Cày " .. need[1] .. " tới " .. need[3] .. " thông thạo (đang bật Auto Farm)")
+                        local lv = tool:FindFirstChild("Level")
+                        if lv and lv.Value >= need[3] then
+                            mastered[need[1] .. need[3]] = true
+                        else
+                            questState.Material = nil
+                            farmOn(true)
+                            say(st.name, ("Cày %s: %s/%d thông thạo (Auto Farm đang bật)"):format(need[1], lv and tostring(lv.Value) or "?", need[3]))
+                            return false
+                        end
                     end
-                    return false
+                    if not mastered[need[1] .. need[3]] then return false end
                 end
             end
-            if st[4] then
+
+            -- 2) nguyên liệu (Godhuman): thiếu cái nào đi săn cái đó ở sea này, sea khác thì báo
+            if st.mats then
                 local have = {}
                 for _, it in ipairs(call("getInventory") or {}) do have[it.Name] = it.Count end
-                for name, count in pairs(st[4]) do
-                    if (have[name] or 0) < count then
+                local elsewhere = {}
+                for name, count in pairs(st.mats) do
+                    local got = have[name] or 0
+                    if got < count then
+                        local target
                         for _, m in ipairs(questState.Materials[(getCurrentSea())] or {}) do
-                            if m[1] == name then
-                                questState.BossPick, questState.Material = nil, m
-                                return false
-                            end
+                            if m[1] == name or string.find(m[1], name, 1, true) then target = m break end
                         end
-                        say(st[1], "Thiếu " .. name .. ": qua sea khác để cày")
+                        if target then
+                            farmOn(false)
+                            questState.BossPick, questState.Material = nil, target
+                            say(st.name, ("Farm %s: %d/%d"):format(name, got, count))
+                            return false
+                        end
+                        table.insert(elsewhere, ("%s %d/%d (%s)"):format(name, got, count, seasWithMaterial(name)))
                     end
+                end
+                if #elsewhere > 0 then
+                    farmOn(false)
+                    questState.Material = nil
+                    return "Thiếu nguyên liệu ở sea khác: " .. table.concat(elsewhere, ", ") .. ". Qua đó vào tab Săn → Nguyên liệu để farm"
                 end
             end
             questState.Material = nil
-            call(st[2])
-            say(st[1], "Đã thử mua. Chưa được thì còn thiếu Beli/F hoặc chìa khoá boss")
-            return false
-        end)
+
+            -- 3) Beli
+            local beli = data("Beli")
+            if beli < st.beli then
+                farmOn(true)
+                say(st.name, ("Thiếu Beli (%s/%s): đang farm cấp lấy tiền"):format(num(beli), num(st.beli)))
+                return false
+            end
+            farmOn(false)
+
+            -- 4) Fragment (không farm tự động được)
+            if haveF < st.frag then
+                return ("Thiếu Fragment (%s/%s): cần đi Raid / Cursed Ship rồi bật lại"):format(num(haveF), num(st.frag))
+            end
+
+            -- 5) đủ hết: mua
+            local res = call(st.remote)
+            task.wait(1.5)
+            if findTool(st.name) then return "Đã mua " .. st.name end
+            return ("Chưa mua được %s (server: %s). Kiểm tra chìa khoá boss / điều kiện võ"):format(st.name, tostring(res))
+        end, { [st.sea] = true })
     end
 
     -- Teleport NPC
@@ -5764,6 +5946,13 @@ makeCycleBtn(settingsTab, "set_lang", { "vi", "en" }, getgenv().NghungConfig.Lan
     applyLanguage()
 end, function(v)
     return langNames[v]
+end)
+makeCycleBtn(settingsTab, "set_uisize", { 1, 2, 3 }, math.clamp(math.floor(tonumber(getgenv().NghungConfig.UiSize) or 2), 1, 3), function(val)
+    getgenv().NghungConfig.UiSize = val
+    pcall(questState.ApplyUiSize)
+    saveConfigNow()
+end, function(v)
+    return T("ui_size_" .. v)
 end)
 makeToggle(settingsTab, "set_notify", getgenv().NghungConfig.Notifications, function(v)
     getgenv().NghungConfig.Notifications = v
