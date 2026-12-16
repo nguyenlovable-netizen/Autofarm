@@ -2768,14 +2768,17 @@ getgenv().NghungConfig = {
     Language = "vi",
     Notifications = true,
     FruitESP = false,
-    AutoStoreFruit = false
+    AutoStoreFruit = false,
+    AttackSpeed = 2,
+    NpcOverride = {}
 }
 
 local SaveFile = "BananaOtter_Config_v1.json"
 local SAVE_KEYS = {
     "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob",
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
-    "Language", "Notifications", "FruitESP", "AutoStoreFruit"
+    "Language", "Notifications", "FruitESP", "AutoStoreFruit",
+    "AttackSpeed", "NpcOverride"
 }
 
 local function loadSavedConfig()
@@ -2842,6 +2845,8 @@ local I18N = {
         fruit_stored_title = "Đã cất trái", fruit_stored_body = "%s đã vào kho.",
         sess_time = "Thời gian chạy", sess_exp = "EXP nhận được", sess_levels = "Cấp đã tăng", sess_fruits = "Trái đã nhặt",
         farm_auto = "Tự động farm cấp", farm_quest = "Tự nhận nhiệm vụ", farm_bring = "Gom quái",
+        combat_speed = "Tốc độ đánh: ", speed_1 = "Thường", speed_2 = "Nhanh", speed_3 = "Siêu nhanh",
+        npc_save = "Đứng cạnh NPC rồi bấm: Lưu vị trí NPC",
         fruit_find = "Tìm và nhặt trái", fruit_random = "Tự quay trái", fruit_now = "Quay trái ngay",
         combat_fast = "Đánh nhanh", combat_reach = "Tầm đánh", combat_height = "Độ cao khi farm",
         stats_auto = "Tự cộng điểm", stats_priority = "Ưu tiên cộng",
@@ -2876,6 +2881,8 @@ local I18N = {
         fruit_stored_title = "Fruit stored", fruit_stored_body = "%s is now in your inventory.",
         sess_time = "Uptime", sess_exp = "EXP gained", sess_levels = "Levels gained", sess_fruits = "Fruits collected",
         farm_auto = "Auto Farm Level", farm_quest = "Auto Accept Quest", farm_bring = "Bring Mob",
+        combat_speed = "Attack speed: ", speed_1 = "Normal", speed_2 = "Fast", speed_3 = "Super fast",
+        npc_save = "Stand by quest NPC, tap: Save position",
         fruit_find = "Find Fruit", fruit_random = "Auto Random Fruit", fruit_now = "Random Fruit Now",
         combat_fast = "Fast Attack", combat_reach = "Reach Radius", combat_height = "Farm Height",
         stats_auto = "Auto Stats", stats_priority = "Stat Priority",
@@ -3370,21 +3377,22 @@ local function evaluateQuestComplete(expectedQuestName)
     local mainGui = playerGui:FindFirstChild("Main")
     local frame = mainGui and mainGui:FindFirstChild("Quest")
 
+    local shown = frame ~= nil and frame.Visible
     if not frame then
-        questState.HiddenSince = nil
-        if (now - questState.AcceptRequestedAt) > 120 then
-            questState.Status = "NO"
-            return "NO", false, nil, nil
+        -- giao diện đổi chỗ: dò theo chữ tiến độ nhiệm vụ
+        local state, c, r = scanQuestGui()
+        if state == "PROGRESS" then
+            shown = true
+            questState.Cur, questState.Req = c, r
         end
-        questState.Status = "UNKNOWN"
-        return "UNKNOWN", false, questState.Cur, questState.Req
     end
 
-    if frame.Visible then
+    if shown then
         questState.HiddenSince = nil
         questState.AwaitingAcceptConfirm = false
 
-        local cur, req = extractQuestProgress(frame)
+        local cur, req
+        if frame then cur, req = extractQuestProgress(frame) end
         if cur then
             questState.Cur, questState.Req = cur, req
         end
@@ -3395,7 +3403,7 @@ local function evaluateQuestComplete(expectedQuestName)
         return "YES", done, questState.Cur, questState.Req
     end
 
-    if questState.AwaitingAcceptConfirm and (now - questState.AcceptRequestedAt) < 6 then
+    if questState.AwaitingAcceptConfirm and (now - questState.AcceptRequestedAt) < 3 then
         questState.Status = "UNKNOWN"
         return "UNKNOWN", false, nil, nil
     end
@@ -3420,13 +3428,8 @@ local function equipWeapon(weaponType)
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return nil end
 
-    local equippedNow = char:FindFirstChildOfClass("Tool")
-    if (weaponType == nil or weaponType == "Melee" or weaponType == "Combat")
-        and equippedNow and equippedNow.Parent == char then
-        return equippedNow
-    end
-
     local wanted = (weaponType == "Fruit") and "Blox Fruit" or tostring(weaponType or "Melee")
+    if wanted == "Combat" then wanted = "Melee" end
 
     local function matches(item)
         if not item:IsA("Tool") then return false end
@@ -4440,7 +4443,8 @@ local function doFastAttack(mobList, primaryTarget)
 
     -- Giới hạn tốc độ: tránh spam remote làm server bỏ qua đòn đánh
     local nowT = os.clock()
-    if nowT - lastAttackAt < 0.15 then return end
+    local gaps = { 0.45, 0.22, 0.1 }
+    if nowT - lastAttackAt < (gaps[getgenv().NghungConfig.AttackSpeed] or 0.22) then return end
     lastAttackAt = nowT
 
     local mode = 2 -- cố định: đánh vào Head
@@ -5012,7 +5016,7 @@ makeToggle(fruitTab, "fruit_store", getgenv().NghungConfig.AutoStoreFruit, funct
 end)
 
 local reachOptions = { 50, 70, 90, 110 }
-local heightOptions = { 6.5, 8, 10, 13 }
+local heightOptions = { 6.5, 8, 10, 13, 16, 20, 25, 30, 35, 40 }
 local weaponOptions = { "Melee", "Sword", "Gun", "Fruit" }
 local statOptions = { "Melee", "Defense", "Sword", "Gun", "Demon Fruit" }
 
@@ -5029,6 +5033,25 @@ makeCycleBtn(combatTab, "combat_weapon", weaponOptions, indexOf(weaponOptions, g
     getgenv().NghungConfig.WeaponType = val
 end, function(v)
     return T("weapon_" .. v)
+end)
+
+makeCycleBtn(combatTab, "combat_speed", { 1, 2, 3 }, getgenv().NghungConfig.AttackSpeed, function(val)
+    getgenv().NghungConfig.AttackSpeed = val
+end, function(v)
+    return T("speed_" .. v)
+end)
+makeActionBtn(farmTab, "npc_save", AccentPurple, function()
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local key = questState.CurrentKey
+    if root and key then
+        local p = root.Position
+        getgenv().NghungConfig.NpcOverride[key] = { p.X, p.Y, p.Z }
+        saveConfigNow()
+        notifyBanner("NPC", key .. " ✓", Accent, 3)
+    else
+        notifyBanner("NPC", "Bật Auto Farm trước / Enable Auto Farm first", Accent, 3)
+    end
 end)
 
 makeToggle(statsTab, "stats_auto", getgenv().NghungConfig.AutoStats, function(v)
@@ -5164,11 +5187,11 @@ end)
 local activeMobList = {}
 local primaryMob = nil
 local farmCenter = nil
-local patrolAngle = 0
+local patrolIdx, patrolRestUntil = 1, 0
 local farmQuestName = nil
 
 task.spawn(function()
-    while task.wait(getgenv().NghungConfig.AttackCooldown) do
+    while task.wait(0.05) do
         if getgenv().NghungConfig.AutoFarm and getgenv().NghungConfig.FastAttack and #activeMobList > 0 then
             doFastAttack(activeMobList, primaryMob)
         end
@@ -5248,6 +5271,11 @@ task.spawn(function()
                 questState.NeedSwitch = true
             end
             local q = questState.Locked or freshQuest
+            if q then
+                questState.CurrentKey = q.QuestName
+                local o = getgenv().NghungConfig.NpcOverride[q.QuestName]
+                if o then q.NPCPos = Vector3.new(o[1], o[2], o[3]) end
+            end
             if not q then
                 activeMobList = {}
                 primaryMob = nil
@@ -5256,15 +5284,26 @@ task.spawn(function()
             else
                 local qStatus, isDone, curCount, reqCount = evaluateQuestComplete(q.QuestName)
 
-                if qStatus == "NO" and questState.Locked then
+                if qStatus == "NO" and questState.Locked and os.clock() - questState.AcceptRequestedAt > 10 then
                     questState.Locked = nil
                     q = getQuestData(level, seaNum) or q
                 end
 
                 local needQuest = getgenv().NghungConfig.AutoAcceptQuest
                     and (questState.NeedSwitch == true
-                        or (qStatus == "YES" and isDone)
-                        or (qStatus == "NO" and (os.clock() - questState.AcceptRequestedAt) > 8))
+                        or qStatus == "NO"
+                        or (qStatus == "UNKNOWN" and questState.AwaitingAcceptConfirm))
+
+                -- xong đủ số mà bảng nhiệm vụ vẫn treo quá 4 giây -> huỷ và nhận lại
+                if qStatus == "YES" and isDone then
+                    questState.DoneSince = questState.DoneSince or os.clock()
+                    if os.clock() - questState.DoneSince > 4 then
+                        questState.NeedSwitch = true
+                        questState.DoneSince = nil
+                    end
+                else
+                    questState.DoneSince = nil
+                end
 
                 if needQuest then
                     activeMobList = {}
@@ -5274,24 +5313,24 @@ task.spawn(function()
 
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
-                    if root and (root.Position - q.NPCPos).Magnitude < 18 then
+                    if root and (root.Position - q.NPCPos).Magnitude < 10 then
                         holdPosition()
                         local commF = getCommF()
-                        if commF then
+                        -- chờ server cập nhật vị trí, thử lại mỗi 3 giây tới khi bảng nhiệm vụ hiện
+                        if commF and os.clock() - questState.AcceptRequestedAt > 3 then
+                            task.wait(0.6)
                             if questState.NeedSwitch then
                                 pcall(function()
                                     commF:InvokeServer("AbandonQuest")
                                 end)
-                                task.wait(0.3)
+                                task.wait(0.4)
                             end
+                            markQuestAcceptRequested(q.QuestName)
                             pcall(function()
                                 commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
                             questState.NeedSwitch = false
                             questState.Locked = q
-                            markQuestAcceptRequested(q.QuestName)
-                            task.wait(0.2)
-                            moveTo(q.MobPos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
                         end
                     end
                 else
@@ -5330,15 +5369,22 @@ task.spawn(function()
                         local patrolR, patrolH = 70, getgenv().NghungConfig.FarmHeight + 12
                         if root and (root.Position - centerPos).Magnitude > patrolR + 120 then
                             StatusBar.Text = T("status_goto", q.Enemies[1], stateTag, fruitListText)
-                            moveTo(centerPos + Vector3.new(patrolR, patrolH, 0), seaNum)
+                            moveTo(centerPos + Vector3.new(patrolR, patrolH, patrolR), seaNum)
                         else
-                            -- bay vòng quanh khu vực chờ quái hồi sinh
-                            local wp = centerPos + Vector3.new(math.cos(patrolAngle) * patrolR, patrolH, math.sin(patrolAngle) * patrolR)
-                            if root and (root.Position - wp).Magnitude < 14 then
-                                patrolAngle = (patrolAngle + 0.5) % (math.pi * 2)
-                                wp = centerPos + Vector3.new(math.cos(patrolAngle) * patrolR, patrolH, math.sin(patrolAngle) * patrolR)
+                            -- đi tuần 4 góc hình vuông, nghỉ 0.75s ở mỗi góc
+                            local corners = { {1, 1}, {-1, 1}, {-1, -1}, {1, -1} }
+                            local function corner(i)
+                                return centerPos + Vector3.new(corners[i][1] * patrolR, patrolH, corners[i][2] * patrolR)
                             end
-                            moveTo(wp, seaNum)
+                            if os.clock() >= patrolRestUntil then
+                                if root and (root.Position - corner(patrolIdx)).Magnitude < 6 then
+                                    holdPosition()
+                                    patrolRestUntil = os.clock() + 0.75
+                                    patrolIdx = patrolIdx % 4 + 1
+                                else
+                                    moveTo(corner(patrolIdx), seaNum)
+                                end
+                            end
                             StatusBar.Text = T("status_wait", stateTag, fruitListText)
                         end
                     end
