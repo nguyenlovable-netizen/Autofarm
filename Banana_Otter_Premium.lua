@@ -300,6 +300,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         default("Keyword", "")
         if type(cfg.Wanted) ~= "table" then cfg.Wanted = {} end
         if type(cfg.FakeSigs) ~= "table" then cfg.FakeSigs = {} end
+        if type(cfg.LearnedPrompts) ~= "table" then cfg.LearnedPrompts = {} end
         if type(cfg.RarityOrder) ~= "table" then
             cfg.RarityOrder = {
                 "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic",
@@ -308,7 +309,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end
         cfg.AutoSteal = false
 
-        local SAVE_KEYS = { "FlySpeed", "FlyHeight", "StrictPrompt", "AllowLoose", "ESP", "AutoDeposit", "Keyword", "Wanted", "FakeSigs" }
+        local SAVE_KEYS = { "FlySpeed", "FlyHeight", "StrictPrompt", "AllowLoose", "ESP", "AutoDeposit", "Keyword", "Wanted", "FakeSigs", "LearnedPrompts" }
         pcall(function()
             if isfile and readfile and isfile(SAVE_FILE) then
                 local data = HttpService:JSONDecode(readfile(SAVE_FILE))
@@ -645,7 +646,8 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                         stats.prompts = stats.prompts + 1
                         pcall(function()
                             local ptxt = (d.ActionText .. " " .. d.ObjectText):lower()
-                            if not hasAny(ptxt, BAD_WORDS) then
+                            local learned = cfg.LearnedPrompts[d.ActionText .. "|" .. d.ObjectText] == true
+                            if learned or not hasAny(ptxt, BAD_WORDS) then
                                 local pick = hasAny(ptxt, PICK_WORDS)
                                 local steal = hasAny(ptxt, STEAL_WORDS)
                                 local eggish = isEggName(ptxt)
@@ -660,7 +662,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                                     depth = depth + 1
                                 end
                                 if eggAnc then eggish = true end
-                                if (pick and eggish) or steal or eggish then
+                                if learned or (pick and eggish) or steal or eggish then
                                     local obj
                                     if eggAnc then
                                         obj = topEggObject(eggAnc)
@@ -673,7 +675,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                                             obj = obj.Parent
                                         end
                                     end
-                                    local kind = (eggish and (pick or steal)) and "steal" or "loose"
+                                    local kind = (learned or (eggish and (pick or steal))) and "steal" or "loose"
                                     register(obj, d, kind)
                                 end
                             end
@@ -1826,6 +1828,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end
 
         -- ═════════ Các tab ═════════
+        local doNearReport, toggleLearn, showReport, reportBox, learnBtn
         local autoTab = makeTab("Auto", "Auto Steal")
         local eggTab = makeTab("Eggs", "Trứng trong server")
         local filterTab = makeTab("Filter", "Bộ lọc")
@@ -1864,6 +1867,10 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             cfg.FlyHeight = v
             saveCfg()
         end, function(v) return v .. " studs" end)
+        makeSection(autoTab, "Học trứng thật (nên làm 1 lần)")
+        learnBtn = makeActionBtn(autoTab, "Bắt đầu học: tự tay lấy 1 quả trứng thật", Accent, function()
+            toggleLearn()
+        end)
         makeSection(autoTab, "Base")
         homeLabel = makeInfoRow(autoTab, "Vị trí base", "chưa đặt")
         makeActionBtn(autoTab, "Đặt base ở vị trí hiện tại", Accent, function()
@@ -2136,8 +2143,9 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         makeActionBtn(setTab, "Xuất báo cáo quét (copy)", Accent, function()
             setStatus("Đang quét...")
             task.spawn(function()
-                local ok, list = pcall(dumpReport)
+                local ok, list, outText = pcall(dumpReport)
                 if ok then
+                    if showReport then showReport(outText, true) end
                     setStatus(("Đã quét %d trứng%s"):format(#list, setclipboard and ", đã copy báo cáo vào clipboard." or ", xem F9 để lấy báo cáo."))
                     toast("Đã xuất báo cáo", setclipboard and "Dán báo cáo gửi lại để chỉnh đúng game." or "Mở F9 / file BananaOtter_EggReport.txt")
                 else
@@ -2145,6 +2153,28 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end
             end)
         end)
+        makeActionBtn(setTab, "Quét quanh tôi (đứng cạnh trứng thật)", Accent, function()
+            task.spawn(function() pcall(doNearReport) end)
+        end)
+        reportBox = Instance.new("TextBox")
+        reportBox.Size = UDim2.new(1, -8, 0, 130)
+        reportBox.BackgroundColor3 = RowBg
+        reportBox.BorderSizePixel = 0
+        reportBox.ClearTextOnFocus = false
+        reportBox.MultiLine = true
+        reportBox.TextWrapped = true
+        reportBox.Text = "(Báo cáo sẽ hiện ở đây, nhấn giữ để chọn và copy nếu clipboard không chạy)"
+        reportBox.TextColor3 = TextSub
+        reportBox.Font = Enum.Font.Code
+        reportBox.TextSize = 10
+        reportBox.TextXAlignment = Enum.TextXAlignment.Left
+        reportBox.TextYAlignment = Enum.TextYAlignment.Top
+        reportBox.Parent = setTab
+        Instance.new("UICorner", reportBox).CornerRadius = UDim.new(0, 6)
+        local rbPad = Instance.new("UIPadding", reportBox)
+        rbPad.PaddingLeft = UDim.new(0, 6)
+        rbPad.PaddingTop = UDim.new(0, 4)
+        register(setTab, reportBox, "báo cáo report", false)
         makeActionBtn(setTab, "Xóa danh sách trứng giả đã học", Accent, function()
             cfg.FakeSigs = {}
             realSigs, sigFail = {}, {}
@@ -2185,6 +2215,185 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end
         if lp.Character then task.spawn(hookCharacter, lp.Character) end
         lp.CharacterAdded:Connect(hookCharacter)
+
+        -- ═════════ Quét quanh người chơi + chế độ học ═════════
+        showReport = function(text, alreadyCopied)
+            if reportBox then
+                reportBox.Text = text
+                reportBox.TextColor3 = TextMain
+            end
+            if not alreadyCopied then
+                if setclipboard then pcall(setclipboard, text) end
+                if writefile then pcall(writefile, "BananaOtter_EggReport.txt", text) end
+            end
+        end
+
+        local function describeObj(o, rootPos)
+            local line = ("%s | %s"):format(o.ClassName, o:GetFullName())
+            local ok, extra = pcall(function()
+                local bits = {}
+                if o:IsA("ProximityPrompt") then
+                    bits[#bits + 1] = ("prompt[%s/%s hold=%s on=%s dist=%s]"):format(o.ActionText, o.ObjectText, tostring(o.HoldDuration), tostring(o.Enabled), tostring(o.MaxActivationDistance))
+                end
+                for k, v in pairs(o:GetAttributes()) do
+                    local tv = type(v)
+                    if tv == "string" or tv == "number" or tv == "boolean" then bits[#bits + 1] = k .. "=" .. tostring(v) end
+                    if #bits > 8 then break end
+                end
+                if o:IsA("TextLabel") and o.Text ~= "" then bits[#bits + 1] = "text=" .. cleanText(o.Text):sub(1, 50) end
+                if o:IsA("BasePart") and rootPos then bits[#bits + 1] = ("d=%d"):format(math.floor((o.Position - rootPos).Magnitude)) end
+                return table.concat(bits, "; ")
+            end)
+            if ok and extra ~= "" then line = line .. " | " .. extra end
+            return line
+        end
+
+        doNearReport = function()
+            local root = getRoot()
+            if not root then setStatus("Chưa có nhân vật.") return end
+            local lines = { ("[QUÉT QUANH TÔI] PlaceId=%s Streaming=%s pos=%d,%d,%d"):format(
+                tostring(game.PlaceId), tostring(workspace.StreamingEnabled), math.floor(root.Position.X), math.floor(root.Position.Y), math.floor(root.Position.Z)) }
+            local params = OverlapParams.new()
+            local parts = workspace:GetPartBoundsInRadius(root.Position, 30, params)
+            local seen, items = {}, {}
+            for _, pt in ipairs(parts) do
+                if not (lp.Character and pt:IsDescendantOf(lp.Character)) then
+                    local top = pt
+                    for _ = 1, 2 do
+                        if top.Parent and top.Parent ~= workspace and top.Parent:IsA("Model") then top = top.Parent end
+                    end
+                    if not seen[top] then
+                        seen[top] = true
+                        items[#items + 1] = { o = top, d = (pt.Position - root.Position).Magnitude }
+                    end
+                end
+            end
+            table.sort(items, function(a, b) return a.d < b.d end)
+            lines[#lines + 1] = "--- OBJECT GẦN NHẤT (30 studs) ---"
+            for i, it in ipairs(items) do
+                if i > 30 then break end
+                lines[#lines + 1] = ("%d) d=%d %s"):format(i, math.floor(it.d), describeObj(it.o, root.Position))
+                local c = 0
+                for _, d in ipairs(it.o:GetDescendants()) do
+                    if d:IsA("ProximityPrompt") or d:IsA("ClickDetector") or d:IsA("BillboardGui") or d:IsA("SurfaceGui") or d:IsA("TextLabel") then
+                        c = c + 1
+                        if c <= 6 then lines[#lines + 1] = "      - " .. describeObj(d, root.Position) end
+                    end
+                end
+            end
+            lines[#lines + 1] = "--- PROXIMITYPROMPT TRONG 60 STUDS ---"
+            local n = 0
+            local all = workspace:GetDescendants()
+            for i = 1, #all do
+                local d = all[i]
+                if d:IsA("ProximityPrompt") then
+                    local par = d.Parent
+                    local pos = par and ((par:IsA("BasePart") and par.Position) or (par:IsA("Attachment") and par.WorldPosition))
+                    if pos and (pos - root.Position).Magnitude < 60 then
+                        n = n + 1
+                        if n <= 25 then lines[#lines + 1] = describeObj(d, root.Position) end
+                    end
+                end
+                if i % 4000 == 0 then task.wait() end
+            end
+            lines[#lines + 1] = "Lần chết gần nhất: " .. lastDeath
+            local out = table.concat(lines, "\n")
+            print(out)
+            showReport(out)
+            setStatus("Đã quét quanh bạn" .. (setclipboard and ", đã copy vào clipboard." or ", xem trong tab Cài đặt."))
+            toast("Đã quét quanh bạn", setclipboard and "Đã copy, dán gửi lại cho mình." or "Mở tab Cài đặt để copy.")
+        end
+
+        local learn = { on = false, untilT = 0, snap = {}, hadEgg = false, got = false, log = {} }
+
+        local function takeSnapshot()
+            local root = getRoot()
+            local snap = {}
+            if not root then return snap end
+            local parts = workspace:GetPartBoundsInRadius(root.Position, 45, OverlapParams.new())
+            for _, pt in ipairs(parts) do
+                if not (lp.Character and pt:IsDescendantOf(lp.Character)) then
+                    local top = pt
+                    for _ = 1, 2 do
+                        if top.Parent and top.Parent ~= workspace and top.Parent:IsA("Model") then top = top.Parent end
+                    end
+                    if not snap[top] then
+                        local keys = {}
+                        for _, d in ipairs(top:GetDescendants()) do
+                            if d:IsA("ProximityPrompt") and #keys < 4 then keys[#keys + 1] = d.ActionText .. "|" .. d.ObjectText end
+                        end
+                        snap[top] = { path = top:GetFullName(), cls = top.ClassName, keys = keys }
+                    end
+                end
+            end
+            return snap
+        end
+
+        local function finishLearn(reason)
+            learn.on = false
+            if learnBtn then learnBtn.Text = "Bắt đầu học: tự tay lấy 1 quả trứng thật" end
+            local out = "[HỌC TRỨNG] " .. reason .. "\n" .. table.concat(learn.log, "\n") .. "\nLần chết gần nhất: " .. lastDeath
+            showReport(out)
+            saveCfg()
+            toast("Kết thúc học", reason)
+        end
+
+        toggleLearn = function()
+            if learn.on then
+                finishLearn("Đã dừng thủ công.")
+                return
+            end
+            learn.on = true
+            learn.got = false
+            learn.log = {}
+            learn.hadEgg = holdingEgg()
+            learn.untilT = tick() + 180
+            learn.snap = takeSnapshot()
+            if learnBtn then learnBtn.Text = "Đang học... bấm để dừng" end
+            setStatus("Đang học: hãy bay tới 1 quả trứng thật và TỰ BẤM lấy nó.")
+            toast("Chế độ học", "Tự tay lấy 1 quả trứng thật trong vòng 3 phút.")
+        end
+
+        pcall(function()
+            game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt, who)
+                if not learn.on or who ~= lp then return end
+                local key = prompt.ActionText .. "|" .. prompt.ObjectText
+                cfg.LearnedPrompts[key] = true
+                saveCfg()
+                learn.log[#learn.log + 1] = "Đã học nút: " .. key .. " | " .. prompt:GetFullName()
+                toast("Đã học nút lấy", key)
+            end)
+        end)
+
+        task.spawn(function()
+            while alive do
+                task.wait(0.5)
+                if learn.on then
+                    if tick() > learn.untilT then
+                        finishLearn("Hết 3 phút, chưa thấy lấy được trứng.")
+                    else
+                        local h = holdingEgg()
+                        if h and not learn.hadEgg then
+                            -- Vừa cầm trứng: ghi lại các object biến mất khỏi vùng quanh bạn
+                            for obj, info in pairs(learn.snap) do
+                                local gone = (not obj.Parent) or (lp.Character and obj:IsDescendantOf(lp.Character))
+                                if gone then
+                                    learn.log[#learn.log + 1] = ("Trứng đã lấy: %s | %s | nút: %s"):format(info.cls, info.path, table.concat(info.keys, " ; "))
+                                    for _, k in ipairs(info.keys) do cfg.LearnedPrompts[k] = true end
+                                end
+                            end
+                            learn.got = true
+                            finishLearn("Đã lấy được trứng, script đã học nút lấy. Giờ bật Auto Steal.")
+                        end
+                        learn.hadEgg = h
+                        if learn.on then
+                            local ok, snap = pcall(takeSnapshot)
+                            if ok and next(snap) then learn.snap = snap end
+                        end
+                    end
+                end
+            end
+        end)
         end)
         if not __okEgg then warn("[BananaOtter][StealAnEgg] " .. tostring(__errEgg)) end
     end
