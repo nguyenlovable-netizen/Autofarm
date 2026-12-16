@@ -300,6 +300,10 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         default("ESP", false)
         default("AutoDeposit", true)
         default("Keyword", "")
+        default("LaneA", {})
+        default("LaneB", {})
+        default("LaneWidth", 50)
+        default("WalkSpeed", 0)
         if type(cfg.Wanted) ~= "table" then cfg.Wanted = {} end
         cfg.FakeSigs = {} -- chỉ giữ trong phiên, tránh lưu nhầm trứng thật thành "trứng giả"
         if type(cfg.LearnedPrompts) ~= "table" then cfg.LearnedPrompts = {} end
@@ -314,7 +318,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end
         cfg.AutoSteal = false
 
-        local SAVE_KEYS = { "FlySpeed", "FlyHeight", "StrictPrompt", "AllowLoose", "ESP", "AutoDeposit", "Keyword", "Wanted", "LearnedPrompts", "LearnedActions", "LearnedObjSigs" }
+        local SAVE_KEYS = { "FlySpeed", "FlyHeight", "StrictPrompt", "AllowLoose", "ESP", "AutoDeposit", "Keyword", "Wanted", "LearnedPrompts", "LearnedActions", "LearnedObjSigs", "LaneA", "LaneB", "LaneWidth", "WalkSpeed" }
         pcall(function()
             if isfile and readfile and isfile(SAVE_FILE) then
                 local data = HttpService:JSONDecode(readfile(SAVE_FILE))
@@ -710,7 +714,18 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
                 local out = {}
                 for _, e in ipairs(list) do
-                    if e.obj.Parent and not (blacklist[e.obj] and blacklist[e.obj] > now) then
+                    local carried = e.nearPlayer and e.moving
+                    local weld = e.obj:FindFirstChildWhichIsA("WeldConstraint", true)
+                    local other = weld and weld.Part0 and weld.Part0:FindFirstAncestorOfClass("Model")
+                    if other and Players:GetPlayerFromCharacter(other) then carried = true end
+                    local ok3 = true
+                    if H.lanePoint(e.pos) then
+                        -- có đường rồi: chỉ lấy trứng thật (model trứng của game / nút Steal) trong dải đường
+                        local _, off = H.lanePoint(e.pos)
+                        ok3 = off <= cfg.LaneWidth and not carried
+                            and (e.prompt ~= nil or (e.obj:IsA("Model") and H.slotEgg(e.obj)))
+                    end
+                    if ok3 and e.obj.Parent and not (blacklist[e.obj] and blacklist[e.obj] > now) then
                         out[#out + 1] = e
                     end
                 end
@@ -851,7 +866,18 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             return res and res.Position.Y or nil
         end
 
-        local function flyTo(target)
+        function H.lanePoint(pos)
+            local a, b = cfg.LaneA, cfg.LaneB
+            if not (a and a[1] and b and b[1]) then return nil end
+            local A, B = Vector3.new(a[1], a[2], a[3]), Vector3.new(b[1], b[2], b[3])
+            local d = Vector3.new(B.X - A.X, 0, B.Z - A.Z)
+            if d.Magnitude < 10 then return nil end
+            local t = math.clamp(((pos.X - A.X) * d.X + (pos.Z - A.Z) * d.Z) / d:Dot(d), 0, 1)
+            local point = A:Lerp(B, t)
+            return point, Vector3.new(pos.X - point.X, 0, pos.Z - point.Z).Magnitude
+        end
+
+        local function flyDirect(target)
             startFlight()
             local _, hum = getRoot()
             if not hum then return false end
@@ -887,6 +913,19 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             end
             local _, h2 = getRoot()
             return (not state.stop) and h2 ~= nil and h2.Health > 0
+        end
+
+        -- ra đường → đi dọc đường → rẽ vào đích
+        local function flyTo(target)
+            local root = getRoot()
+            local from = root and H.lanePoint(root.Position)
+            local to = H.lanePoint(target)
+            if from and to and (from - to).Magnitude > 8 then
+                local up = Vector3.new(0, 3, 0)
+                if not flyDirect(from + up) then return false end
+                if not flyDirect(to + up) then return false end
+            end
+            return flyDirect(target)
         end
 
         -- ═════════ Ghi lại nguyên nhân chết ═════════
@@ -1223,7 +1262,12 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 if not egg and cfg.Patrol and #others > 0 and not state.stop then
                     patrolIdx = patrolIdx % #others + 1
                     setStatus(("Không thấy trứng, bay tuần tra tới người chơi #%d..."):format(patrolIdx))
-                    flyTo(others[patrolIdx] + Vector3.new(0, 25, 0))
+                    local spot = others[patrolIdx] + Vector3.new(0, 25, 0)
+                    if H.lanePoint(spot) then
+                        local e = patrolIdx % 2 == 0 and cfg.LaneA or cfg.LaneB
+                        spot = Vector3.new(e[1], e[2] + 3, e[3])
+                    end
+                    flyTo(spot)
                     task.wait(0.6)
                     list = scanEggs(true)
                     egg = H.findEgg(list)
@@ -2182,6 +2226,44 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             cfg.FlyHeight = v
             saveCfg()
         end, function(v) return v .. " studs" end)
+        makeSection(autoTab, "Đường trứng (đứng 2 đầu đường rồi bấm)")
+        for _, v in ipairs({ { "LaneA", "Đặt ĐẦU đường tại đây" }, { "LaneB", "Đặt CUỐI đường tại đây" } }) do
+            makeActionBtn(autoTab, v[2], Accent, function()
+                local root = getRoot()
+                if root then
+                    local q = root.Position
+                    cfg[v[1]] = { q.X, q.Y, q.Z }
+                    saveCfg()
+                    setStatus("Đã lưu: " .. v[2])
+                end
+            end)
+        end
+        local widthOpts = { 20, 35, 50, 80, 120 }
+        makeCycleBtn(autoTab, "Bề rộng tính từ giữa đường", widthOpts, indexOf(widthOpts, cfg.LaneWidth, 3), function(v)
+            cfg.LaneWidth = v
+            saveCfg()
+        end, function(v) return v .. " studs" end)
+        local walkOpts = { 0, 24, 40, 60, 90, 120 }
+        makeCycleBtn(autoTab, "Tốc độ chạy", walkOpts, indexOf(walkOpts, cfg.WalkSpeed, 1), function(v)
+            cfg.WalkSpeed = v
+            saveCfg()
+        end, function(v) return v == 0 and "Mặc định" or tostring(v) end)
+        do
+            local original, hooked
+            local conn
+            conn = RunService.Heartbeat:Connect(function()
+                if not alive then conn:Disconnect() end
+                local c = lp.Character
+                local hum = c and c:FindFirstChildOfClass("Humanoid")
+                if not hum then return end
+                if alive and cfg.WalkSpeed > 0 then
+                    if hooked ~= hum then hooked, original = hum, hum.WalkSpeed end
+                    hum.WalkSpeed = cfg.WalkSpeed
+                elseif hooked == hum then
+                    hum.WalkSpeed, hooked = original, nil
+                end
+            end)
+        end
         makeSection(autoTab, "Học trứng thật (nên làm 1 lần)")
         learnBtn = makeActionBtn(autoTab, "Bắt đầu học: tự tay lấy 1 quả trứng thật", Accent, function()
             toggleLearn()
