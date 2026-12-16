@@ -2,6 +2,261 @@ if not game:IsLoaded() then
     game.Loaded:Wait()
 end
 
+-- Logo (dùng chung cho Blox Fruits và Steal An Egg)
+local LogoAsset = nil
+local LogoLabels = {}
+local LogoBytes = nil
+local LogoFile = "banana_otter_logo_v102.png"
+local LOGO_B64 = [==[
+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
+]==]
+
+local function decodeLogoBytes()
+    if LogoBytes then return LogoBytes end
+    local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    local lookup = {}
+    for i = 1, #alphabet do
+        lookup[alphabet:sub(i, i)] = i - 1
+    end
+    local data = LOGO_B64:gsub("%s", "")
+    local out, buf, bufLen = {}, 0, 0
+    for i = 1, #data do
+        local v = lookup[data:sub(i, i)]
+        if v then
+            buf = buf * 64 + v
+            bufLen = bufLen + 6
+            if bufLen >= 8 then
+                bufLen = bufLen - 8
+                local p = 2 ^ bufLen
+                out[#out + 1] = string.char(math.floor(buf / p))
+                buf = buf % p
+            end
+        end
+    end
+    LogoBytes = table.concat(out)
+    return LogoBytes
+end
+
+local function tryLoadLogo()
+    local ok, asset = pcall(function()
+        local getAsset = getcustomasset or getsynasset or (getgenv and getgenv().getcustomasset)
+        if not (writefile and getAsset) then return nil end
+        local bytes = decodeLogoBytes()
+        local needWrite = true
+        if isfile and readfile and isfile(LogoFile) then
+            local rok, existing = pcall(readfile, LogoFile)
+            if rok and existing == bytes then needWrite = false end
+        end
+        if needWrite then writefile(LogoFile, bytes) end
+        local a = getAsset(LogoFile)
+        if type(a) ~= "string" or a == "" then return nil end
+        local probe = Instance.new("ImageLabel")
+        probe.Image = a
+        pcall(function()
+            game:GetService("ContentProvider"):PreloadAsync({ probe })
+        end)
+        probe:Destroy()
+        return a
+    end)
+    if ok and asset then
+        LogoAsset = asset
+        for _, label in ipairs(LogoLabels) do
+            if label and label.Parent then
+                label.Image = asset
+                local fb = label:FindFirstChild("BO_LogoFallback")
+                if fb then fb:Destroy() end
+            end
+        end
+        return true
+    end
+    return false
+end
+
+local function bindLogo(label)
+    if LogoAsset then
+        label.Image = LogoAsset
+    else
+        local fb = Instance.new("TextLabel")
+        fb.Name = "BO_LogoFallback"
+        fb.Size = UDim2.new(1, 0, 1, 0)
+        fb.BackgroundTransparency = 1
+        fb.Text = "BO"
+        fb.TextColor3 = Color3.fromRGB(255, 205, 40)
+        fb.Font = Enum.Font.GothamBlack
+        fb.TextScaled = true
+        fb.Parent = label
+        table.insert(LogoLabels, label)
+    end
+end
+
+task.spawn(function()
+    local tries = 0
+    while not LogoAsset do
+        if tryLoadLogo() then break end
+        tries = tries + 1
+        task.wait(tries < 10 and 0.5 or 3)
+    end
+end)
+
+
+
 -- ═══════════ MULTI-GAME ROUTER (phần thêm mới) ═══════════
 -- Blox Fruits  → chạy code gốc bên dưới (không thay đổi)
 -- Steal An Egg → chạy module trứng rồi dừng tại đây
@@ -11,43 +266,106 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
     -- Muốn tắt: getgenv().BananaOtterDisableEgg = true trước khi loadstring.
     if not getgenv().BananaOtterDisableEgg then
         local __okEgg, __errEgg = pcall(function()
-        -- ═══════════════════════════════════════════════════════════════
-        --  MODULE: STEAL AN EGG  (phần thêm mới – không đụng code Blox Fruits)
-        --  Tự dò trứng → chọn trứng xịn nhất theo danh sách → bay tới lấy → bay về
-        -- ═══════════════════════════════════════════════════════════════
         local Players = game:GetService("Players")
         local TweenService = game:GetService("TweenService")
         local RunService = game:GetService("RunService")
         local CoreGui = game:GetService("CoreGui")
-        local StarterGui = game:GetService("StarterGui")
+        local HttpService = game:GetService("HttpService")
         local lp = Players.LocalPlayer
+        local playerGui = lp:WaitForChild("PlayerGui")
 
-        getgenv().BananaEggConfig = getgenv().BananaEggConfig or {}
+        if getgenv().BananaEggCleanup then pcall(getgenv().BananaEggCleanup) end
+        local alive = true
+
+        local HUB_TITLE = "Banana Otter hub by Nghung: Steal An Egg [Premium]"
+        local SAVE_FILE = "BananaOtter_Egg_v2.json"
+
+        -- ═════════ Cấu hình ═════════
         local cfg = getgenv().BananaEggConfig
+        if type(cfg) ~= "table" then
+            cfg = {}
+            getgenv().BananaEggConfig = cfg
+        end
+        local function default(k, v)
+            if cfg[k] == nil then cfg[k] = v end
+        end
+        default("FlySpeed", 90)
+        default("FlyHeight", 60)
+        default("HomeSkipRadius", 45)
+        default("PickupTimeout", 5)
+        default("StrictPrompt", true)
+        default("AllowLoose", false)
+        default("ESP", false)
+        default("AutoDeposit", true)
+        default("Keyword", "")
+        if type(cfg.Wanted) ~= "table" then cfg.Wanted = {} end
+        if type(cfg.FakeSigs) ~= "table" then cfg.FakeSigs = {} end
+        if type(cfg.RarityOrder) ~= "table" then
+            cfg.RarityOrder = {
+                "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic",
+                "Exotic", "Secret", "Celestial", "Cosmic", "Divine", "Godly",
+            }
+        end
         cfg.AutoSteal = false
-        cfg.Wanted = cfg.Wanted or {}            -- [tên_độ_hiếm_thường] = true ; rỗng = lấy trứng xịn nhất
-        cfg.FlySpeed = cfg.FlySpeed or 120       -- studs/giây
-        cfg.FlyHeight = cfg.FlyHeight or 45      -- độ cao bay vượt chướng ngại
-        cfg.HomeSkipRadius = cfg.HomeSkipRadius or 45   -- bỏ qua trứng nằm gần base của bạn
-        cfg.PickupTimeout = cfg.PickupTimeout or 4
-        cfg.RarityOrder = cfg.RarityOrder or {   -- thấp → cao, sửa nếu game đặt tên khác
-            "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic",
-            "Exotic", "Secret", "Celestial", "Cosmic", "Divine", "Godly",
-        }
 
-        local home = nil
-        local blacklist = {}
-        local lastScan = {}
-        local statusLabel
-
-        local function setStatus(t)
-            if statusLabel then statusLabel.Text = tostring(t) end
+        local SAVE_KEYS = { "FlySpeed", "FlyHeight", "StrictPrompt", "AllowLoose", "ESP", "AutoDeposit", "Keyword", "Wanted", "FakeSigs" }
+        pcall(function()
+            if isfile and readfile and isfile(SAVE_FILE) then
+                local data = HttpService:JSONDecode(readfile(SAVE_FILE))
+                if type(data) == "table" then
+                    for _, k in ipairs(SAVE_KEYS) do
+                        if data[k] ~= nil and type(data[k]) == type(cfg[k]) then
+                            cfg[k] = data[k]
+                        end
+                    end
+                end
+            end
+        end)
+        local lastSaved = nil
+        local function saveCfg()
+            if not writefile then return end
+            pcall(function()
+                local snap = {}
+                for _, k in ipairs(SAVE_KEYS) do snap[k] = cfg[k] end
+                local enc = HttpService:JSONEncode(snap)
+                if enc ~= lastSaved then
+                    writefile(SAVE_FILE, enc)
+                    lastSaved = enc
+                end
+            end)
         end
 
-        local function notify(t)
-            pcall(function()
-                StarterGui:SetCore("SendNotification", { Title = "Banana Otter · Steal An Egg", Text = t, Duration = 6 })
-            end)
+        -- ═════════ Màu sắc (giống UI Blox Fruits) ═════════
+        local GlassBg = Color3.fromRGB(14, 14, 16)
+        local Accent = Color3.fromRGB(255, 200, 40)
+        local AccentDim = Color3.fromRGB(140, 112, 30)
+        local TextMain = Color3.fromRGB(240, 240, 244)
+        local TextSub = Color3.fromRGB(150, 152, 162)
+        local SideBg = Color3.fromRGB(20, 20, 23)
+        local RowBg = Color3.fromRGB(27, 27, 31)
+        local RowHover = Color3.fromRGB(36, 36, 41)
+        local BoxOff = Color3.fromRGB(40, 40, 46)
+        local LineCol = Color3.fromRGB(58, 58, 66)
+        local CheckCol = Color3.fromRGB(20, 20, 22)
+        local RedCol = Color3.fromRGB(238, 86, 98)
+
+        local RarityColors = {
+            common = Color3.fromRGB(170, 172, 182), uncommon = Color3.fromRGB(110, 200, 120),
+            rare = Color3.fromRGB(80, 160, 255), epic = Color3.fromRGB(180, 100, 255),
+            legendary = Color3.fromRGB(255, 170, 40), mythic = Color3.fromRGB(255, 80, 120),
+            exotic = Color3.fromRGB(255, 110, 200), secret = Color3.fromRGB(255, 255, 255),
+            celestial = Color3.fromRGB(120, 230, 255), cosmic = Color3.fromRGB(150, 120, 255),
+            divine = Color3.fromRGB(255, 235, 140), godly = Color3.fromRGB(255, 215, 0),
+        }
+        local function rarityColor(name)
+            if name and RarityColors[name:lower()] then return RarityColors[name:lower()] end
+            return TextMain
+        end
+
+        -- ═════════ Tiện ích chung ═════════
+        local statusLabel
+        local function setStatus(t)
+            if statusLabel and statusLabel.Parent then statusLabel.Text = "  " .. tostring(t) end
         end
 
         local function getRoot()
@@ -56,12 +374,179 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             return c:FindFirstChild("HumanoidRootPart"), c:FindFirstChildOfClass("Humanoid")
         end
 
+        local function hasAny(text, list)
+            for _, w in ipairs(list) do
+                if text:find(w, 1, true) then return true end
+            end
+            return false
+        end
+
         local function isEggName(n)
             n = tostring(n):lower()
             return n:find("egg", 1, true) ~= nil or n:find("trứng", 1, true) ~= nil
         end
 
-        -- ───────── Độ hiếm ─────────
+        local function nameTokens(name)
+            local spaced = tostring(name):gsub("(%l)(%u)", "%1 %2"):lower()
+            local out = {}
+            for w in spaced:gmatch("%a+") do out[#out + 1] = w end
+            return out
+        end
+
+        -- ═════════ Quét trứng ═════════
+        local PICK_WORDS = { "steal", "grab", "pick", "take", "carry", "lấy", "cướp", "nhặt", "trộm" }
+        local STEAL_WORDS = { "steal", "grab", "cướp", "trộm" }
+        local BAD_WORDS = {
+            "hatch", "place", "open", "collect", "claim", "sell", "upgrade", "deposit", "put", "store",
+            "buy", "purchase", "feed", "đặt", "cất", "bán", "mua", "nở",
+        }
+        local AREA_TOKENS = {
+            plot = true, plots = true, base = true, bases = true, pen = true, pens = true,
+            tycoon = true, tycoons = true, house = true, houses = true, slot = true, slots = true,
+            incubator = true, hatchery = true, nursery = true, inventory = true,
+        }
+        local DISPLAY_TOKENS = {
+            display = true, displays = true, showcase = true, decor = true, decoration = true, decorations = true,
+            preview = true, statue = true, trophy = true, index = true, shop = true, store = true, gallery = true,
+            exhibit = true, sample = true, demo = true, fake = true, viewport = true, icon = true, pedestal = true,
+            lobby = true, cosmetic = true, cosmetics = true, prop = true, props = true,
+        }
+        local seenPos = setmetatable({}, { __mode = "k" })
+        local realSigs, sigFail = {}, {}
+        local otherRoots = {}
+
+        local function isDisplayObj(obj)
+            local a, depth = obj, 0
+            while a and a ~= workspace and a ~= game and depth < 12 do
+                for _, tok in ipairs(nameTokens(a.Name)) do
+                    if DISPLAY_TOKENS[tok] then return true end
+                end
+                for _, key in ipairs({ "Display", "IsDisplay", "Decor", "Decoration", "Fake", "Preview" }) do
+                    local v = a:GetAttribute(key)
+                    if v == true then return true end
+                end
+                a = a.Parent
+                depth = depth + 1
+            end
+            return false
+        end
+
+        local function sigOf(obj, prompt)
+            local names, a, depth = {}, obj, 0
+            while a and a ~= workspace and depth < 3 do
+                names[#names + 1] = (a.Name:gsub("%d+", "#"))
+                a = a.Parent
+                depth = depth + 1
+            end
+            return table.concat(names, "/") .. "|" .. (prompt and prompt.ActionText or "")
+        end
+
+        local OWNER_KEYS = { "Owner", "OwnerId", "OwnerName", "OwnerUserId", "Player", "PlayerName", "UserId" }
+
+        local playerNames, playerIds = {}, {}
+        local function refreshPlayerSets()
+            playerNames, playerIds = {}, {}
+            for _, p in ipairs(Players:GetPlayers()) do
+                playerNames[p.Name:lower()] = true
+                playerNames[p.DisplayName:lower()] = true
+                playerIds[p.UserId] = true
+            end
+        end
+
+        local function attrIsPlayer(v)
+            if type(v) == "string" then
+                if playerNames[v:lower()] then return true end
+                local n = tonumber(v)
+                return (n ~= nil and playerIds[n] == true)
+            elseif type(v) == "number" then
+                return playerIds[v] == true
+            end
+            return false
+        end
+
+        -- Trứng nằm trong base/pen của người chơi (hoặc đang được người chơi cầm) → bỏ qua
+        local function inPlayerArea(obj)
+            local a = obj
+            local depth = 0
+            while a and a ~= workspace and a ~= game and depth < 14 do
+                if a:IsA("Model") and Players:GetPlayerFromCharacter(a) then return true end
+                if a ~= obj then
+                    if playerNames[a.Name:lower()] then return true end
+                    for _, tok in ipairs(nameTokens(a.Name)) do
+                        if AREA_TOKENS[tok] then return true end
+                    end
+                end
+                for _, key in ipairs(OWNER_KEYS) do
+                    local v = a:GetAttribute(key)
+                    if v ~= nil and attrIsPlayer(v) then return true end
+                end
+                local ov = a:FindFirstChild("Owner")
+                if ov and ov:IsA("ValueBase") then
+                    local v = ov.Value
+                    if typeof(v) == "Instance" then
+                        if v:IsA("Player") then return true end
+                    elseif attrIsPlayer(v) then
+                        return true
+                    end
+                end
+                a = a.Parent
+                depth = depth + 1
+            end
+            return false
+        end
+
+        local function firstPart(obj)
+            if obj:IsA("BasePart") then return obj end
+            if obj:IsA("Model") and obj.PrimaryPart then return obj.PrimaryPart end
+            return obj:FindFirstChildWhichIsA("BasePart", true)
+        end
+
+        local function posOf(obj)
+            if obj:IsA("Model") then
+                local ok, cf = pcall(function() return obj:GetPivot() end)
+                if ok then return cf.Position end
+            end
+            local p = firstPart(obj)
+            return p and p.Position or nil
+        end
+
+        local function cleanText(s)
+            s = tostring(s or ""):gsub("<[^>]+>", ""):gsub("%s+", " ")
+            return (s:match("^%s*(.-)%s*$"))
+        end
+
+        local function collectInfo(obj)
+            local parts, seen = {}, {}
+            local function add(s)
+                s = cleanText(s)
+                if s ~= "" and #s <= 80 and not seen[s] then
+                    seen[s] = true
+                    parts[#parts + 1] = s
+                end
+            end
+            pcall(function()
+                local n = 0
+                for k, v in pairs(obj:GetAttributes()) do
+                    local tv = type(v)
+                    if tv == "string" or tv == "number" or tv == "boolean" then
+                        n = n + 1
+                        if n <= 8 then add(k .. "=" .. tostring(v)) end
+                    end
+                end
+            end)
+            local n = 0
+            for _, d in ipairs(obj:GetDescendants()) do
+                n = n + 1
+                if n > 90 then break end
+                if d:IsA("TextLabel") or d:IsA("TextButton") then
+                    add(d.Text)
+                elseif d:IsA("StringValue") or d:IsA("NumberValue") or d:IsA("IntValue") then
+                    add(d.Name .. "=" .. tostring(d.Value))
+                end
+            end
+            return table.concat(parts, " · ")
+        end
+
         local function rankFromText(text)
             text = text:lower()
             for i = #cfg.RarityOrder, 1, -1 do
@@ -72,77 +557,157 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             return 0, nil
         end
 
-        local function collectText(obj)
-            local parts = { obj.Name }
-            local function addAttrs(o)
-                pcall(function()
-                    for _, v in pairs(o:GetAttributes()) do
-                        if type(v) == "string" then parts[#parts + 1] = v end
-                    end
-                end)
+        local blacklist = {}
+        local lastScan, lastScanAt, scanning = {}, 0, false
+        local scanStats = { total = 0, prompts = 0, excludedArea = 0, excludedDisplay = 0 }
+
+        local function topEggObject(start)
+            local obj = start
+            while obj.Parent and (obj.Parent:IsA("Model") or obj.Parent:IsA("BasePart") or obj.Parent:IsA("Tool")) and isEggName(obj.Parent.Name) do
+                obj = obj.Parent
             end
-            addAttrs(obj)
-            if obj.Parent then addAttrs(obj.Parent) end
-            local n = 0
-            for _, d in ipairs(obj:GetDescendants()) do
-                n = n + 1
-                if n > 60 then break end
-                if d:IsA("TextLabel") or d:IsA("TextButton") then
-                    parts[#parts + 1] = d.Text
-                elseif d:IsA("StringValue") then
-                    parts[#parts + 1] = d.Value
-                elseif d.Name:lower():find("rarity", 1, true) then
-                    parts[#parts + 1] = d.Name
+            return obj
+        end
+
+        local function scanEggs(force)
+            if scanning then
+                repeat task.wait(0.05) until not scanning or not alive
+                return lastScan
+            end
+            if not force and tick() - lastScanAt < 1.5 then return lastScan end
+            scanning = true
+            local ok, result = pcall(function()
+                refreshPlayerSets()
+                otherRoots = {}
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= lp and p.Character then
+                        local r = p.Character:FindFirstChild("HumanoidRootPart")
+                        if r then otherRoots[#otherRoots + 1] = r.Position end
+                    end
                 end
-            end
-            return table.concat(parts, " | ")
-        end
+                local byObj, list = {}, {}
+                local stats = { total = 0, prompts = 0, excludedArea = 0, excludedDisplay = 0 }
+                local now = tick()
+                local all = workspace:GetDescendants()
+                stats.total = #all
 
-        -- ───────── Quét trứng ─────────
-        local function posOf(obj)
-            if obj:IsA("Model") then
-                local ok, cf = pcall(function() return obj:GetPivot() end)
-                if ok then return cf.Position end
-                return nil
-            elseif obj:IsA("BasePart") then
-                return obj.Position
-            end
-        end
-
-        local function isOwnedByMe(obj)
-            for _, key in ipairs({ "Owner", "OwnerId", "OwnerName", "Player", "UserId" }) do
-                local v = obj:GetAttribute(key)
-                if v ~= nil and (v == lp.Name or v == lp.UserId or v == lp.DisplayName) then return true end
-            end
-            return false
-        end
-
-        local function scanEggs()
-            local list = {}
-            local now = tick()
-            for _, d in ipairs(workspace:GetDescendants()) do
-                if (d:IsA("Model") or d:IsA("BasePart")) and isEggName(d.Name) then
-                    local parent = d.Parent
-                    local parentIsEgg = parent and parent:IsA("Model") and isEggName(parent.Name)
-                    local inChar = false
-                    for _, p in ipairs(Players:GetPlayers()) do
-                        if p.Character and d:IsDescendantOf(p.Character) then inChar = true break end
-                    end
-                    if not parentIsEgg and not inChar and not (blacklist[d] and blacklist[d] > now) and not isOwnedByMe(d) then
-                        local pos = posOf(d)
-                        if pos then
-                            local nearHome = home and (pos - home).Magnitude < cfg.HomeSkipRadius
-                            if not nearHome then
-                                local text = collectText(d)
-                                local rank, rname = rankFromText(text)
-                                list[#list + 1] = { obj = d, name = d.Name, pos = pos, rank = rank, rarity = rname, text = text }
-                            end
+                local function register(obj, prompt, kind)
+                    if not obj or not obj.Parent then return end
+                    local existing = byObj[obj]
+                    if existing then
+                        if prompt and not existing.prompt then
+                            existing.prompt = prompt
+                            existing.kind = kind
                         end
+                        return
+                    end
+                    if inPlayerArea(obj) then
+                        stats.excludedArea = stats.excludedArea + 1
+                        return
+                    end
+                    if isDisplayObj(obj) then
+                        stats.excludedDisplay = stats.excludedDisplay + 1
+                        return
+                    end
+                    local part0 = firstPart(obj)
+                    if part0 and part0.Transparency >= 0.95 and not obj:IsA("Model") then return end
+                    local pos = posOf(obj)
+                    if not pos then return end
+                    local sig = sigOf(obj, prompt)
+                    if cfg.FakeSigs[sig] then
+                        stats.excludedDisplay = stats.excludedDisplay + 1
+                        return
+                    end
+                    local prev = seenPos[obj]
+                    local movedAt = prev and prev.movedAt or nil
+                    if prev and (pos - prev.pos).Magnitude > 2 then movedAt = now end
+                    seenPos[obj] = { pos = pos, movedAt = movedAt }
+                    local moving = movedAt ~= nil and (now - movedAt) < 8
+                    local nearPlayer = false
+                    for _, rp in ipairs(otherRoots) do
+                        if (rp - pos).Magnitude < 10 then nearPlayer = true break end
+                    end
+                    local info = collectInfo(obj)
+                    local text = (obj.Name .. " " .. info)
+                    local rank, rname = rankFromText(text)
+                    local e = {
+                        obj = obj, name = obj.Name, pos = pos, rank = rank, rarity = rname,
+                        info = info, text = text:lower(), prompt = prompt, kind = kind,
+                        sig = sig, moving = moving, nearPlayer = nearPlayer,
+                    }
+                    byObj[obj] = e
+                    list[#list + 1] = e
+                end
+
+                for i = 1, #all do
+                    local d = all[i]
+                    if d:IsA("ProximityPrompt") then
+                        stats.prompts = stats.prompts + 1
+                        pcall(function()
+                            local ptxt = (d.ActionText .. " " .. d.ObjectText):lower()
+                            if not hasAny(ptxt, BAD_WORDS) then
+                                local pick = hasAny(ptxt, PICK_WORDS)
+                                local steal = hasAny(ptxt, STEAL_WORDS)
+                                local eggish = isEggName(ptxt)
+                                local a, depth = d.Parent, 0
+                                local eggAnc = nil
+                                while a and a ~= workspace and depth < 6 do
+                                    if (a:IsA("Model") or a:IsA("BasePart") or a:IsA("Tool")) and isEggName(a.Name) then
+                                        eggAnc = a
+                                        break
+                                    end
+                                    a = a.Parent
+                                    depth = depth + 1
+                                end
+                                if eggAnc then eggish = true end
+                                if (pick and eggish) or steal or eggish then
+                                    local obj
+                                    if eggAnc then
+                                        obj = topEggObject(eggAnc)
+                                    else
+                                        obj = d.Parent
+                                        while obj and not (obj:IsA("Model") or obj:IsA("BasePart") or obj:IsA("Tool")) do
+                                            obj = obj.Parent
+                                        end
+                                        if obj and obj:IsA("BasePart") and obj.Parent and obj.Parent:IsA("Model") and obj.Parent ~= workspace then
+                                            obj = obj.Parent
+                                        end
+                                    end
+                                    local kind = (eggish and (pick or steal)) and "steal" or "loose"
+                                    register(obj, d, kind)
+                                end
+                            end
+                        end)
+                    elseif (d:IsA("Model") or d:IsA("BasePart") or d:IsA("Tool")) and isEggName(d.Name) then
+                        pcall(function()
+                            register(topEggObject(d), nil, "loose")
+                        end)
+                    end
+                    if i % 4000 == 0 then task.wait() end
+                end
+
+                local out = {}
+                for _, e in ipairs(list) do
+                    if e.obj.Parent and not (blacklist[e.obj] and blacklist[e.obj] > now) then
+                        out[#out + 1] = e
                     end
                 end
+                scanStats = stats
+                return out
+            end)
+            scanning = false
+            lastScanAt = tick()
+            if ok then lastScan = result end
+            return lastScan
+        end
+
+        local function wantedKeywords()
+            local kws = {}
+            for w in tostring(cfg.Keyword or ""):lower():gmatch("[^,;]+") do
+                w = w:match("^%s*(.-)%s*$")
+                if w ~= "" then kws[#kws + 1] = w end
             end
-            lastScan = list
-            return list
+            return kws
         end
 
         local function hasWanted()
@@ -150,18 +715,36 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             return false
         end
 
+        local function eggMatchesFilter(e)
+            if hasWanted() then
+                if not e.rarity or cfg.Wanted[e.rarity:lower()] ~= true then return false end
+            end
+            local kws = wantedKeywords()
+            if #kws > 0 then
+                local hit = false
+                for _, w in ipairs(kws) do
+                    if e.text:find(w, 1, true) then hit = true break end
+                end
+                if not hit then return false end
+            end
+            return true
+        end
+
+        local home = nil
+        local state = { busy = false, stop = false, current = nil, phase = nil }
+
         local function pickBest(list)
             local root = getRoot()
-            local wantedOn = hasWanted()
             local best
             for _, e in ipairs(list) do
-                local okEgg = true
-                if wantedOn then
-                    okEgg = e.rarity ~= nil and cfg.Wanted[e.rarity:lower()] == true
-                end
-                if okEgg then
+                local allowed = (e.kind == "steal") or cfg.AllowLoose
+                if allowed and e.prompt and e.prompt.Parent and not e.prompt.Enabled then allowed = false end
+                if allowed and home and (e.pos - home).Magnitude < cfg.HomeSkipRadius then allowed = false end
+                if allowed and (e.moving or e.nearPlayer) then allowed = false end
+                if allowed and eggMatchesFilter(e) then
                     e.dist = root and (root.Position - e.pos).Magnitude or 0
-                    if not best or e.rank > best.rank or (e.rank == best.rank and e.dist < best.dist) then
+                    e.score = e.rank + (realSigs[e.sig] and 0.5 or 0)
+                    if not best or e.score > best.score or (e.score == best.score and e.dist < best.dist) then
                         best = e
                     end
                 end
@@ -169,60 +752,138 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             return best
         end
 
-        -- ───────── Bay ─────────
-        local function flyTo(target)
+        -- ═════════ Bay (an toàn) ═════════
+        -- Chế độ bay: tắt CanTouch/CanCollide (tránh bãi kill, quái chạm), PlatformStand, di chuyển từng khung hình.
+        local flight = { on = false, conn = nil, saved = {}, hum = nil }
+
+        local function startFlight()
+            if flight.on then return end
+            local c = lp.Character
             local root, hum = getRoot()
-            if not root then return false end
-            local conn = RunService.Stepped:Connect(function()
-                local c = lp.Character
-                if not c then return end
-                for _, p in ipairs(c:GetDescendants()) do
-                    if p:IsA("BasePart") then p.CanCollide = false end
+            if not c or not root or not hum then return end
+            flight.on = true
+            flight.hum = hum
+            flight.saved = {}
+            for _, p in ipairs(c:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    flight.saved[p] = { p.CanCollide, p.CanTouch }
+                    p.CanCollide = false
+                    p.CanTouch = false
                 end
-                local r = c:FindFirstChild("HumanoidRootPart")
+            end
+            pcall(function() hum.PlatformStand = true end)
+            flight.conn = RunService.Heartbeat:Connect(function()
+                local ch = lp.Character
+                if not ch then return end
+                local r = ch:FindFirstChild("HumanoidRootPart")
                 if r then
                     r.AssemblyLinearVelocity = Vector3.zero
                     r.AssemblyAngularVelocity = Vector3.zero
                 end
+                for _, p in ipairs(ch:GetChildren()) do
+                    if p:IsA("BasePart") and (p.CanCollide or p.CanTouch) then
+                        flight.saved[p] = flight.saved[p] or { p.CanCollide, p.CanTouch }
+                        p.CanCollide = false
+                        p.CanTouch = false
+                    end
+                end
             end)
+        end
+
+        local function stopFlight()
+            if not flight.on then return end
+            flight.on = false
+            if flight.conn then flight.conn:Disconnect() flight.conn = nil end
+            for p, v in pairs(flight.saved) do
+                pcall(function()
+                    if p.Parent then
+                        p.CanCollide = v[1]
+                        p.CanTouch = v[2]
+                    end
+                end)
+            end
+            flight.saved = {}
+            pcall(function()
+                if flight.hum and flight.hum.Parent then
+                    flight.hum.PlatformStand = false
+                    flight.hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                end
+            end)
+        end
+
+        local function flyTo(target)
+            startFlight()
+            local _, hum = getRoot()
+            if not hum then return false end
 
             local function leg(dest)
-                local r = getRoot()
-                if not r then return end
-                local dist = (r.Position - dest).Magnitude
-                if dist < 1 then return end
-                local rot = r.CFrame - r.CFrame.Position
-                local dur = dist / math.max(cfg.FlySpeed, 20)
-                local tw = TweenService:Create(r, TweenInfo.new(dur, Enum.EasingStyle.Linear), { CFrame = CFrame.new(dest) * rot })
-                tw:Play()
                 local t0 = tick()
-                while tw.PlaybackState == Enum.PlaybackState.Playing do
-                    if not cfg.AutoSteal or not r.Parent or (hum and hum.Health <= 0) or tick() - t0 > dur + 5 then
-                        tw:Cancel()
-                        break
+                while alive and not state.stop do
+                    local r, h = getRoot()
+                    if not r or not h or h.Health <= 0 then return end
+                    local pos = r.Position
+                    local delta = dest - pos
+                    local dist = delta.Magnitude
+                    local rot = r.CFrame - r.CFrame.Position
+                    if dist < 1.5 then
+                        r.CFrame = CFrame.new(dest) * rot
+                        return
                     end
-                    task.wait()
+                    if tick() - t0 > dist / math.max(cfg.FlySpeed, 20) + 8 then return end
+                    local dt = RunService.Heartbeat:Wait()
+                    local step = math.min(dist, math.min(cfg.FlySpeed, 400) * dt)
+                    r.CFrame = CFrame.new(pos + delta.Unit * step) * rot
+                    r.AssemblyLinearVelocity = Vector3.zero
                 end
             end
 
-            local okFly, errFly = pcall(function()
-                local startPos = root.Position
-                local cruiseY = math.max(startPos.Y, target.Y) + cfg.FlyHeight
-                leg(Vector3.new(startPos.X, cruiseY, startPos.Z))
-                leg(Vector3.new(target.X, cruiseY, target.Z))
-                leg(target)
-            end)
-            conn:Disconnect()
-            if not okFly then error(errFly) end
-            return true
+            local root = getRoot()
+            if not root then return false end
+            local startPos = root.Position
+            local cruiseY = math.max(startPos.Y, target.Y) + cfg.FlyHeight
+            leg(Vector3.new(startPos.X, cruiseY, startPos.Z))
+            leg(Vector3.new(target.X, cruiseY, target.Z))
+            leg(target)
+            local _, h2 = getRoot()
+            return (not state.stop) and h2 ~= nil and h2.Health > 0
         end
 
-        -- ───────── Lấy trứng ─────────
+        -- ═════════ Ghi lại nguyên nhân chết ═════════
+        local lastDeath = "chưa chết lần nào"
+        local function describeThreats(pos)
+            local items = {}
+            pcall(function()
+                for _, h in ipairs(workspace:GetDescendants()) do
+                    if h:IsA("Humanoid") and h.Parent ~= lp.Character then
+                        local m = h.Parent
+                        local r = m and (m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart)
+                        if r then
+                            local d = (r.Position - pos).Magnitude
+                            if d < 120 then
+                                items[#items + 1] = { name = m.Name, d = d, isPlayer = Players:GetPlayerFromCharacter(m) ~= nil }
+                            end
+                        end
+                    end
+                end
+            end)
+            table.sort(items, function(a, b) return a.d < b.d end)
+            local out = {}
+            for i = 1, math.min(3, #items) do
+                out[#out + 1] = ("%s %s %dst"):format(items[i].isPlayer and "người" or "quái", items[i].name, math.floor(items[i].d))
+            end
+            return table.concat(out, ", ")
+        end
+
+        -- ═════════ Lấy trứng ═════════
         local function holdingEgg()
             local c = lp.Character
             if c then
                 for _, d in ipairs(c:GetDescendants()) do
                     if isEggName(d.Name) then return true end
+                end
+                for _, key in ipairs({ "Carrying", "HoldingEgg", "Egg", "HasEgg", "CarryingEgg" }) do
+                    local v = c:GetAttribute(key) or lp:GetAttribute(key)
+                    if v ~= nil and v ~= false and v ~= "" and v ~= 0 then return true end
                 end
             end
             local bp = lp:FindFirstChildOfClass("Backpack")
@@ -234,104 +895,177 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             return false
         end
 
-        local function triggerPickup(egg)
-            local prompt, click
-            for _, d in ipairs(egg.obj:GetDescendants()) do
-                if d:IsA("ProximityPrompt") and not prompt then prompt = d end
-                if d:IsA("ClickDetector") and not click then click = d end
+        local function pressPrompt(prompt)
+            if not prompt or not prompt.Parent then return end
+            local origHold = prompt.HoldDuration
+            pcall(function() prompt.RequiresLineOfSight = false end)
+            pcall(function() prompt.MaxActivationDistance = math.max(prompt.MaxActivationDistance, 20) end)
+            if fireproximityprompt then
+                pcall(function() prompt.HoldDuration = 0 end)
+                pcall(fireproximityprompt, prompt)
+                pcall(function() prompt.HoldDuration = origHold end)
             end
-            local part = egg.obj:IsA("BasePart") and egg.obj or egg.obj:FindFirstChildWhichIsA("BasePart", true)
+            task.wait(0.35)
+            if prompt.Parent and origHold and origHold > 0 then
+                pcall(function() prompt:InputHoldBegin() end)
+                task.wait(origHold + 0.15)
+                pcall(function() prompt:InputHoldEnd() end)
+            end
+        end
 
-            local t0 = tick()
-            while tick() - t0 < cfg.PickupTimeout and cfg.AutoSteal do
-                if not egg.obj.Parent or holdingEgg() then return true end
+        local function pickup(egg)
+            local click
+            for _, d in ipairs(egg.obj:GetDescendants()) do
+                if d:IsA("ClickDetector") then click = d break end
+            end
+            local part = firstPart(egg.obj)
+            local deadline = tick() + cfg.PickupTimeout
+            local char = lp.Character
+            while tick() < deadline and not state.stop and alive do
+                if not egg.obj.Parent or holdingEgg() or (char and egg.obj:IsDescendantOf(char)) then return true end
                 local root = getRoot()
-                if prompt and fireproximityprompt then
-                    pcall(function() prompt.HoldDuration = 0 end)
-                    pcall(fireproximityprompt, prompt)
+                if egg.prompt and egg.prompt.Parent then
+                    pressPrompt(egg.prompt)
                 elseif click and fireclickdetector then
                     pcall(fireclickdetector, click)
                 elseif part and root and firetouchinterest then
                     pcall(firetouchinterest, root, part, 0)
                     pcall(firetouchinterest, root, part, 1)
                 end
-                task.wait(0.25)
+                task.wait(0.15)
             end
             return (not egg.obj.Parent) or holdingEgg()
         end
 
         local DEPOSIT_WORDS = { "place", "deposit", "put", "claim", "store", "đặt", "cất", "hatch" }
-
         local function tryDeposit()
             local root = getRoot()
             if not root or not fireproximityprompt then return end
-            for _, d in ipairs(workspace:GetDescendants()) do
+            local all = workspace:GetDescendants()
+            for i = 1, #all do
+                local d = all[i]
                 if d:IsA("ProximityPrompt") then
                     local par = d.Parent
-                    local ppos = par and (par:IsA("BasePart") and par.Position or (par:IsA("Attachment") and par.WorldPosition))
+                    local ppos
+                    if par and par:IsA("BasePart") then
+                        ppos = par.Position
+                    elseif par and par:IsA("Attachment") then
+                        ppos = par.WorldPosition
+                    end
                     if ppos and (ppos - root.Position).Magnitude < 25 then
                         local label = (d.ActionText .. " " .. d.ObjectText):lower()
-                        for _, w in ipairs(DEPOSIT_WORDS) do
-                            if label:find(w, 1, true) then
-                                pcall(function() d.HoldDuration = 0 end)
-                                pcall(fireproximityprompt, d)
-                                break
-                            end
+                        if hasAny(label, DEPOSIT_WORDS) then
+                            pcall(function() d.HoldDuration = 0 end)
+                            pcall(fireproximityprompt, d)
                         end
                     end
                 end
+                if i % 4000 == 0 then task.wait() end
+            end
+        end
+
+        local homeLabel
+        local function refreshHomeLabel()
+            if homeLabel then
+                homeLabel.Text = home and string.format("%d, %d, %d", math.floor(home.X), math.floor(home.Y), math.floor(home.Z)) or "chưa đặt"
             end
         end
 
         local function goHome()
-            if not home then return end
-            setStatus("Đang bay về base...")
-            flyTo(home + Vector3.new(0, 3, 0))
-            if not cfg.AutoSteal then return end
-            tryDeposit()
-            task.wait(0.6)
+            if not home then return false end
+            state.phase = "bay về base"
+            setStatus("Đã lấy trứng, bay về base ngay...")
+            local ok = flyTo(home + Vector3.new(0, 3, 0))
+            if ok and cfg.AutoDeposit then
+                task.wait(0.2)
+                tryDeposit()
+            end
+            return ok
         end
 
-        local function stealCycle()
+        local function stealRun(egg)
             local root, hum = getRoot()
             if not root or not hum or hum.Health <= 0 then
                 setStatus("Đang chờ nhân vật...")
                 task.wait(1)
                 return
             end
-            if not home then home = root.Position end
+            if not home then
+                home = root.Position
+                refreshHomeLabel()
+            end
+            state.current = egg
+            state.phase = "bay tới trứng"
+            setStatus(("Bay tới: %s [%s]"):format(egg.name, egg.rarity or "?"))
+            if not flyTo(egg.pos + Vector3.new(0, 3, 0)) then return end
+            if egg.obj.Parent then
+                local np = posOf(egg.obj)
+                if np and (np - egg.pos).Magnitude > 6 then
+                    flyTo(np + Vector3.new(0, 3, 0))
+                end
+            end
+            state.phase = "bấm lấy trứng"
+            setStatus("Đang bấm lấy trứng...")
+            if pickup(egg) then
+                realSigs[egg.sig] = true
+                sigFail[egg.sig] = nil
+                cfg.FakeSigs[egg.sig] = nil
+                goHome()
+                setStatus("Xong 1 trứng, tìm trứng tiếp...")
+            elseif not state.stop then
+                blacklist[egg.obj] = tick() + 30
+                sigFail[egg.sig] = (sigFail[egg.sig] or 0) + 1
+                if sigFail[egg.sig] >= 2 and not realSigs[egg.sig] then
+                    cfg.FakeSigs[egg.sig] = true
+                    saveCfg()
+                    setStatus("Loại trứng này lấy không được 2 lần, đã đánh dấu là trứng trưng bày.")
+                else
+                    setStatus("Lấy không được, bỏ qua trứng này 30 giây.")
+                end
+            end
+            state.current = nil
+            state.phase = nil
+        end
 
+        local function autoCycle()
+            local root, hum = getRoot()
+            if not root or not hum or hum.Health <= 0 then
+                setStatus("Đang chờ nhân vật...")
+                task.wait(1)
+                return
+            end
+            if not home then
+                home = root.Position
+                refreshHomeLabel()
+            end
             if holdingEgg() then
                 goHome()
                 return
             end
-
-            local egg = pickBest(scanEggs())
+            local egg = pickBest(scanEggs(true))
             if not egg then
-                setStatus(hasWanted() and "Chưa có trứng đúng độ hiếm đã chọn, đang chờ..." or "Chưa thấy trứng nào, đang chờ...")
+                local n = #lastScan
+                if n == 0 then
+                    setStatus(workspace.StreamingEnabled and "Chưa thấy trứng (game bật StreamingEnabled, trứng xa chưa tải)..." or "Chưa thấy trứng nào, đang chờ...")
+                else
+                    setStatus(("Có %d trứng nhưng không khớp bộ lọc / không có nút lấy."):format(n))
+                end
                 task.wait(1.5)
                 return
             end
-
-            setStatus(("Bay tới: %s [%s]"):format(egg.name, egg.rarity or "?"))
-            flyTo(egg.pos + Vector3.new(0, 3, 0))
-            if not cfg.AutoSteal then return end
-
-            setStatus("Đang lấy trứng...")
-            if triggerPickup(egg) then
-                goHome()
-                setStatus("Xong 1 trứng, tìm trứng tiếp...")
-            else
-                blacklist[egg.obj] = tick() + 20
-                setStatus("Lấy không được, bỏ qua trứng này 20s")
-            end
+            stealRun(egg)
         end
 
         task.spawn(function()
-            while true do
+            while alive do
                 task.wait(0.4)
-                if cfg.AutoSteal then
-                    local ok, err = pcall(stealCycle)
+                if cfg.AutoSteal and not state.busy then
+                    state.busy = true
+                    state.stop = false
+                    local ok, err = pcall(autoCycle)
+                    pcall(stopFlight)
+                    state.phase = nil
+                    state.busy = false
                     if not ok then
                         setStatus("Lỗi: " .. tostring(err))
                         task.wait(1.5)
@@ -340,182 +1074,1117 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             end
         end)
 
-        -- ───────── Báo cáo quét (để chỉnh cho đúng game) ─────────
-        local function dumpScan()
-            local list = scanEggs()
-            table.sort(list, function(a, b) return a.rank > b.rank end)
-            local lines = { ("[Steal An Egg] PlaceId=%s GameId=%s | %d trứng"):format(tostring(game.PlaceId), tostring(game.GameId), #list) }
-            for i, e in ipairs(list) do
-                if i > 30 then break end
-                local hasPrompt = e.obj:FindFirstChildWhichIsA("ProximityPrompt", true) ~= nil
-                lines[#lines + 1] = ("%d) %s | %s | rarity=%s | prompt=%s | text=%s"):format(
-                    i, e.name, e.obj:GetFullName(), tostring(e.rarity), tostring(hasPrompt), e.text:sub(1, 80))
+        local function manualSteal(egg)
+            if state.busy then
+                setStatus("Đang bận, bấm 'Dừng ngay' trước.")
+                return
             end
+            task.spawn(function()
+                state.busy = true
+                state.stop = false
+                local ok, err = pcall(stealRun, egg)
+                pcall(stopFlight)
+                state.phase = nil
+                state.busy = false
+                if not ok then setStatus("Lỗi: " .. tostring(err)) end
+            end)
+        end
+
+        -- ═════════ Báo cáo chẩn đoán ═════════
+        local function dumpReport()
+            local list = scanEggs(true)
+            local lines = {}
+            local function add(s) lines[#lines + 1] = s end
+            add(("[Steal An Egg] PlaceId=%s GameId=%s Streaming=%s Players=%d"):format(
+                tostring(game.PlaceId), tostring(game.GameId), tostring(workspace.StreamingEnabled), #Players:GetPlayers()))
+            add(("Instances=%d Prompts=%d BịLoạiVìBase=%d BịLoạiTrưngBày=%d TrứngTìmThấy=%d"):format(
+                scanStats.total, scanStats.prompts, scanStats.excludedArea, scanStats.excludedDisplay or 0, #list))
+            add("Lần chết gần nhất: " .. lastDeath)
+            add("--- TRỨNG ---")
+            for i, e in ipairs(list) do
+                if i > 40 then break end
+                add(("%d) %s | %s | kind=%s | rarity=%s | prompt=%s | info=%s"):format(
+                    i, e.name, e.obj:GetFullName(), e.kind, tostring(e.rarity),
+                    e.prompt and ((e.prompt.ActionText or "") .. "/" .. (e.prompt.ObjectText or "")) or "none", e.info:sub(1, 100)))
+            end
+            add("--- PROXIMITYPROMPT (30 đầu) ---")
+            local pc = 0
+            for _, d in ipairs(workspace:GetDescendants()) do
+                if d:IsA("ProximityPrompt") then
+                    pc = pc + 1
+                    if pc <= 30 then
+                        add(("%s | %s / %s | hold=%s"):format(d:GetFullName(), d.ActionText, d.ObjectText, tostring(d.HoldDuration)))
+                    end
+                end
+            end
+            add("--- OBJECT TÊN CÓ 'EGG' (25 đầu) ---")
+            local ec = 0
+            for _, d in ipairs(workspace:GetDescendants()) do
+                if isEggName(d.Name) then
+                    ec = ec + 1
+                    if ec <= 25 then add(("%s | %s"):format(d.ClassName, d:GetFullName())) end
+                end
+            end
+            add("--- WORKSPACE CON ---")
+            for i, c in ipairs(workspace:GetChildren()) do
+                if i > 60 then break end
+                add(("%s (%s) con=%d"):format(c.Name, c.ClassName, #c:GetChildren()))
+            end
+            add("--- REMOTE LIÊN QUAN ---")
+            local rc = 0
+            pcall(function()
+                for _, d in ipairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
+                    if (d:IsA("RemoteEvent") or d:IsA("RemoteFunction")) and hasAny(d.Name:lower(), { "egg", "steal", "pick", "hatch", "carry", "grab" }) then
+                        rc = rc + 1
+                        if rc <= 40 then add(d.ClassName .. " | " .. d:GetFullName()) end
+                    end
+                end
+            end)
             local out = table.concat(lines, "\n")
             print(out)
             if setclipboard then pcall(setclipboard, out) end
-            return list
+            if writefile then pcall(writefile, "BananaOtter_EggReport.txt", out) end
+            return list, out
         end
 
-        -- ───────── Giao diện ─────────
-        local gui = Instance.new("ScreenGui")
-        gui.Name = "BananaOtterEgg"
-        gui.ResetOnSpawn = false
-        pcall(function() if syn and syn.protect_gui then syn.protect_gui(gui) end end)
-        local okParent = pcall(function() gui.Parent = (gethui and gethui()) or CoreGui end)
-        if not okParent or not gui.Parent then gui.Parent = lp:WaitForChild("PlayerGui") end
-
-        local BG, PANEL, ACCENT, TEXT = Color3.fromRGB(22, 22, 28), Color3.fromRGB(38, 38, 48), Color3.fromRGB(255, 214, 79), Color3.fromRGB(235, 235, 240)
-
-        local function mk(class, props, parent)
-            local o = Instance.new(class)
-            for k, v in pairs(props) do o[k] = v end
-            o.Parent = parent
-            return o
-        end
-
-        local frame = mk("Frame", {
-            Size = UDim2.fromOffset(250, 340), Position = UDim2.new(0, 10, 0, 70),
-            BackgroundColor3 = BG, BorderSizePixel = 0, Active = true, Draggable = true,
-        }, gui)
-        mk("UICorner", { CornerRadius = UDim.new(0, 12) }, frame)
-
-        local titleBar = mk("TextLabel", {
-            Size = UDim2.new(1, -40, 0, 30), Position = UDim2.fromOffset(10, 0), BackgroundTransparency = 1,
-            Text = "Banana Otter · Steal An Egg", Font = Enum.Font.GothamBold, TextSize = 13,
-            TextColor3 = ACCENT, TextXAlignment = Enum.TextXAlignment.Left,
-        }, frame)
-
-        local body = mk("Frame", { Size = UDim2.new(1, -20, 1, -38), Position = UDim2.fromOffset(10, 34), BackgroundTransparency = 1 }, frame)
-        mk("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, body)
-
-        local minBtn = mk("TextButton", {
-            Size = UDim2.fromOffset(26, 22), Position = UDim2.new(1, -32, 0, 4), BackgroundColor3 = PANEL,
-            Text = "–", Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = TEXT,
-        }, frame)
-        mk("UICorner", { CornerRadius = UDim.new(0, 6) }, minBtn)
-        local minimized = false
-        minBtn.MouseButton1Click:Connect(function()
-            minimized = not minimized
-            body.Visible = not minimized
-            frame.Size = minimized and UDim2.fromOffset(250, 30) or UDim2.fromOffset(250, 340)
-            minBtn.Text = minimized and "+" or "–"
-        end)
-
-        local function button(text, parent, w, order)
-            local b = mk("TextButton", {
-                Size = UDim2.new(w or 1, 0, 0, 32), BackgroundColor3 = PANEL, Text = text, LayoutOrder = order or 0,
-                Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = TEXT, AutoButtonColor = true,
-            }, parent)
-            mk("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
-            return b
-        end
-
-        local function row(order, h)
-            local r = mk("Frame", { Size = UDim2.new(1, 0, 0, h or 32), BackgroundTransparency = 1, LayoutOrder = order }, body)
-            mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }, r)
-            return r
-        end
-
-        local toggle = button("Auto Steal: TẮT", body, 1, 1)
-        local function refreshToggle()
-            toggle.Text = cfg.AutoSteal and "Auto Steal: BẬT" or "Auto Steal: TẮT"
-            toggle.BackgroundColor3 = cfg.AutoSteal and Color3.fromRGB(60, 160, 90) or PANEL
-        end
-        toggle.MouseButton1Click:Connect(function()
-            cfg.AutoSteal = not cfg.AutoSteal
-            if cfg.AutoSteal then
-                local root = getRoot()
-                if root and not home then home = root.Position end
-                setStatus("Bắt đầu...")
-            else
-                setStatus("Đã tắt.")
+        -- ═════════ Giao diện ═════════
+        local function resolveGuiParent()
+            local candidates = {
+                function() return gethui and gethui() end,
+                function() return CoreGui end,
+                function() return playerGui end,
+            }
+            for _, getter in ipairs(candidates) do
+                local ok, parent = pcall(getter)
+                if ok and parent then
+                    local probe = Instance.new("Folder")
+                    local okParent = pcall(function() probe.Parent = parent end)
+                    local good = okParent and probe.Parent == parent
+                    pcall(function() probe:Destroy() end)
+                    if good then return parent end
+                end
             end
-            refreshToggle()
-        end)
+            return playerGui
+        end
+        local guiParent = resolveGuiParent()
+        for _, nm in ipairs({ "BananaOtterEgg", "BananaOtterEggHub" }) do
+            local old = guiParent:FindFirstChild(nm)
+            if old then old:Destroy() end
+            local old2 = playerGui:FindFirstChild(nm)
+            if old2 then old2:Destroy() end
+        end
 
-        statusLabel = mk("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = PANEL, LayoutOrder = 2,
-            Text = "Sẵn sàng. Đứng ở base rồi bật Auto Steal.", Font = Enum.Font.Gotham, TextSize = 11,
-            TextColor3 = TEXT, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-        }, body)
-        mk("UICorner", { CornerRadius = UDim.new(0, 8) }, statusLabel)
-        mk("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingTop = UDim.new(0, 4) }, statusLabel)
+        local ScreenGui = Instance.new("ScreenGui")
+        ScreenGui.Name = "BananaOtterEggHub"
+        ScreenGui.ResetOnSpawn = false
+        ScreenGui.DisplayOrder = 999
+        ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        pcall(function() if syn and syn.protect_gui then syn.protect_gui(ScreenGui) end end)
+        ScreenGui.Parent = guiParent
 
-        local r1 = row(3)
-        local homeBtn = button("Đặt base ở đây", r1, 0.5)
-        local scanBtn = button("Quét trứng", r1, 0.5)
-        homeBtn.Size = UDim2.new(0.5, -3, 1, 0)
-        scanBtn.Size = UDim2.new(0.5, -3, 1, 0)
+        local espFolder = Instance.new("Folder")
+        espFolder.Name = "Esp"
+        espFolder.Parent = ScreenGui
 
-        local r2 = row(4)
-        local minus = button("-", r2, 0.2)
-        local speedLabel = mk("TextLabel", {
-            Size = UDim2.new(0.6, -6, 1, 0), BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = TEXT,
-        }, r2)
-        local plus = button("+", r2, 0.2)
-        minus.Size = UDim2.new(0.2, 0, 1, 0)
-        plus.Size = UDim2.new(0.2, 0, 1, 0)
-        local function refreshSpeed() speedLabel.Text = "Tốc độ bay: " .. cfg.FlySpeed end
-        refreshSpeed()
-        minus.MouseButton1Click:Connect(function() cfg.FlySpeed = math.max(40, cfg.FlySpeed - 20) refreshSpeed() end)
-        plus.MouseButton1Click:Connect(function() cfg.FlySpeed = math.min(400, cfg.FlySpeed + 20) refreshSpeed() end)
+        -- Toast thông báo
+        local ToastHolder = Instance.new("Frame")
+        ToastHolder.Size = UDim2.new(0, 280, 1, -20)
+        ToastHolder.Position = UDim2.new(1, -292, 0, 10)
+        ToastHolder.BackgroundTransparency = 1
+        ToastHolder.Parent = ScreenGui
+        local toastLayout = Instance.new("UIListLayout", ToastHolder)
+        toastLayout.Padding = UDim.new(0, 6)
+        toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+        toastLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
 
-        mk("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = 5, Font = Enum.Font.Gotham, TextSize = 11,
-            Text = "Độ hiếm muốn lấy (không chọn = lấy xịn nhất):", TextColor3 = TEXT, TextWrapped = true,
-            TextXAlignment = Enum.TextXAlignment.Left,
-        }, body)
-
-        local chips = mk("ScrollingFrame", {
-            Size = UDim2.new(1, 0, 0, 96), BackgroundColor3 = PANEL, LayoutOrder = 6, BorderSizePixel = 0,
-            ScrollBarThickness = 4, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        }, body)
-        mk("UICorner", { CornerRadius = UDim.new(0, 8) }, chips)
-        mk("UIGridLayout", { CellSize = UDim2.fromOffset(70, 24), CellPadding = UDim2.fromOffset(4, 4) }, chips)
-        mk("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingTop = UDim.new(0, 4) }, chips)
-
-        local chipSeen = {}
-        local function addChip(name)
-            local key = name:lower()
-            if chipSeen[key] then return end
-            chipSeen[key] = true
-            local c = mk("TextButton", {
-                BackgroundColor3 = cfg.Wanted[key] and ACCENT or BG, Text = name, Font = Enum.Font.GothamBold, TextSize = 10,
-                TextColor3 = cfg.Wanted[key] and BG or TEXT,
-            }, chips)
-            mk("UICorner", { CornerRadius = UDim.new(0, 6) }, c)
-            c.MouseButton1Click:Connect(function()
-                cfg.Wanted[key] = not cfg.Wanted[key] or nil
-                c.BackgroundColor3 = cfg.Wanted[key] and ACCENT or BG
-                c.TextColor3 = cfg.Wanted[key] and BG or TEXT
+        local function toast(title, body)
+            local card = Instance.new("Frame")
+            card.Size = UDim2.new(1, 0, 0, 56)
+            card.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
+            card.BackgroundTransparency = 0.04
+            card.BorderSizePixel = 0
+            card.Parent = ToastHolder
+            Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+            local st = Instance.new("UIStroke", card)
+            st.Color = Accent
+            st.Transparency = 0.4
+            st.Thickness = 1.2
+            local t = Instance.new("TextLabel")
+            t.Size = UDim2.new(1, -20, 0, 18)
+            t.Position = UDim2.new(0, 10, 0, 7)
+            t.BackgroundTransparency = 1
+            t.Text = title
+            t.TextColor3 = Accent
+            t.Font = Enum.Font.GothamBold
+            t.TextSize = 12
+            t.TextXAlignment = Enum.TextXAlignment.Left
+            t.Parent = card
+            local b = Instance.new("TextLabel")
+            b.Size = UDim2.new(1, -20, 0, 26)
+            b.Position = UDim2.new(0, 10, 0, 25)
+            b.BackgroundTransparency = 1
+            b.Text = body
+            b.TextColor3 = TextSub
+            b.Font = Enum.Font.Gotham
+            b.TextSize = 11
+            b.TextWrapped = true
+            b.TextXAlignment = Enum.TextXAlignment.Left
+            b.TextYAlignment = Enum.TextYAlignment.Top
+            b.Parent = card
+            task.delay(4, function()
+                if card.Parent then card:Destroy() end
             end)
         end
-        for i = #cfg.RarityOrder, 1, -1 do addChip(cfg.RarityOrder[i]) end
 
-        homeBtn.MouseButton1Click:Connect(function()
+        -- Nút tròn bật/tắt (luôn hiện trên màn hình)
+        local BUBBLE_BASE, BUBBLE_BIG = 44, 54
+        local ToggleBubble = Instance.new("TextButton")
+        ToggleBubble.AnchorPoint = Vector2.new(0.5, 0.5)
+        ToggleBubble.Size = UDim2.new(0, BUBBLE_BIG, 0, BUBBLE_BIG)
+        ToggleBubble.Position = UDim2.new(0, 14 + BUBBLE_BASE / 2, 0.24, BUBBLE_BASE / 2)
+        ToggleBubble.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        ToggleBubble.Text = ""
+        ToggleBubble.AutoButtonColor = false
+        ToggleBubble.Active = true
+        ToggleBubble.Draggable = true
+        ToggleBubble.ZIndex = 50
+        ToggleBubble.Parent = ScreenGui
+        Instance.new("UICorner", ToggleBubble).CornerRadius = UDim.new(1, 0)
+        local bStroke = Instance.new("UIStroke", ToggleBubble)
+        bStroke.Color = Accent
+        bStroke.Thickness = 2.5
+
+        local bubbleLogo = Instance.new("ImageLabel")
+        bubbleLogo.AnchorPoint = Vector2.new(0.5, 0.5)
+        bubbleLogo.Size = UDim2.new(1, -2, 1, -2)
+        bubbleLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
+        bubbleLogo.BackgroundTransparency = 1
+        bubbleLogo.ScaleType = Enum.ScaleType.Fit
+        bubbleLogo.ZIndex = 51
+        bubbleLogo.Parent = ToggleBubble
+        bindLogo(bubbleLogo)
+
+        local function setBubbleOpen(isOpen)
+            local size = isOpen and BUBBLE_BIG or BUBBLE_BASE
+            local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+            TweenService:Create(ToggleBubble, info, {
+                Size = UDim2.new(0, size, 0, size),
+                BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(128, 132, 140),
+                BackgroundTransparency = isOpen and 0 or 0.4,
+            }):Play()
+            TweenService:Create(bStroke, TweenInfo.new(0.25), { Thickness = isOpen and 2.5 or 1.5 }):Play()
+        end
+
+        -- Cửa sổ chính
+        local WIN_W, WIN_H = 540, 340
+        local Main = Instance.new("Frame")
+        Main.Name = "Window"
+        Main.Size = UDim2.new(0, WIN_W, 0, WIN_H)
+        Main.Position = UDim2.new(0.5, -WIN_W / 2, 0.5, -WIN_H / 2)
+        Main.BackgroundColor3 = GlassBg
+        Main.BackgroundTransparency = 0.04
+        Main.BorderSizePixel = 0
+        Main.Active = true
+        Main.Draggable = true
+        Main.Parent = ScreenGui
+        Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 8)
+        local mainStroke = Instance.new("UIStroke", Main)
+        mainStroke.Color = Accent
+        mainStroke.Transparency = 0.6
+        mainStroke.Thickness = 1.2
+
+        local TopBar = Instance.new("Frame")
+        TopBar.Size = UDim2.new(1, 0, 0, 34)
+        TopBar.BackgroundTransparency = 1
+        TopBar.Parent = Main
+
+        local topLogo = Instance.new("ImageLabel")
+        topLogo.Size = UDim2.new(0, 22, 0, 22)
+        topLogo.Position = UDim2.new(0, 10, 0.5, -11)
+        topLogo.BackgroundTransparency = 1
+        topLogo.ScaleType = Enum.ScaleType.Fit
+        topLogo.Parent = TopBar
+        bindLogo(topLogo)
+
+        local Title = Instance.new("TextLabel")
+        Title.Size = UDim2.new(1, -110, 1, 0)
+        Title.Position = UDim2.new(0, 40, 0, 0)
+        Title.BackgroundTransparency = 1
+        Title.Text = HUB_TITLE
+        Title.TextColor3 = TextMain
+        Title.Font = Enum.Font.GothamBold
+        Title.TextSize = 13
+        Title.TextXAlignment = Enum.TextXAlignment.Left
+        Title.TextTruncate = Enum.TextTruncate.AtEnd
+        Title.Parent = TopBar
+
+        local MinBtn = Instance.new("TextButton")
+        MinBtn.Size = UDim2.new(0, 22, 0, 22)
+        MinBtn.Position = UDim2.new(1, -54, 0.5, -11)
+        MinBtn.BackgroundColor3 = RowBg
+        MinBtn.Text = "–"
+        MinBtn.TextColor3 = TextMain
+        MinBtn.Font = Enum.Font.GothamBold
+        MinBtn.TextSize = 13
+        MinBtn.Parent = TopBar
+        Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+        local CloseBtn = Instance.new("TextButton")
+        CloseBtn.Size = UDim2.new(0, 22, 0, 22)
+        CloseBtn.Position = UDim2.new(1, -28, 0.5, -11)
+        CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 70)
+        CloseBtn.Text = "×"
+        CloseBtn.TextColor3 = TextMain
+        CloseBtn.Font = Enum.Font.GothamBold
+        CloseBtn.TextSize = 15
+        CloseBtn.Parent = TopBar
+        Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+        local topDivider = Instance.new("Frame")
+        topDivider.Size = UDim2.new(1, -12, 0, 1)
+        topDivider.Position = UDim2.new(0, 6, 0, 34)
+        topDivider.BackgroundColor3 = LineCol
+        topDivider.BorderSizePixel = 0
+        topDivider.Parent = Main
+
+        local mainOpen = true
+        local function openMain()
+            mainOpen = true
+            Main.Visible = true
+            setBubbleOpen(true)
+            TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.04 }):Play()
+        end
+        local function minimizeMain()
+            mainOpen = false
+            setBubbleOpen(false)
+            TweenService:Create(Main, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { BackgroundTransparency = 1 }):Play()
+            task.wait(0.12)
+            if not mainOpen then Main.Visible = false end
+        end
+        MinBtn.MouseButton1Click:Connect(minimizeMain)
+        ToggleBubble.MouseButton1Click:Connect(function()
+            if mainOpen then minimizeMain() else openMain() end
+        end)
+
+        local espMap = {}
+        local function clearEsp()
+            for obj, g in pairs(espMap) do
+                pcall(function() g:Destroy() end)
+                espMap[obj] = nil
+            end
+        end
+
+        local function unloadScript()
+            alive = false
+            cfg.AutoSteal = false
+            state.stop = true
+            pcall(stopFlight)
+            saveCfg()
+            clearEsp()
+            pcall(function() ScreenGui:Destroy() end)
+            getgenv().BananaEggCleanup = nil
+        end
+        getgenv().BananaEggCleanup = unloadScript
+        CloseBtn.MouseButton1Click:Connect(unloadScript)
+
+        -- Sidebar
+        local Sidebar = Instance.new("Frame")
+        Sidebar.Size = UDim2.new(0, 148, 1, -74)
+        Sidebar.Position = UDim2.new(0, 6, 0, 40)
+        Sidebar.BackgroundColor3 = SideBg
+        Sidebar.BorderSizePixel = 0
+        Sidebar.Parent = Main
+        Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 7)
+        local sStroke = Instance.new("UIStroke", Sidebar)
+        sStroke.Color = LineCol
+        sStroke.Thickness = 1
+
+        local SearchBox = Instance.new("TextBox")
+        SearchBox.Size = UDim2.new(1, -12, 0, 26)
+        SearchBox.Position = UDim2.new(0, 6, 0, 6)
+        SearchBox.BackgroundColor3 = RowBg
+        SearchBox.BorderSizePixel = 0
+        SearchBox.ClearTextOnFocus = false
+        SearchBox.Text = ""
+        SearchBox.PlaceholderText = "Tìm mục hoặc tính năng..."
+        SearchBox.TextColor3 = TextMain
+        SearchBox.PlaceholderColor3 = TextSub
+        SearchBox.Font = Enum.Font.Gotham
+        SearchBox.TextSize = 11
+        SearchBox.TextXAlignment = Enum.TextXAlignment.Left
+        SearchBox.Parent = Sidebar
+        Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 6)
+        local searchPad = Instance.new("UIPadding", SearchBox)
+        searchPad.PaddingLeft = UDim.new(0, 8)
+        searchPad.PaddingRight = UDim.new(0, 6)
+        local searchStroke = Instance.new("UIStroke", SearchBox)
+        searchStroke.Color = LineCol
+        searchStroke.Thickness = 1
+        SearchBox.Focused:Connect(function() searchStroke.Color = Accent end)
+        SearchBox.FocusLost:Connect(function() searchStroke.Color = LineCol end)
+
+        local TabList = Instance.new("ScrollingFrame")
+        TabList.Size = UDim2.new(1, -12, 1, -44)
+        TabList.Position = UDim2.new(0, 6, 0, 38)
+        TabList.BackgroundTransparency = 1
+        TabList.BorderSizePixel = 0
+        TabList.ScrollBarThickness = 0
+        TabList.CanvasSize = UDim2.new(0, 0, 0, 0)
+        TabList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        TabList.Parent = Sidebar
+        local tabLayout = Instance.new("UIListLayout", TabList)
+        tabLayout.Padding = UDim.new(0, 3)
+        tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+        local PageArea = Instance.new("Frame")
+        PageArea.Size = UDim2.new(1, -168, 1, -74)
+        PageArea.Position = UDim2.new(0, 162, 0, 40)
+        PageArea.BackgroundTransparency = 1
+        PageArea.Parent = Main
+
+        local StatusBar = Instance.new("TextLabel")
+        StatusBar.Size = UDim2.new(1, -12, 0, 22)
+        StatusBar.Position = UDim2.new(0, 6, 1, -28)
+        StatusBar.BackgroundColor3 = SideBg
+        StatusBar.BorderSizePixel = 0
+        StatusBar.TextColor3 = Accent
+        StatusBar.Font = Enum.Font.GothamMedium
+        StatusBar.TextSize = 11
+        StatusBar.Text = "  Sẵn sàng"
+        StatusBar.TextXAlignment = Enum.TextXAlignment.Left
+        StatusBar.TextTruncate = Enum.TextTruncate.AtEnd
+        StatusBar.Parent = Main
+        Instance.new("UICorner", StatusBar).CornerRadius = UDim.new(0, 6)
+        local stStroke = Instance.new("UIStroke", StatusBar)
+        stStroke.Color = LineCol
+        stStroke.Thickness = 1
+        statusLabel = StatusBar
+
+        -- Tabs / trang / đăng ký tìm kiếm
+        local tabs, tabOrder, pageInfo = {}, {}, {}
+        local currentTab = nil
+
+        local function selectTab(name)
+            currentTab = name
+            for n, info in pairs(tabs) do
+                local on = (n == name)
+                info.page.Visible = on
+                info.mark.Visible = on
+                TweenService:Create(info.btn, TweenInfo.new(0.14), {
+                    BackgroundTransparency = on and 0.86 or 1,
+                    TextColor3 = on and Accent or TextSub,
+                }):Play()
+            end
+        end
+
+        local function makeTab(name, label)
+            local page = Instance.new("ScrollingFrame")
+            page.Size = UDim2.new(1, 0, 1, 0)
+            page.BackgroundTransparency = 1
+            page.BorderSizePixel = 0
+            page.ScrollBarThickness = 3
+            page.ScrollBarImageColor3 = Accent
+            page.CanvasSize = UDim2.new(0, 0, 0, 0)
+            page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+            page.Visible = false
+            page.Parent = PageArea
+            local pageLayout = Instance.new("UIListLayout", page)
+            pageLayout.Padding = UDim.new(0, 5)
+            pageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, 0, 0, 30)
+            btn.BackgroundColor3 = Accent
+            btn.BackgroundTransparency = 1
+            btn.BorderSizePixel = 0
+            btn.AutoButtonColor = false
+            btn.Text = label
+            btn.TextColor3 = TextSub
+            btn.Font = Enum.Font.GothamSemibold
+            btn.TextSize = 12
+            btn.TextXAlignment = Enum.TextXAlignment.Left
+            btn.LayoutOrder = #tabOrder + 1
+            btn.Parent = TabList
+            Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+            local btnPad = Instance.new("UIPadding", btn)
+            btnPad.PaddingLeft = UDim.new(0, 14)
+
+            local mark = Instance.new("Frame")
+            mark.Size = UDim2.new(0, 3, 0, 16)
+            mark.Position = UDim2.new(0, -11, 0.5, -8)
+            mark.BackgroundColor3 = Accent
+            mark.BorderSizePixel = 0
+            mark.Visible = false
+            mark.Parent = btn
+            Instance.new("UICorner", mark).CornerRadius = UDim.new(1, 0)
+
+            local info = { page = page, btn = btn, mark = mark, label = label, rows = {}, n = 0 }
+            tabs[name] = info
+            pageInfo[page] = info
+            table.insert(tabOrder, name)
+            btn.MouseButton1Click:Connect(function() selectTab(name) end)
+            return page
+        end
+
+        local function register(parent, frame, key, isSection)
+            local info = pageInfo[parent]
+            if not info then return end
+            info.n = info.n + 1
+            frame.LayoutOrder = info.n
+            table.insert(info.rows, { frame = frame, key = key, isSection = isSection })
+        end
+
+        local function applySearch()
+            local q = string.lower(SearchBox.Text or "")
+            q = (q:gsub("^%s+", ""):gsub("%s+$", ""))
+            local firstVisible = nil
+            for _, name in ipairs(tabOrder) do
+                local info = tabs[name]
+                local tabHit = (q == "") or (string.find(string.lower(info.label), q, 1, true) ~= nil)
+                local any = false
+                for _, e in ipairs(info.rows) do
+                    local show
+                    if q == "" then
+                        show = true
+                    elseif e.isSection then
+                        show = false
+                    else
+                        show = tabHit or (string.find(string.lower(e.key), q, 1, true) ~= nil)
+                    end
+                    e.frame.Visible = show
+                    if show and not e.isSection then any = true end
+                end
+                info.btn.Visible = (q == "") or any
+                if info.btn.Visible and not firstVisible then firstVisible = name end
+            end
+            if firstVisible and (not currentTab or not tabs[currentTab].btn.Visible) then
+                selectTab(firstVisible)
+            end
+        end
+        SearchBox:GetPropertyChangedSignal("Text"):Connect(applySearch)
+
+        -- Thành phần giao diện
+        local function styleRow(row)
+            row.BackgroundColor3 = RowBg
+            row.BorderSizePixel = 0
+            Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+            local st = Instance.new("UIStroke", row)
+            st.Color = LineCol
+            st.Thickness = 1
+            return st
+        end
+
+        local function hover(row)
+            row.MouseEnter:Connect(function()
+                TweenService:Create(row, TweenInfo.new(0.1), { BackgroundColor3 = RowHover }):Play()
+            end)
+            row.MouseLeave:Connect(function()
+                TweenService:Create(row, TweenInfo.new(0.1), { BackgroundColor3 = RowBg }):Play()
+            end)
+        end
+
+        local function makeSection(parent, text)
+            local sec = Instance.new("Frame")
+            sec.Size = UDim2.new(1, -8, 0, 24)
+            sec.BackgroundTransparency = 1
+            sec.BorderSizePixel = 0
+            sec.Parent = parent
+            local lbl = Instance.new("TextLabel")
+            lbl.Size = UDim2.new(1, 0, 0, 18)
+            lbl.Position = UDim2.new(0, 2, 0, 0)
+            lbl.BackgroundTransparency = 1
+            lbl.Text = text
+            lbl.TextColor3 = Accent
+            lbl.Font = Enum.Font.GothamBold
+            lbl.TextSize = 12
+            lbl.TextXAlignment = Enum.TextXAlignment.Left
+            lbl.Parent = sec
+            local line = Instance.new("Frame")
+            line.Size = UDim2.new(1, 0, 0, 1)
+            line.Position = UDim2.new(0, 0, 1, -3)
+            line.BackgroundColor3 = Accent
+            line.BackgroundTransparency = 0.7
+            line.BorderSizePixel = 0
+            line.Parent = sec
+            register(parent, sec, text, true)
+            return lbl
+        end
+
+        local function makeToggle(parent, text, defaultVal, cb)
+            local state_ = defaultVal and true or false
+            local row = Instance.new("TextButton")
+            row.Size = UDim2.new(1, -8, 0, 34)
+            row.Text = ""
+            row.AutoButtonColor = false
+            row.Parent = parent
+            local rStroke = styleRow(row)
+
+            local lbl = Instance.new("TextLabel")
+            lbl.Size = UDim2.new(1, -50, 1, 0)
+            lbl.Position = UDim2.new(0, 12, 0, 0)
+            lbl.BackgroundTransparency = 1
+            lbl.Text = text
+            lbl.TextColor3 = TextMain
+            lbl.Font = Enum.Font.Gotham
+            lbl.TextSize = 12
+            lbl.TextXAlignment = Enum.TextXAlignment.Left
+            lbl.TextTruncate = Enum.TextTruncate.AtEnd
+            lbl.Parent = row
+
+            local box = Instance.new("Frame")
+            box.Size = UDim2.new(0, 20, 0, 20)
+            box.Position = UDim2.new(1, -30, 0.5, -10)
+            box.BackgroundColor3 = state_ and Accent or BoxOff
+            box.BorderSizePixel = 0
+            box.Parent = row
+            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+            local boxStroke = Instance.new("UIStroke", box)
+            boxStroke.Color = state_ and Accent or LineCol
+            boxStroke.Thickness = 1.2
+
+            local checkHolder = Instance.new("Frame")
+            checkHolder.Size = UDim2.new(1, 0, 1, 0)
+            checkHolder.BackgroundTransparency = 1
+            checkHolder.Visible = state_
+            checkHolder.Parent = box
+            local short = Instance.new("Frame")
+            short.AnchorPoint = Vector2.new(0.5, 0.5)
+            short.Size = UDim2.new(0, 3, 0, 7)
+            short.Position = UDim2.new(0.5, -3, 0.5, 2)
+            short.Rotation = -45
+            short.BackgroundColor3 = CheckCol
+            short.BorderSizePixel = 0
+            short.Parent = checkHolder
+            local long = Instance.new("Frame")
+            long.AnchorPoint = Vector2.new(0.5, 0.5)
+            long.Size = UDim2.new(0, 3, 0, 12)
+            long.Position = UDim2.new(0.5, 2, 0.5, -1)
+            long.Rotation = 45
+            long.BackgroundColor3 = CheckCol
+            long.BorderSizePixel = 0
+            long.Parent = checkHolder
+
+            hover(row)
+            if state_ then rStroke.Color = AccentDim end
+
+            local function setState(v, silent)
+                state_ = v and true or false
+                TweenService:Create(box, TweenInfo.new(0.14), { BackgroundColor3 = state_ and Accent or BoxOff }):Play()
+                TweenService:Create(boxStroke, TweenInfo.new(0.14), { Color = state_ and Accent or LineCol }):Play()
+                TweenService:Create(rStroke, TweenInfo.new(0.14), { Color = state_ and AccentDim or LineCol }):Play()
+                checkHolder.Visible = state_
+                if not silent then cb(state_) end
+            end
+            row.MouseButton1Click:Connect(function() setState(not state_) end)
+
+            register(parent, row, text, false)
+            return row, setState
+        end
+
+        local function makeCycleBtn(parent, text, options, currentIdx, cb, fmt)
+            fmt = fmt or tostring
+            local idx = currentIdx
+            local row = Instance.new("TextButton")
+            row.Size = UDim2.new(1, -8, 0, 34)
+            row.Text = ""
+            row.AutoButtonColor = false
+            row.Parent = parent
+            styleRow(row)
+
+            local leftLbl = Instance.new("TextLabel")
+            leftLbl.Size = UDim2.new(1, -124, 1, 0)
+            leftLbl.Position = UDim2.new(0, 12, 0, 0)
+            leftLbl.BackgroundTransparency = 1
+            leftLbl.Text = text
+            leftLbl.TextColor3 = TextMain
+            leftLbl.Font = Enum.Font.Gotham
+            leftLbl.TextSize = 12
+            leftLbl.TextXAlignment = Enum.TextXAlignment.Left
+            leftLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            leftLbl.Parent = row
+
+            local valLbl = Instance.new("TextLabel")
+            valLbl.Size = UDim2.new(0, 102, 0, 22)
+            valLbl.Position = UDim2.new(1, -110, 0.5, -11)
+            valLbl.BackgroundColor3 = BoxOff
+            valLbl.BorderSizePixel = 0
+            valLbl.Text = fmt(options[idx])
+            valLbl.TextColor3 = Accent
+            valLbl.Font = Enum.Font.GothamSemibold
+            valLbl.TextSize = 11
+            valLbl.Parent = row
+            Instance.new("UICorner", valLbl).CornerRadius = UDim.new(0, 5)
+
+            hover(row)
+            row.MouseButton1Click:Connect(function()
+                idx = (idx % #options) + 1
+                valLbl.Text = fmt(options[idx])
+                cb(options[idx])
+            end)
+            register(parent, row, text, false)
+            return row
+        end
+
+        local function makeActionBtn(parent, text, col, cb)
+            col = col or Accent
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, -8, 0, 34)
+            btn.BackgroundColor3 = col
+            btn.BackgroundTransparency = 0.86
+            btn.BorderSizePixel = 0
+            btn.AutoButtonColor = false
+            btn.Text = text
+            btn.TextColor3 = col
+            btn.Font = Enum.Font.GothamBold
+            btn.TextSize = 12
+            btn.Parent = parent
+            Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+            local st = Instance.new("UIStroke", btn)
+            st.Color = col
+            st.Transparency = 0.35
+            st.Thickness = 1
+            btn.MouseButton1Click:Connect(function()
+                TweenService:Create(btn, TweenInfo.new(0.08), { BackgroundTransparency = 0.6 }):Play()
+                task.wait(0.08)
+                TweenService:Create(btn, TweenInfo.new(0.14), { BackgroundTransparency = 0.86 }):Play()
+                cb(btn)
+            end)
+            register(parent, btn, text, false)
+            return btn
+        end
+
+        local function makeInfoRow(parent, text, value)
+            local row = Instance.new("Frame")
+            row.Size = UDim2.new(1, -8, 0, 30)
+            row.Parent = parent
+            styleRow(row)
+            local left = Instance.new("TextLabel")
+            left.Size = UDim2.new(0.5, 0, 1, 0)
+            left.Position = UDim2.new(0, 12, 0, 0)
+            left.BackgroundTransparency = 1
+            left.Text = text
+            left.TextColor3 = TextSub
+            left.Font = Enum.Font.Gotham
+            left.TextSize = 12
+            left.TextXAlignment = Enum.TextXAlignment.Left
+            left.Parent = row
+            local right = Instance.new("TextLabel")
+            right.Size = UDim2.new(0.5, -12, 1, 0)
+            right.Position = UDim2.new(0.5, 0, 0, 0)
+            right.BackgroundTransparency = 1
+            right.Text = value
+            right.TextColor3 = Accent
+            right.Font = Enum.Font.GothamSemibold
+            right.TextSize = 12
+            right.TextXAlignment = Enum.TextXAlignment.Right
+            right.TextTruncate = Enum.TextTruncate.AtEnd
+            right.Parent = row
+            register(parent, row, text, false)
+            return right
+        end
+
+        local function makeInput(parent, text, placeholder, value, cb)
+            local row = Instance.new("Frame")
+            row.Size = UDim2.new(1, -8, 0, 34)
+            row.Parent = parent
+            styleRow(row)
+            local left = Instance.new("TextLabel")
+            left.Size = UDim2.new(1, -160, 1, 0)
+            left.Position = UDim2.new(0, 12, 0, 0)
+            left.BackgroundTransparency = 1
+            left.Text = text
+            left.TextColor3 = TextMain
+            left.Font = Enum.Font.Gotham
+            left.TextSize = 12
+            left.TextXAlignment = Enum.TextXAlignment.Left
+            left.TextTruncate = Enum.TextTruncate.AtEnd
+            left.Parent = row
+            local box = Instance.new("TextBox")
+            box.Size = UDim2.new(0, 142, 0, 22)
+            box.Position = UDim2.new(1, -150, 0.5, -11)
+            box.BackgroundColor3 = BoxOff
+            box.BorderSizePixel = 0
+            box.ClearTextOnFocus = false
+            box.Text = value or ""
+            box.PlaceholderText = placeholder
+            box.TextColor3 = Accent
+            box.PlaceholderColor3 = TextSub
+            box.Font = Enum.Font.GothamSemibold
+            box.TextSize = 11
+            box.Parent = row
+            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+            box.FocusLost:Connect(function() cb(box.Text) end)
+            register(parent, row, text, false)
+            return box
+        end
+
+        local function indexOf(list, value, default)
+            for i, v in ipairs(list) do
+                if v == value then return i end
+            end
+            return default or 1
+        end
+
+        -- ═════════ Các tab ═════════
+        local autoTab = makeTab("Auto", "Auto Steal")
+        local eggTab = makeTab("Eggs", "Trứng trong server")
+        local filterTab = makeTab("Filter", "Bộ lọc")
+        local setTab = makeTab("Settings", "Cài đặt")
+
+        -- Tab Auto Steal
+        makeSection(autoTab, "Tự động")
+        local _, setAutoState
+        _, setAutoState = makeToggle(autoTab, "Auto Steal (bay tới lấy rồi về base)", false, function(v)
+            cfg.AutoSteal = v
+            if v then
+                state.stop = false
+                local root = getRoot()
+                if root and not home then
+                    home = root.Position
+                    refreshHomeLabel()
+                end
+                setStatus("Bắt đầu...")
+            else
+                state.stop = true
+                setStatus("Đã tắt.")
+            end
+        end)
+        makeToggle(autoTab, "Tự ấp / đặt trứng khi về base", cfg.AutoDeposit, function(v)
+            cfg.AutoDeposit = v
+            saveCfg()
+        end)
+        makeSection(autoTab, "Di chuyển")
+        local speedOpts = { 40, 60, 90, 120, 160, 220, 300 }
+        local heightOpts = { 30, 60, 90, 130 }
+        makeCycleBtn(autoTab, "Tốc độ bay", speedOpts, indexOf(speedOpts, cfg.FlySpeed, 3), function(v)
+            cfg.FlySpeed = v
+            saveCfg()
+        end, function(v) return v .. " studs/s" end)
+        makeCycleBtn(autoTab, "Độ cao khi bay", heightOpts, indexOf(heightOpts, cfg.FlyHeight, 2), function(v)
+            cfg.FlyHeight = v
+            saveCfg()
+        end, function(v) return v .. " studs" end)
+        makeSection(autoTab, "Base")
+        homeLabel = makeInfoRow(autoTab, "Vị trí base", "chưa đặt")
+        makeActionBtn(autoTab, "Đặt base ở vị trí hiện tại", Accent, function()
             local root = getRoot()
             if root then
                 home = root.Position
+                refreshHomeLabel()
                 setStatus("Đã đặt base tại vị trí hiện tại.")
+                toast("Đã đặt base", "Sau khi lấy trứng, script sẽ bay về đây.")
             end
         end)
+        makeActionBtn(autoTab, "Dừng ngay", RedCol, function()
+            state.stop = true
+            cfg.AutoSteal = false
+            if setAutoState then setAutoState(false, true) end
+            setStatus("Đã dừng.")
+        end)
 
-        scanBtn.MouseButton1Click:Connect(function()
-            local list = dumpScan()
-            local counts = {}
+        -- Tab Trứng trong server
+        local headerLbl = makeSection(eggTab, "Danh sách trứng trong server")
+        local eggESPToggle
+        eggESPToggle = makeToggle(eggTab, "Hiện ESP trứng trên màn hình", cfg.ESP, function(v)
+            cfg.ESP = v
+            saveCfg()
+            if not v then clearEsp() end
+        end)
+        makeActionBtn(eggTab, "Quét lại ngay", Accent, function(btn)
+            setStatus("Đang quét trứng...")
+            task.spawn(function() scanEggs(true) end)
+        end)
+
+        local listBox = Instance.new("Frame")
+        listBox.Size = UDim2.new(1, -8, 0, 0)
+        listBox.AutomaticSize = Enum.AutomaticSize.Y
+        listBox.BackgroundTransparency = 1
+        listBox.Parent = eggTab
+        local listLayout = Instance.new("UIListLayout", listBox)
+        listLayout.Padding = UDim.new(0, 5)
+        listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        register(eggTab, listBox, "trứng egg danh sách", false)
+
+        local refreshList
+        local function buildCard(e, order)
+            local card = Instance.new("Frame")
+            card.Size = UDim2.new(1, 0, 0, 60)
+            card.LayoutOrder = order
+            card.Parent = listBox
+            styleRow(card)
+
+            local nameLbl = Instance.new("TextLabel")
+            nameLbl.Size = UDim2.new(1, -84, 0, 16)
+            nameLbl.Position = UDim2.new(0, 10, 0, 5)
+            nameLbl.BackgroundTransparency = 1
+            nameLbl.Text = e.name .. (e.rarity and ("  [" .. e.rarity .. "]") or "")
+            nameLbl.TextColor3 = rarityColor(e.rarity)
+            nameLbl.Font = Enum.Font.GothamBold
+            nameLbl.TextSize = 12
+            nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+            nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            nameLbl.Parent = card
+
+            local infoLbl = Instance.new("TextLabel")
+            infoLbl.Size = UDim2.new(1, -84, 0, 14)
+            infoLbl.Position = UDim2.new(0, 10, 0, 23)
+            infoLbl.BackgroundTransparency = 1
+            infoLbl.Text = (e.info ~= "" and e.info) or "(không có thông tin pet/size trên trứng)"
+            infoLbl.TextColor3 = TextSub
+            infoLbl.Font = Enum.Font.Gotham
+            infoLbl.TextSize = 10
+            infoLbl.TextXAlignment = Enum.TextXAlignment.Left
+            infoLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            infoLbl.Parent = card
+
+            local root = getRoot()
+            local dist = root and math.floor((root.Position - e.pos).Magnitude) or 0
+            local tag = (e.kind == "steal") and "có nút lấy" or "không rõ (chưa chắc lấy được)"
+            if e.moving then tag = "đang di chuyển (có người cầm)"
+            elseif e.nearPlayer then tag = "gần người chơi (bỏ qua)"
+            elseif realSigs[e.sig] then tag = "trứng thật (đã lấy được)" end
+            local metaLbl = Instance.new("TextLabel")
+            metaLbl.Size = UDim2.new(1, -84, 0, 14)
+            metaLbl.Position = UDim2.new(0, 10, 0, 40)
+            metaLbl.BackgroundTransparency = 1
+            metaLbl.Text = ("%d studs · %s"):format(dist, tag)
+            metaLbl.TextColor3 = (e.kind == "steal") and Accent or Color3.fromRGB(200, 140, 90)
+            metaLbl.Font = Enum.Font.GothamMedium
+            metaLbl.TextSize = 10
+            metaLbl.TextXAlignment = Enum.TextXAlignment.Left
+            metaLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            metaLbl.Parent = card
+
+            local go = Instance.new("TextButton")
+            go.Size = UDim2.new(0, 62, 0, 24)
+            go.Position = UDim2.new(1, -70, 0, 5)
+            go.BackgroundColor3 = Accent
+            go.BackgroundTransparency = 0.86
+            go.BorderSizePixel = 0
+            go.AutoButtonColor = false
+            go.Text = "Lấy"
+            go.TextColor3 = Accent
+            go.Font = Enum.Font.GothamBold
+            go.TextSize = 12
+            go.Parent = card
+            Instance.new("UICorner", go).CornerRadius = UDim.new(0, 6)
+            local gst = Instance.new("UIStroke", go)
+            gst.Color = Accent
+            gst.Transparency = 0.35
+            gst.Thickness = 1
+            go.MouseButton1Click:Connect(function()
+                manualSteal(e)
+            end)
+
+            local fake = Instance.new("TextButton")
+            fake.Size = UDim2.new(0, 62, 0, 22)
+            fake.Position = UDim2.new(1, -70, 0, 32)
+            fake.BackgroundColor3 = RedCol
+            fake.BackgroundTransparency = 0.86
+            fake.BorderSizePixel = 0
+            fake.AutoButtonColor = false
+            fake.Text = "Trứng giả"
+            fake.TextColor3 = RedCol
+            fake.Font = Enum.Font.GothamBold
+            fake.TextSize = 10
+            fake.Parent = card
+            Instance.new("UICorner", fake).CornerRadius = UDim.new(0, 6)
+            local fst = Instance.new("UIStroke", fake)
+            fst.Color = RedCol
+            fst.Transparency = 0.4
+            fst.Thickness = 1
+            fake.MouseButton1Click:Connect(function()
+                cfg.FakeSigs[e.sig] = true
+                saveCfg()
+                toast("Đã loại", "Các trứng cùng loại này sẽ bị bỏ qua.")
+                task.spawn(function() pcall(refreshList) end)
+            end)
+        end
+
+        local function updateEsp(list)
+            local current = {}
+            for _, e in ipairs(list) do current[e.obj] = e end
+            for obj, g in pairs(espMap) do
+                if not current[obj] or not obj.Parent then
+                    pcall(function() g:Destroy() end)
+                    espMap[obj] = nil
+                end
+            end
+            local root = getRoot()
+            for obj, e in pairs(current) do
+                local g = espMap[obj]
+                local part = firstPart(obj)
+                if part then
+                    if not g then
+                        g = Instance.new("BillboardGui")
+                        g.Size = UDim2.fromOffset(190, 38)
+                        g.StudsOffset = Vector3.new(0, 3, 0)
+                        g.AlwaysOnTop = true
+                        g.Adornee = part
+                        g.Parent = espFolder
+                        local t = Instance.new("TextLabel")
+                        t.Name = "T"
+                        t.Size = UDim2.new(1, 0, 1, 0)
+                        t.BackgroundTransparency = 1
+                        t.Font = Enum.Font.GothamBold
+                        t.TextSize = 12
+                        t.TextStrokeTransparency = 0.3
+                        t.TextWrapped = true
+                        t.Parent = g
+                        espMap[obj] = g
+                    end
+                    local t = g:FindFirstChild("T")
+                    if t then
+                        local d = root and math.floor((root.Position - e.pos).Magnitude) or 0
+                        t.Text = ("%s%s\n%d studs"):format(e.name, e.rarity and (" [" .. e.rarity .. "]") or "", d)
+                        t.TextColor3 = rarityColor(e.rarity)
+                    end
+                end
+            end
+        end
+
+        refreshList = function()
+            local list = scanEggs(true)
+            local shown = {}
             for _, e in ipairs(list) do
-                local k = e.rarity or "?"
-                counts[k] = (counts[k] or 0) + 1
+                if eggMatchesFilter(e) then shown[#shown + 1] = e end
             end
-            local parts = {}
-            for k, v in pairs(counts) do parts[#parts + 1] = k .. "×" .. v end
-            setStatus(("Thấy %d trứng: %s%s"):format(#list, table.concat(parts, ", "), setclipboard and " (đã copy báo cáo)" or " (xem F9)"))
+            local root = getRoot()
+            for _, e in ipairs(shown) do
+                e.dist = root and (root.Position - e.pos).Magnitude or 0
+            end
+            table.sort(shown, function(a, b)
+                if a.rank ~= b.rank then return a.rank > b.rank end
+                return a.dist < b.dist
+            end)
+
+            for _, c in ipairs(listBox:GetChildren()) do
+                if not c:IsA("UIListLayout") then c:Destroy() end
+            end
+
+            local steal, loose = 0, 0
+            for _, e in ipairs(list) do
+                if e.kind == "steal" then steal = steal + 1 else loose = loose + 1 end
+            end
+            headerLbl.Text = ("Trứng trong server: %d  (lấy được: %d, không rõ: %d)"):format(#list, steal, loose)
+
+            if #shown == 0 then
+                local msg = Instance.new("TextLabel")
+                msg.Size = UDim2.new(1, 0, 0, 90)
+                msg.BackgroundTransparency = 1
+                msg.TextColor3 = TextSub
+                msg.Font = Enum.Font.Gotham
+                msg.TextSize = 11
+                msg.TextWrapped = true
+                msg.TextXAlignment = Enum.TextXAlignment.Left
+                msg.TextYAlignment = Enum.TextYAlignment.Top
+                if #list == 0 then
+                    msg.Text = "Không thấy trứng nào ngoài base người chơi.\n"
+                        .. (workspace.StreamingEnabled and "Game bật StreamingEnabled nên trứng ở xa chưa tải, hãy bay lại gần các biome rồi bấm 'Quét lại'.\n" or "")
+                        .. "Vào tab Cài đặt bấm 'Xuất báo cáo quét' rồi gửi nội dung đã copy để chỉnh đúng tên trứng của game."
+                else
+                    msg.Text = "Có trứng nhưng bị bộ lọc độ hiếm / từ khóa loại hết. Vào tab Bộ lọc để bỏ chọn."
+                end
+                msg.LayoutOrder = 1
+                msg.Parent = listBox
+            else
+                for i, e in ipairs(shown) do
+                    if i > 40 then break end
+                    buildCard(e, i)
+                end
+            end
+            if cfg.ESP then updateEsp(shown) end
+        end
+
+        task.spawn(function()
+            while alive do
+                task.wait(2.5)
+                local onEggTab = currentTab == "Eggs" and mainOpen
+                if onEggTab or cfg.ESP then
+                    local ok, err = pcall(refreshList)
+                    if not ok then setStatus("Lỗi quét: " .. tostring(err)) end
+                end
+            end
+        end)
+        tabs["Eggs"].btn.MouseButton1Click:Connect(function()
+            task.spawn(function() pcall(refreshList) end)
         end)
 
-        refreshToggle()
-        setStatus(("Sẵn sàng. PlaceId: %s · GameId: %s\nĐứng ở base rồi bật Auto Steal."):format(tostring(game.PlaceId), tostring(game.GameId)))
-        notify("Đã nạp module Steal An Egg. Bật Auto Steal trong bảng điều khiển.")
+        -- Tab Bộ lọc
+        makeSection(filterTab, "Độ hiếm muốn lấy (không chọn = xịn nhất)")
+        for i = #cfg.RarityOrder, 1, -1 do
+            local rname = cfg.RarityOrder[i]
+            local key = rname:lower()
+            makeToggle(filterTab, rname, cfg.Wanted[key] == true, function(v)
+                cfg.Wanted[key] = v or nil
+                saveCfg()
+            end)
+        end
+        makeSection(filterTab, "Từ khóa trứng / pet")
+        makeInput(filterTab, "Từ khóa (cách nhau bằng dấu phẩy)", "vd: dragon, gold", cfg.Keyword, function(txt)
+            cfg.Keyword = txt
+            saveCfg()
+        end)
+        makeSection(filterTab, "An toàn (mặc định chỉ lấy trứng có nút Steal/Pick)")
+        makeToggle(filterTab, "Cho phép lấy trứng 'không rõ' (liều)", cfg.AllowLoose, function(v)
+            cfg.AllowLoose = v
+            saveCfg()
+        end)
+
+        -- Tab Cài đặt
+        makeSection(setTab, "Chẩn đoán")
+        makeActionBtn(setTab, "Xuất báo cáo quét (copy)", Accent, function()
+            setStatus("Đang quét...")
+            task.spawn(function()
+                local ok, list = pcall(dumpReport)
+                if ok then
+                    setStatus(("Đã quét %d trứng%s"):format(#list, setclipboard and ", đã copy báo cáo vào clipboard." or ", xem F9 để lấy báo cáo."))
+                    toast("Đã xuất báo cáo", setclipboard and "Dán báo cáo gửi lại để chỉnh đúng game." or "Mở F9 / file BananaOtter_EggReport.txt")
+                else
+                    setStatus("Lỗi báo cáo: " .. tostring(list))
+                end
+            end)
+        end)
+        makeActionBtn(setTab, "Xóa danh sách trứng giả đã học", Accent, function()
+            cfg.FakeSigs = {}
+            realSigs, sigFail = {}, {}
+            saveCfg()
+            toast("Đã xóa", "Script sẽ quét lại từ đầu.")
+        end)
+        makeInfoRow(setTab, "PlaceId", tostring(game.PlaceId))
+        makeInfoRow(setTab, "GameId", tostring(game.GameId))
+        makeInfoRow(setTab, "Phiên bản", "v2.0")
+        makeInfoRow(setTab, "Tác giả", "Nghung")
+        makeSection(setTab, "Nguy hiểm")
+        makeActionBtn(setTab, "Tắt script", RedCol, function()
+            unloadScript()
+        end)
+
+        selectTab("Auto")
+        refreshHomeLabel()
+        setStatus(("Sẵn sàng. Đứng ở base rồi bật Auto Steal. (PlaceId %s)"):format(tostring(game.PlaceId)))
+        toast("Đã tải xong", "Bấm nút tròn để ẩn / hiện bảng điều khiển.")
+
+        local function hookCharacter(char)
+            local hum = char:WaitForChild("Humanoid", 10)
+            if not hum then return end
+            hum.Died:Connect(function()
+                local r = char:FindFirstChild("HumanoidRootPart")
+                local pos = r and r.Position or Vector3.zero
+                local threats = describeThreats(pos)
+                local egg = state.current
+                lastDeath = ("[%s] Y=%d%s, gần: %s"):format(
+                    state.phase or "không trong lúc bay", math.floor(pos.Y),
+                    egg and (", trứng " .. egg.name) or "", threats ~= "" and threats or "không thấy quái/người")
+                if egg then blacklist[egg.obj] = tick() + 180 end
+                pcall(stopFlight)
+                setStatus("Đã chết " .. lastDeath)
+                toast("Nhân vật đã chết", lastDeath)
+                print("[BananaOtter][Egg] chết: " .. lastDeath)
+            end)
+        end
+        if lp.Character then task.spawn(hookCharacter, lp.Character) end
+        lp.CharacterAdded:Connect(hookCharacter)
         end)
         if not __okEgg then warn("[BananaOtter][StealAnEgg] " .. tostring(__errEgg)) end
     end
@@ -810,258 +2479,6 @@ local function getPlayerAvatarUrl()
 end
 
 local cachedAvatarUrl = getPlayerAvatarUrl()
-
-local LogoAsset = nil
-local LogoLabels = {}
-local LogoBytes = nil
-local LogoFile = "banana_otter_logo_v102.png"
-local LOGO_B64 = [==[
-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
-dOiBV1IV9P8DwVY7hPkUz3sAAAAASUVORK5CYII=
-]==]
-
-local function decodeLogoBytes()
-    if LogoBytes then return LogoBytes end
-    local alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-    local lookup = {}
-    for i = 1, #alphabet do
-        lookup[alphabet:sub(i, i)] = i - 1
-    end
-    local data = LOGO_B64:gsub("%s", "")
-    local out, buf, bufLen = {}, 0, 0
-    for i = 1, #data do
-        local v = lookup[data:sub(i, i)]
-        if v then
-            buf = buf * 64 + v
-            bufLen = bufLen + 6
-            if bufLen >= 8 then
-                bufLen = bufLen - 8
-                local p = 2 ^ bufLen
-                out[#out + 1] = string.char(math.floor(buf / p))
-                buf = buf % p
-            end
-        end
-    end
-    LogoBytes = table.concat(out)
-    return LogoBytes
-end
-
-local function tryLoadLogo()
-    local ok, asset = pcall(function()
-        local getAsset = getcustomasset or getsynasset or (getgenv and getgenv().getcustomasset)
-        if not (writefile and getAsset) then return nil end
-        local bytes = decodeLogoBytes()
-        local needWrite = true
-        if isfile and readfile and isfile(LogoFile) then
-            local rok, existing = pcall(readfile, LogoFile)
-            if rok and existing == bytes then needWrite = false end
-        end
-        if needWrite then writefile(LogoFile, bytes) end
-        local a = getAsset(LogoFile)
-        if type(a) ~= "string" or a == "" then return nil end
-        local probe = Instance.new("ImageLabel")
-        probe.Image = a
-        pcall(function()
-            game:GetService("ContentProvider"):PreloadAsync({ probe })
-        end)
-        probe:Destroy()
-        return a
-    end)
-    if ok and asset then
-        LogoAsset = asset
-        for _, label in ipairs(LogoLabels) do
-            if label and label.Parent then
-                label.Image = asset
-                local fb = label:FindFirstChild("BO_LogoFallback")
-                if fb then fb:Destroy() end
-            end
-        end
-        return true
-    end
-    return false
-end
-
-local function bindLogo(label)
-    if LogoAsset then
-        label.Image = LogoAsset
-    else
-        local fb = Instance.new("TextLabel")
-        fb.Name = "BO_LogoFallback"
-        fb.Size = UDim2.new(1, 0, 1, 0)
-        fb.BackgroundTransparency = 1
-        fb.Text = "BO"
-        fb.TextColor3 = Color3.fromRGB(255, 205, 40)
-        fb.Font = Enum.Font.GothamBlack
-        fb.TextScaled = true
-        fb.Parent = label
-        table.insert(LogoLabels, label)
-    end
-end
-
-task.spawn(function()
-    local tries = 0
-    while not LogoAsset do
-        if tryLoadLogo() then break end
-        tries = tries + 1
-        task.wait(tries < 10 and 0.5 or 3)
-    end
-end)
 
 local NotifyYellow = Color3.fromRGB(255, 205, 40)
 local NotifyMuted = Color3.fromRGB(140, 146, 160)
