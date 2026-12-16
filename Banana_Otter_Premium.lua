@@ -3001,6 +3001,42 @@ local I18N = {
     }
 }
 
+-- ═══ Nhiệm vụ ẩn (Hidden Quest) · chuỗi ngôn ngữ ═══
+for k, v in pairs({
+    hdr_hidden = "Nhiệm vụ ẩn",
+    hid_chain = "Auto chuỗi nhiệm vụ ẩn (tất cả)",
+    hid_master = "Auto hỏi Secret Master",
+    hid_boss = "Auto săn boss thức tỉnh",
+    hid_scan = "Auto quét vật thể ẩn (500 stud)",
+    hid_ask = "Hỏi Secret Master ngay",
+    hid_fix = "Fix thiếu level ẩn (tương tác x5)",
+    hid_status = "Nhiệm vụ ẩn",
+    hid_st_idle = "Đang chờ", hid_st_go = "Bay tới %s", hid_st_boss = "Đánh %s",
+    hid_st_fix = "Fix %d/5 · %s", hid_st_ask = "Hỏi Secret Master", hid_st_sea = "Chỉ hỗ trợ Sea 1",
+    hid_found_title = "Nhiệm vụ ẩn", hid_boss_title = "Boss thức tỉnh",
+    hid_boss_body = "Đang đánh %s", hid_boss_done = "Đã hạ %s",
+    hid_hint_title = "Gợi ý Secret Master", hid_fix_title = "Fix level ẩn",
+    hid_fix_none = "Không thấy NPC nào để tương tác (thử bay lại gần đảo)",
+    hid_fix_done = "Đã tương tác 5 lần với %s",
+}) do I18N.vi[k] = v end
+for k, v in pairs({
+    hdr_hidden = "Hidden quest",
+    hid_chain = "Auto hidden quest chain (all)",
+    hid_master = "Auto ask Secret Master",
+    hid_boss = "Auto awakened bosses",
+    hid_scan = "Auto scan hidden objects (500 studs)",
+    hid_ask = "Ask Secret Master now",
+    hid_fix = "Fix missing hidden levels (x5 talk)",
+    hid_status = "Hidden quest",
+    hid_st_idle = "Idle", hid_st_go = "Flying to %s", hid_st_boss = "Fighting %s",
+    hid_st_fix = "Fix %d/5 · %s", hid_st_ask = "Asking Secret Master", hid_st_sea = "Sea 1 only",
+    hid_found_title = "Hidden quest", hid_boss_title = "Awakened boss",
+    hid_boss_body = "Fighting %s", hid_boss_done = "Defeated %s",
+    hid_hint_title = "Secret Master hint", hid_fix_title = "Fix hidden levels",
+    hid_fix_none = "No NPC found to talk to (fly closer to an island)",
+    hid_fix_done = "Talked 5 times to %s",
+}) do I18N.en[k] = v end
+
 local function T(key, ...)
     local lang = I18N[getgenv().NghungConfig.Language] or I18N.vi
     local str = lang[key] or I18N.en[key] or key
@@ -5256,6 +5292,7 @@ function questState.Header(parent, key)
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Parent = parent
     onLang(function() lbl.Text = T(key) end)
+    return lbl
 end
 
 local function indexOf(list, value, default)
@@ -5276,6 +5313,53 @@ makeToggle(farmTab, "farm_chest", getgenv().NghungConfig.AutoChest, function(v)
     getgenv().NghungConfig.AutoChest = v
     if not v then holdPosition() end
 end)
+
+-- ═══ NHIỆM VỤ ẨN · giao diện (logic ở khối "HIDDEN QUEST" gần main loop) ═══
+questState.Hidden = { Chain = false, Master = false, Boss = false, Scan = false, Radius = 500, ExtraBoss = {}, Idx = 1, Count = 0 }
+questState.Header(farmTab, "hdr_hidden").Font = Enum.Font.Gotham -- chữ thường, không in đậm
+do
+    local HQ = questState.Hidden
+    local setChain, setMaster, setBoss, setScan
+    local function sea1Only(v)
+        if v and game.PlaceId ~= 2753915549 then
+            HQ.SeaNotice()
+            return false
+        end
+        return true
+    end
+    setChain = makeToggle(farmTab, "hid_chain", false, function(v)
+        if not sea1Only(v) then setChain(false) return end
+        HQ.Chain = v
+        HQ.Master, HQ.Boss, HQ.Scan = v, v, v -- bật/tắt cả chuỗi cùng lúc
+        setMaster(v) setBoss(v) setScan(v)
+    end)
+    setMaster = makeToggle(farmTab, "hid_master", false, function(v)
+        if not sea1Only(v) then setMaster(false) return end
+        HQ.Master = v
+    end)
+    setBoss = makeToggle(farmTab, "hid_boss", false, function(v)
+        if not sea1Only(v) then setBoss(false) return end
+        HQ.Boss = v
+    end)
+    setScan = makeToggle(farmTab, "hid_scan", false, function(v)
+        if not sea1Only(v) then setScan(false) return end
+        HQ.Scan = v
+    end)
+    HQ.SetFlags = function(chain, master, scan)  -- runner gọi khi rời Sea 1
+        HQ.Chain, HQ.Master, HQ.Scan = chain, master, scan
+        setChain(chain) setMaster(master) setScan(scan)
+    end
+    makeActionBtn(farmTab, "hid_ask", AccentPurple, function()
+        if not sea1Only(true) or HQ.Executing then return end
+        HQ.Pending = "ask"
+    end)
+    makeActionBtn(farmTab, "hid_fix", AccentPurple, function()
+        if not sea1Only(true) or HQ.Executing then return end
+        HQ.Pending = "fix"
+    end)
+    HQ.StatusLbl = makeInfoRow(farmTab, "hid_status", T("hid_st_idle"))
+    HQ.StatusLbl.TextTruncate = Enum.TextTruncate.AtEnd
+end
 
 do
     local flyOptions = { 150, 200, 240, 300, 380, 480 }
@@ -6241,7 +6325,8 @@ do
             for _, m in ipairs(box:GetChildren()) do
                 local hum = m:IsA("Model") and m:FindFirstChildOfClass("Humanoid")
                 if hum and hum.Health > 0 and m:FindFirstChild("HumanoidRootPart")
-                    and (names[clean(m.Name)] or string.find(m.Name, "[Boss]", 1, true)) then
+                    and (names[clean(m.Name)] or string.find(m.Name, "[Boss]", 1, true)
+                        or (questState.Hidden and questState.Hidden.IsBoss and questState.Hidden.IsBoss(m.Name))) then
                     found[clean(m.Name)] = found[clean(m.Name)] or m
                 end
             end
@@ -6285,6 +6370,487 @@ do
         end
         return nil
     end
+end
+
+-- ═══════════ HIDDEN QUEST · Nhiệm vụ ẩn (Update 30) · chỉ chạy ở Sea 1 ═══════════
+-- Bay: dùng chung questState.Tp của hub. Đánh boss: đi qua questState.BossPick → huntStep (có Fast Attack, noclip).
+do
+  local __okHQ, __errHQ = pcall(function() -- hàm riêng: tránh vượt giới hạn 200 biến local của chunk chính
+    local HQ = questState.Hidden
+    local StarterGui = game:GetService("StarterGui")
+    local SEA1_ID = 2753915549
+    local Plrs = game:GetService("Players")
+
+    local function onSea1() return game.PlaceId == SEA1_ID end
+    local function lower(s) return string.lower(tostring(s or "")) end
+    local function hrp()
+        local c = player.Character
+        return c and c:FindFirstChild("HumanoidRootPart")
+    end
+    local function status(text)
+        HQ.StatusText = text
+        if HQ.StatusLbl then HQ.StatusLbl.Text = text end
+    end
+    -- còn việc để làm thì mới cho bay (goTo tự huỷ khi tất cả tắt)
+    local function active()
+        return onSea1() and (HQ.Chain or HQ.Master or HQ.Scan or HQ.Executing ~= nil)
+    end
+
+    function HQ.SeaNotice()
+        local now = os.clock()
+        if HQ.LastSeaNotice and now - HQ.LastSeaNotice < 3 then return end
+        HQ.LastSeaNotice = now
+        local msg = "Sea này chưa hỗ trợ nhiệm vụ ẩn mới! Vui lòng quay về Sea 1 để sử dụng."
+        pcall(function()
+            StarterGui:SetCore("SendNotification", { Title = "Banana Otter", Text = msg, Duration = 8 })
+        end)
+        notifyBanner("Banana Otter", msg, Color3.fromRGB(255, 112, 125), 8, true)
+        status(T("hid_st_sea"))
+    end
+
+    -- boss thức tỉnh: tên chứa "awakened" (+ danh sách HQ.ExtraBoss do bạn tự thêm, viết thường)
+    function HQ.IsBoss(name)
+        local l = lower(name)
+        if string.find(l, "awakened", 1, true) then return true end
+        for _, extra in ipairs(HQ.ExtraBoss) do
+            if string.find(l, lower(extra), 1, true) then return true end
+        end
+        return false
+    end
+
+    ------------------------------------------------------------------ bay
+    local function goTo(pos, name)
+        questState.Tp = { name = name, pos = pos, hq = true }
+        local t0 = os.clock()
+        while os.clock() - t0 < 90 do
+            local tp = questState.Tp
+            if not tp or not tp.hq or tp.pos ~= pos then break end
+            if HQ.Picked or HQ.Pending or not active() then break end
+            task.wait(0.25)
+        end
+        local tp = questState.Tp
+        if tp and tp.hq and tp.pos == pos then
+            questState.Tp = nil
+            holdPosition()
+        end
+        local r = hrp()
+        return r ~= nil and (r.Position - pos).Magnitude < 40
+    end
+
+    ------------------------------------------------------------------ tương tác
+    -- từ khoá nguy hiểm: shop, đổi Sea, thuyền, raid… tuyệt đối không bấm tự động
+    local BAD = { "dealer", "shop", "buy", "raid", "sell", "trade", "fruit", "travel", "teleport",
+        "portal", "boat", "sail", "detective", "captain" }
+    local function isBad(...)
+        for i = 1, select("#", ...) do
+            local l = lower((select(i, ...)))
+            for _, w in ipairs(BAD) do
+                if string.find(l, w, 1, true) then return true end
+            end
+        end
+        return false
+    end
+
+    local function firePrompt(pp)
+        pcall(function() pp.HoldDuration = 0 end)
+        pcall(function() pp.RequiresLineOfSight = false end)
+        if fireproximityprompt then
+            pcall(fireproximityprompt, pp)
+        else
+            pcall(function()
+                pp:InputHoldBegin()
+                task.wait(0.05)
+                pp:InputHoldEnd()
+            end)
+        end
+    end
+
+    local function findNpcModel(patterns)
+        for _, place in ipairs({ workspace, ReplicatedStorage }) do
+            local folder = place:FindFirstChild("NPCs")
+            for _, npc in ipairs(folder and folder:GetChildren() or {}) do
+                local l = lower(npc.Name)
+                for _, p in ipairs(patterns) do
+                    if string.find(l, p, 1, true) then
+                        local r = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart
+                        if r then return npc, r.Position end
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function dumpNpc(npc)
+        local parts = {}
+        for _, d in ipairs(npc:GetDescendants()) do
+            if #parts >= 40 then break end
+            parts[#parts + 1] = d.ClassName .. ":" .. d.Name
+        end
+        warn("[BananaOtter][HiddenQuest] " .. npc.Name .. " không có ProximityPrompt/ClickDetector. Cấu trúc: " .. table.concat(parts, ", "))
+    end
+
+    -- nói chuyện NPC: bắn mọi ProximityPrompt / ClickDetector dưới model. Trả số lần bắn.
+    local function talkTo(npc, times)
+        if isBad(npc.Name) then return 0 end -- vd. Experienced Captain: có thể đổi Sea nên chỉ bay tới, không bấm
+        local n = 0
+        for _ = 1, times do
+            if not active() or HQ.Picked then break end
+            for _, d in ipairs(npc:GetDescendants()) do
+                if d.ClassName == "ProximityPrompt" then
+                    firePrompt(d)
+                    n += 1
+                elseif d.ClassName == "ClickDetector" and fireclickdetector then
+                    pcall(fireclickdetector, d)
+                    n += 1
+                end
+            end
+            task.wait(1.2)
+        end
+        if n == 0 and not HQ["Dumped" .. npc.Name] then
+            HQ["Dumped" .. npc.Name] = true
+            dumpNpc(npc)
+        end
+        return n
+    end
+
+    ------------------------------------------------------------------ quét vật thể ẩn
+    local PRIORITY = { "grappl", "snow", "magnet", "red", "green", "blue", "lever", "switch", "button" }
+    local COOLDOWN = 90
+    local fired = setmetatable({}, { __mode = "k" })
+
+    local function posOf(inst)
+        local p = inst.Parent
+        if not p then return nil end
+        if p:IsA("BasePart") then return p.Position end
+        if p:IsA("Attachment") then return p.WorldPosition end
+        if p:IsA("Model") then
+            local ok, cf = pcall(function() return p:GetPivot() end)
+            if ok then return cf.Position end
+        end
+        local part = inst:FindFirstAncestorWhichIsA("BasePart")
+        return part and part.Position or nil
+    end
+
+    local function gather(radius)
+        local root = hrp()
+        if not root then return {} end
+        local out, now = {}, os.clock()
+        local enemies, npcs = workspace:FindFirstChild("Enemies"), workspace:FindFirstChild("NPCs")
+        for _, d in ipairs(workspace:GetDescendants()) do
+            local cn = d.ClassName
+            local isTool = cn == "Tool" and string.find(lower(d.Name), "grappl", 1, true) ~= nil
+            if cn == "ProximityPrompt" or cn == "ClickDetector" or isTool then
+                local pos
+                if isTool then
+                    local h = d:FindFirstChild("Handle")
+                    pos = h and h.Position
+                else
+                    pos = posOf(d)
+                end
+                local last = fired[d]
+                if pos and (pos - root.Position).Magnitude <= radius and not (last and now - last < COOLDOWN)
+                    and not (enemies and d:IsDescendantOf(enemies)) and not (npcs and d:IsDescendantOf(npcs)) then
+                    local model = d:FindFirstAncestorOfClass("Model")
+                    local living = model and model:FindFirstChildOfClass("Humanoid") ~= nil
+                    local label = (cn == "Tool") and d.Name or (d.Parent and d.Parent.Name or d.Name)
+                    local txt = (cn == "ProximityPrompt") and (d.ActionText .. " " .. d.ObjectText) or ""
+                    if not living and not isBad(label, txt, model and model.Name or "") and (cn ~= "ProximityPrompt" or d.Enabled) then
+                        local pri = #PRIORITY + 1
+                        local key = lower(label .. " " .. txt)
+                        for i, w in ipairs(PRIORITY) do
+                            if string.find(key, w, 1, true) then pri = i break end
+                        end
+                        out[#out + 1] = { inst = d, cn = cn, pos = pos, label = label, pri = pri, dist = (pos - root.Position).Magnitude }
+                    end
+                end
+            end
+        end
+        table.sort(out, function(a, b)
+            if a.pri ~= b.pri then return a.pri < b.pri end
+            return a.dist < b.dist
+        end)
+        return out
+    end
+
+    local function useEntry(e)
+        local d = e.inst
+        if not d.Parent then return false end
+        local root = hrp()
+        if not root then return false end
+        if (root.Position - e.pos).Magnitude > 7 then
+            if not goTo(e.pos + Vector3.new(0, 3, 0), e.label) then return false end
+        end
+        fired[d] = os.clock()
+        if e.cn == "ProximityPrompt" then
+            for _ = 1, 2 do
+                firePrompt(d)
+                task.wait(0.35)
+            end
+        elseif e.cn == "ClickDetector" then
+            if fireclickdetector then pcall(fireclickdetector, d) end
+            task.wait(0.35)
+        else -- Tool (Grappling Hook): nhặt bằng chạm
+            local h = d:FindFirstChild("Handle")
+            local r = hrp()
+            if h and r and firetouchinterest then
+                pcall(function()
+                    firetouchinterest(r, h, 0)
+                    task.wait(0.1)
+                    firetouchinterest(r, h, 1)
+                end)
+            end
+            task.wait(0.4)
+        end
+        HQ.Count += 1
+        notifyBanner(T("hid_found_title"), e.label, Accent, 2.5)
+        return true
+    end
+
+    function HQ.ScanStep()
+        if os.clock() - (HQ.LastScan or 0) < 3 then return -1 end -- quét cả map khá nặng: tối đa 1 lần / 3 giây
+        HQ.LastScan = os.clock()
+        local list = gather(HQ.Radius)
+        for i = 1, math.min(#list, 8) do
+            if HQ.Picked or HQ.Pending or not active() then break end
+            useEntry(list[i])
+        end
+        return #list
+    end
+
+    ------------------------------------------------------------------ boss thức tỉnh
+    local function ensureHaki()
+        local ch = player.Character
+        if ch and not ch:FindFirstChild("HasBuso") then
+            local cf = getCommF()
+            if cf then pcall(function() cf:InvokeServer("Buso") end) end
+        end
+    end
+    local function cleanName(n) return (string.gsub(n, "%s*%[.*", "")) end
+
+    local function findHiddenBoss()
+        local en = workspace:FindFirstChild("Enemies")
+        for _, m in ipairs(en and en:GetChildren() or {}) do
+            local hum = m:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 and m:FindFirstChild("HumanoidRootPart") and HQ.IsBoss(m.Name) then
+                return m
+            end
+        end
+        return nil
+    end
+
+    local function releaseBoss()
+        if questState.BossPick == HQ.Picked then
+            questState.BossPick = nil
+            holdPosition()
+        end
+        HQ.Picked = nil
+    end
+
+    task.spawn(function()
+        while task.wait(0.8) do
+            if not onSea1() then continue end
+            if HQ.Boss or HQ.Chain then
+                local boss = findHiddenBoss()
+                if boss then
+                    local name = cleanName(boss.Name)
+                    if HQ.Picked ~= name then
+                        HQ.Picked = name
+                        notifyBanner(T("hid_boss_title"), T("hid_boss_body", name), Accent, 4)
+                        status(T("hid_st_boss", name))
+                    end
+                    if questState.BossPick == nil then questState.BossPick = name end
+                    if questState.Tp and questState.Tp.hq then questState.Tp = nil end
+                    ensureHaki()
+                elseif HQ.Picked then
+                    local name = HQ.Picked
+                    releaseBoss()
+                    notifyBanner(T("hid_boss_title"), T("hid_boss_done", name), Accent, 4)
+                    status(T("hid_st_idle"))
+                end
+            elseif HQ.Picked then
+                releaseBoss()
+            end
+        end
+    end)
+
+    ------------------------------------------------------------------ Secret Master + gợi ý
+    local ROUTE = {
+        { label = "Middle Town",     islands = { "middle" },   npcs = { "secret master" },                 words = { "middle", "secret master" } },
+        { label = "Jungle",          islands = { "jungle" },   npcs = { "adventurer" },                    words = { "jungle", "monkey", "banana", "grappling" } },
+        { label = "Marine Fortress", islands = { "fortress" }, npcs = { "pilot" },                         words = { "marine", "fortress", "pilot", "vice admiral" } },
+        { label = "Frozen Village",  islands = { "frozen" },   npcs = { "villager" },                      words = { "frozen", "snow", "yeti", "villager" } },
+        { label = "Prison",          islands = { "prison" },   npcs = {},                                  words = { "prison", "lever", "dangerous" } },
+        { label = "Colosseum",       islands = { "colosseum" }, npcs = {},                                 words = { "colosseum", "crowd", "arena" } },
+        { label = "Lower Skylands",  islands = { "sky" },      npcs = {},                                  words = { "sky", "cloud", "lower" } },
+        { label = "Desert",          islands = { "desert" },   npcs = { "desert merchant", "hasan" },      words = { "desert", "hasan", "merchant", "silver chest" } },
+    }
+
+    local function islandPos(patterns)
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = origin and origin:FindFirstChild("Locations")
+        for _, isl in ipairs(folder and folder:GetChildren() or {}) do
+            if isl:IsA("BasePart") then
+                local l = lower(isl.Name)
+                for _, p in ipairs(patterns) do
+                    if string.find(l, p, 1, true) then return isl.Position + Vector3.new(0, 60, 0) end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function textSnapshot()
+        local s = {}
+        for _, d in ipairs(playerGui:GetDescendants()) do
+            if d.ClassName == "TextLabel" and d.Text ~= "" and not d:IsDescendantOf(ScreenGui) then s[d] = d.Text end
+        end
+        return s
+    end
+    local function readHint(before)
+        local best
+        for _, d in ipairs(playerGui:GetDescendants()) do
+            if d.ClassName == "TextLabel" and d.Visible and #d.Text >= 15
+                and not d:IsDescendantOf(ScreenGui) and before[d] ~= d.Text then
+                local t = string.gsub(d.Text, "<[^>]+>", "")
+                if not best or #t > #best then best = t end
+            end
+        end
+        return best
+    end
+
+    local function askSecretMaster()
+        local npc, pos = findNpcModel({ "secret master" })
+        local target = pos and (pos + Vector3.new(0, 4, 0)) or islandPos({ "middle" })
+        if not target then status("Secret Master ✗") return false end
+        status(T("hid_st_ask"))
+        if not goTo(target, "Secret Master") then return false end
+        task.wait(0.8)
+        npc = findNpcModel({ "secret master" }) or npc
+        if not npc then status("Secret Master ✗") return false end
+        local before = textSnapshot()
+        talkTo(npc, 3)
+        task.wait(0.8)
+        local hint = readHint(before)
+        if hint then
+            HQ.Hint = hint
+            notifyBanner(T("hid_hint_title"), string.sub(hint, 1, 140), Accent, 9)
+            local lh = lower(hint)
+            for i, stop in ipairs(ROUTE) do
+                for _, w in ipairs(stop.words) do
+                    if string.find(lh, w, 1, true) then HQ.NextStop = i break end
+                end
+                if HQ.NextStop then break end
+            end
+        end
+        HQ.AskedAt = os.clock()
+        return true
+    end
+
+    local function visitStop(stop, dwell)
+        status(T("hid_st_go", stop.label))
+        local npc, npos = nil, nil
+        if #stop.npcs > 0 then npc, npos = findNpcModel(stop.npcs) end
+        local target = npos and (npos + Vector3.new(0, 4, 0)) or islandPos(stop.islands)
+        if not target then status(stop.label .. " ✗") return end
+        if not goTo(target, stop.label) then return end
+        local t0 = os.clock()
+        while os.clock() - t0 < dwell and active() and not HQ.Picked and not HQ.Pending do
+            if #stop.npcs > 0 then
+                local n2 = findNpcModel(stop.npcs)
+                if n2 then talkTo(n2, 1) end
+            end
+            if HQ.Scan then HQ.ScanStep() end
+            task.wait(0.5)
+        end
+    end
+
+    ------------------------------------------------------------------ Fix thiếu level ẩn (tương tác 5 lần)
+    local FIX_NPCS = { "secret master", "adventurer", "pilot", "villager", "desert merchant", "hasan" }
+    local function runFix()
+        local root = hrp()
+        if not root then return end
+        local best, bestPos, bestD
+        for _, place in ipairs({ workspace, ReplicatedStorage }) do
+            local folder = place:FindFirstChild("NPCs")
+            for _, npc in ipairs(folder and folder:GetChildren() or {}) do
+                local l = lower(npc.Name)
+                for _, p in ipairs(FIX_NPCS) do
+                    if string.find(l, p, 1, true) then
+                        local r = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart
+                        if r then
+                            local d = (r.Position - root.Position).Magnitude
+                            if not bestD or d < bestD then best, bestPos, bestD = npc, r.Position, d end
+                        end
+                    end
+                end
+            end
+        end
+        if not best then
+            notifyBanner(T("hid_fix_title"), T("hid_fix_none"), Color3.fromRGB(255, 112, 125), 5)
+            return
+        end
+        local name = best.Name
+        if bestD > 15 then
+            if not goTo(bestPos + Vector3.new(0, 4, 0), name) then return end
+            task.wait(0.8)
+        end
+        local npc = findNpcModel({ lower(name) }) or best
+        for i = 1, 5 do
+            if not active() then return end
+            status(T("hid_st_fix", i, name))
+            talkTo(npc, 1)
+            task.wait(0.4)
+        end
+        notifyBanner(T("hid_fix_title"), T("hid_fix_done", name), Accent, 4)
+    end
+
+    ------------------------------------------------------------------ vòng chạy chính (một luồng duy nhất điều khiển bay)
+    task.spawn(function()
+        while task.wait(0.4) do
+            if not onSea1() then
+                if HQ.Chain or HQ.Master or HQ.Scan or HQ.Pending then
+                    HQ.Pending = nil
+                    HQ.SetFlags(false, false, false)
+                    HQ.Boss = false
+                    HQ.SeaNotice()
+                end
+                continue
+            end
+            if HQ.Pending and not HQ.Picked then
+                local job = HQ.Pending
+                HQ.Pending, HQ.Executing = nil, job
+                pcall(function()
+                    if job == "fix" then runFix() else askSecretMaster() end
+                end)
+                HQ.Executing = nil
+                status(T("hid_st_idle"))
+                continue
+            end
+            if HQ.Picked then continue end -- đang đánh boss: đứng yên cho huntStep lo
+
+            local ok, err = pcall(function()
+                if HQ.Chain then
+                    if os.clock() - (HQ.AskedAt or 0) > 120 then askSecretMaster() end
+                    local idx = HQ.NextStop or HQ.Idx
+                    HQ.NextStop = nil
+                    visitStop(ROUTE[idx], 20)
+                    HQ.Idx = idx % #ROUTE + 1
+                elseif HQ.Master then
+                    if os.clock() - (HQ.AskedAt or 0) > 20 then askSecretMaster() end
+                elseif HQ.Scan then
+                    if HQ.ScanStep() == 0 then status(T("hid_st_idle")) end
+                end
+            end)
+            if not ok then warn("[BananaOtter][HiddenQuest] " .. tostring(err)) end
+        end
+    end)
+
+    if not onSea1() then
+        task.delay(1.5, HQ.SeaNotice)
+    end
+  end)
+  if not __okHQ then warn("[BananaOtter][HiddenQuest] " .. tostring(__errHQ)) end
 end
 
 local function huntStep(seaNum)
