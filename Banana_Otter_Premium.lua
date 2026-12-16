@@ -2862,7 +2862,7 @@ local SAVE_KEYS = {
     "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob",
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
-    "AttackSpeed", "AutoChest", "HeightV2", "UiSize"
+    "AttackSpeed", "AutoChest", "HeightV2", "UiSize", "TweenSpeed"
 }
 
 local function loadSavedConfig()
@@ -2934,13 +2934,13 @@ local I18N = {
         fruit_stored_title = "Đã cất trái", fruit_stored_body = "%s đã vào kho.",
         sess_time = "Thời gian chạy", sess_exp = "EXP nhận được", sess_levels = "Cấp đã tăng", sess_fruits = "Trái đã nhặt",
         farm_auto = "Tự động farm cấp", farm_quest = "Tự nhận nhiệm vụ", farm_bring = "Gom quái",
-        farm_chest = "Tự nhặt rương", tab_tp = "Dịch chuyển", tab_hunt = "Săn", tab_item = "Vật phẩm", tab_shop = "Shop", tp_pick = "Chọn đảo", tp_stop = "Dừng bay", tp_going = "  Đang bay tới ", pick_weapon = "Đánh bằng: ",
+        farm_chest = "Tự nhặt rương", tab_tp = "Bay / Dịch chuyển", tab_hunt = "Săn Boss/NL", tab_item = "Auto Võ & Sea", tab_shop = "Shop", tp_pick = "Chọn đảo", tp_stop = "Dừng bay", tp_going = "  Đang bay tới ", pick_weapon = "Đánh bằng: ",
         combat_speed = "Tốc độ đánh: ", speed_1 = "Thường", speed_2 = "Nhanh", speed_3 = "Siêu nhanh",
         fruit_find = "Tìm và nhặt trái", fruit_random = "Tự quay trái", fruit_now = "Quay trái ngay",
         combat_fast = "Đánh nhanh", combat_reach = "Tầm đánh", combat_height = "Độ cao khi farm",
         stats_auto = "Tự cộng điểm", stats_priority = "Ưu tiên cộng",
         stat_Melee = "Cận chiến", stat_Defense = "Phòng thủ", stat_Sword = "Kiếm", stat_Gun = "Súng", ["stat_Demon Fruit"] = "Trái ác quỷ",
-        set_lang = "Ngôn ngữ", set_uisize = "Cỡ bảng menu", ui_size_1 = "Nhỏ", ui_size_2 = "Vừa", ui_size_3 = "Lớn", set_notify = "Thông báo", set_version = "Phiên bản", set_author = "Tác giả", set_unload = "Tắt script",
+        set_lang = "Ngôn ngữ", set_flyspeed = "Tốc độ bay", hdr_farm = "— FARM CẤP —", hdr_stats = "— TỰ CỘNG ĐIỂM —", hdr_weapon = "— VŨ KHÍ & ĐÁNH —", hdr_fly = "— TỐC ĐỘ BAY —", hdr_tp = "— DỊCH CHUYỂN —", hdr_fruit_find = "— TÌM & NHẶT TRÁI —", hdr_fruit_roll = "— QUAY TRÁI NGẪU NHIÊN —", set_uisize = "Cỡ bảng menu", ui_size_1 = "Nhỏ", ui_size_2 = "Vừa", ui_size_3 = "Lớn", set_notify = "Thông báo", set_version = "Phiên bản", set_author = "Tác giả", set_unload = "Tắt script",
         lang_changed = "Đã chuyển sang Tiếng Việt.", notify_on = "Đã bật thông báo.", notify_off = "Đã tắt thông báo.",
         status_ready = "  Sẵn sàng",
         farm_on = "Đã bật farm cấp.", farm_off = "Đã tắt farm cấp.",
@@ -2970,13 +2970,13 @@ local I18N = {
         fruit_stored_title = "Fruit stored", fruit_stored_body = "%s is now in your inventory.",
         sess_time = "Uptime", sess_exp = "EXP gained", sess_levels = "Levels gained", sess_fruits = "Fruits collected",
         farm_auto = "Auto Farm Level", farm_quest = "Auto Accept Quest", farm_bring = "Bring Mob",
-        farm_chest = "Auto Farm Chest", tab_tp = "Teleport", tab_hunt = "Hunt", tab_item = "Items", tab_shop = "Shop", tp_pick = "Choose island", tp_stop = "Stop", tp_going = "  Flying to ", pick_weapon = "Fight with: ",
+        farm_chest = "Auto Farm Chest", tab_tp = "Fly / Teleport", tab_hunt = "Boss / Mats", tab_item = "Auto Style/Sea", tab_shop = "Shop", tp_pick = "Choose island", tp_stop = "Stop", tp_going = "  Flying to ", pick_weapon = "Fight with: ",
         combat_speed = "Attack speed: ", speed_1 = "Normal", speed_2 = "Fast", speed_3 = "Super fast",
         fruit_find = "Find Fruit", fruit_random = "Auto Random Fruit", fruit_now = "Random Fruit Now",
         combat_fast = "Fast Attack", combat_reach = "Reach Radius", combat_height = "Farm Height",
         stats_auto = "Auto Stats", stats_priority = "Stat Priority",
         stat_Melee = "Melee", stat_Defense = "Defense", stat_Sword = "Sword", stat_Gun = "Gun", ["stat_Demon Fruit"] = "Demon Fruit",
-        set_lang = "Language", set_uisize = "Menu size", ui_size_1 = "Small", ui_size_2 = "Medium", ui_size_3 = "Large", set_notify = "Notifications", set_version = "Version", set_author = "Author", set_unload = "Unload Script",
+        set_lang = "Language", set_flyspeed = "Fly speed", hdr_farm = "— LEVEL FARM —", hdr_stats = "— AUTO STATS —", hdr_weapon = "— WEAPON & ATTACK —", hdr_fly = "— FLY SPEED —", hdr_tp = "— TELEPORT —", hdr_fruit_find = "— FIND & COLLECT —", hdr_fruit_roll = "— RANDOM FRUIT —", set_uisize = "Menu size", ui_size_1 = "Small", ui_size_2 = "Medium", ui_size_3 = "Large", set_notify = "Notifications", set_version = "Version", set_author = "Author", set_unload = "Unload Script",
         lang_changed = "Switched to English.", notify_on = "Notifications on.", notify_off = "Notifications off.",
         status_ready = "  Ready",
         farm_on = "Level farming is on.", farm_off = "Level farming is off.",
@@ -3723,37 +3723,101 @@ local function collectFruit(fruitObj, seaNum)
     return "ok"
 end
 
+-- bay tới một điểm rồi chờ (dùng chung đường bay với Teleport); trả true nếu tới nơi
+function questState.GoTo(pos, name)
+    questState.Tp = { name = name, pos = pos }
+    local t = os.clock()
+    while questState.Tp and os.clock() - t < 120 do task.wait(0.2) end
+    local c = player.Character
+    local r = c and c:FindFirstChild("HumanoidRootPart")
+    return r ~= nil and (r.Position - pos).Magnitude < 40
+end
+
+-- tìm NPC theo một phần tên (không phân biệt hoa thường); trả vị trí + tên thật
+function questState.FindNpc(patterns)
+    for _, place in ipairs({ workspace, ReplicatedStorage }) do
+        local folder = place:FindFirstChild("NPCs")
+        for _, npc in ipairs(folder and folder:GetChildren() or {}) do
+            local lname = string.lower(npc.Name)
+            for _, p in ipairs(patterns) do
+                if string.find(lname, p, 1, true) then
+                    local r = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart
+                    if r then return r.Position + Vector3.new(0, 4, 0), npc.Name end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function fruitToolSet()
+    local set = {}
+    for _, holder in ipairs({ player:FindFirstChild("Backpack"), player.Character }) do
+        for _, t in ipairs(holder and holder:GetChildren() or {}) do
+            if t:IsA("Tool") and string.find(t.Name, "Fruit", 1, true) then set[t.Name] = true end
+        end
+    end
+    return set
+end
+
 local function tryRandomFruit()
     local commF = getCommF()
     if not commF then
         return false, T("rf_noremote")
     end
+    if questState.RfBusy then return false, T("rf_wait") end
+    questState.RfBusy = true
 
-    local ok, res = pcall(function()
-        return commF:InvokeServer("Cousin", "Buy")
-    end)
+    local function beli()
+        local d = player:FindFirstChild("Data")
+        local v = d and d:FindFirstChild("Beli")
+        return v and tonumber(v.Value) or 0
+    end
+    local before, b0 = fruitToolSet(), beli()
 
+    -- gọi server rồi so kho đồ / Beli để biết có quay được thật không (không tin vào giá trị trả về)
+    local function attempt()
+        local ok, res = pcall(function() return commF:InvokeServer("Cousin", "Buy") end)
+        task.wait(1)
+        local got
+        for name in pairs(fruitToolSet()) do
+            if not before[name] then got = name end
+        end
+        return (got ~= nil or beli() < b0), got, res, ok
+    end
+
+    local success, got, res, ok = attempt()
+    if not success then
+        -- thường là đứng xa NPC "Cousin": bay tới rồi quay lại
+        local pos, npcName = questState.FindNpc({ "cousin" })
+        if pos then
+            if questState.GoTo(pos, npcName) then
+                success, got, res, ok = attempt()
+            end
+        end
+    end
+    questState.RfBusy = false
+
+    if success then
+        return true, got and T("rf_got", cleanFruitName(got)) or T("rf_got", "?")
+    end
     if not ok then
         return false, T("rf_error")
     end
-
-    if res == false or res == nil then
-        return false, T("rf_nores")
+    local lower = string.lower(tostring(res))
+    if type(res) == "string" then
+        if string.find(lower, "wait", 1, true) or string.find(lower, "cooldown", 1, true) or string.find(lower, "time", 1, true) then
+            return false, T("rf_wait")
+        end
+        if string.find(lower, "beli", 1, true) or string.find(lower, "money", 1, true) or string.find(lower, "afford", 1, true) then
+            return false, T("rf_beli")
+        end
+        if string.find(lower, "level", 1, true) then
+            return false, T("rf_level")
+        end
     end
-
-    local resStr = tostring(res)
-    local lower = string.lower(resStr)
-    if string.find(lower, "wait", 1, true) or string.find(lower, "cooldown", 1, true) or string.find(lower, "time", 1, true) then
-        return false, T("rf_wait")
-    end
-    if string.find(lower, "beli", 1, true) or string.find(lower, "money", 1, true) or string.find(lower, "afford", 1, true) then
-        return false, T("rf_beli")
-    end
-    if string.find(lower, "level", 1, true) then
-        return false, T("rf_level")
-    end
-
-    return true, T("rf_got", cleanFruitName(resStr))
+    if beli() < 25000 then return false, T("rf_beli") end
+    return false, T("rf_nores") .. " (server: " .. tostring(res) .. ")"
 end
 
 local Session = { Start = os.clock(), StartLevel = nil, LastExp = nil, ExpGained = 0, Fruits = 0 }
@@ -4419,7 +4483,7 @@ function moveTo(targetPos, seaNum)
     -- Đường xa: bay chậm lại một chút và chia thành từng chặng ngắn.
     -- Nếu bị kéo về thì chỉ mất 1 chặng chứ không về lại chỗ xuất phát.
     local base = math.max(getgenv().NghungConfig.TweenSpeed, 120)
-    if dist > 2000 then base = math.min(base, 170) end
+    if dist > 2000 then base = math.min(base, math.max(170, base * 0.75)) end
     local speed = math.max(base * travel.scale, 80)
     local legMax = (travel.scale < 0.7) and 400 or 700
     local goal, legLen = targetPos, dist
@@ -5170,15 +5234,29 @@ local function makeInfoRow(parent, labelKey, value)
     return right
 end
 
+-- thứ tự tab theo chủ đề: Farm → Chiến đấu → Săn → Bay → Trái cây → Shop → Auto Võ/Sea → Cài đặt
 local farmTab = makeTab("Farm", "tab_farm")
-local fruitTab = makeTab("Fruit", "tab_fruit")
 local combatTab = makeTab("Combat", "tab_combat")
-local statsTab = makeTab("Stats", "tab_stats")
-questState.TpTab = makeTab("Teleport", "tab_tp")
 questState.HuntTab = makeTab("Hunt", "tab_hunt")
+questState.TpTab = makeTab("Teleport", "tab_tp")
+local fruitTab = makeTab("Fruit", "tab_fruit")
 questState.ShopTab = makeTab("Shop", "tab_shop")
 questState.ItemTab = makeTab("Items", "tab_item")
 local settingsTab = makeTab("Settings", "tab_settings")
+local statsTab = farmTab -- "Chỉ số" gộp vào Farm cho gọn
+
+-- tiêu đề nhóm trong tab
+function questState.Header(parent, key)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -2, 0, 20)
+    lbl.BackgroundTransparency = 1
+    lbl.TextColor3 = Accent
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 11
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = parent
+    onLang(function() lbl.Text = T(key) end)
+end
 
 local function indexOf(list, value, default)
     for i, v in ipairs(list) do
@@ -5187,6 +5265,7 @@ local function indexOf(list, value, default)
     return default or 1
 end
 
+questState.Header(farmTab, "hdr_farm")
 questState.FarmSet = makeToggle(farmTab, "farm_auto", getgenv().NghungConfig.AutoFarm, function(v)
     getgenv().NghungConfig.AutoFarm = v
     if not v and not getgenv().NghungConfig.FindFruit then
@@ -5198,6 +5277,17 @@ makeToggle(farmTab, "farm_chest", getgenv().NghungConfig.AutoChest, function(v)
     if not v then holdPosition() end
 end)
 
+do
+    local flyOptions = { 150, 200, 240, 300, 380, 480 }
+    questState.Header(questState.TpTab, "hdr_fly")
+    makeCycleBtn(questState.TpTab, "set_flyspeed", flyOptions, indexOf(flyOptions, getgenv().NghungConfig.TweenSpeed, 3), function(val)
+        getgenv().NghungConfig.TweenSpeed = val
+        saveConfigNow()
+    end, function(v) return tostring(v) end)
+    questState.Header(questState.TpTab, "hdr_tp")
+end
+
+questState.Header(fruitTab, "hdr_fruit_find")
 makeToggle(fruitTab, "fruit_find", getgenv().NghungConfig.FindFruit, function(v)
     getgenv().NghungConfig.FindFruit = v
     if not v then
@@ -5205,18 +5295,6 @@ makeToggle(fruitTab, "fruit_find", getgenv().NghungConfig.FindFruit, function(v)
         if not getgenv().NghungConfig.AutoFarm then
             holdPosition()
         end
-    end
-end)
-makeToggle(fruitTab, "fruit_random", getgenv().NghungConfig.AutoRandomFruit, function(v)
-    getgenv().NghungConfig.AutoRandomFruit = v
-end)
-makeActionBtn(fruitTab, "fruit_now", AccentPurple, function(btn)
-    local ok, msg = tryRandomFruit()
-    StatusBar.Text = T("status_rf", msg)
-    if ok then
-        notifyBanner(T("rf_ok_title"), msg, Accent, 4.5)
-    else
-        notifyBanner(T("rf_fail_title"), msg, Color3.fromRGB(255, 112, 125), 4.5)
     end
 end)
 makeToggle(fruitTab, "fruit_esp", getgenv().NghungConfig.FruitESP, function(v)
@@ -5227,20 +5305,26 @@ makeToggle(fruitTab, "fruit_store", getgenv().NghungConfig.AutoStoreFruit, funct
     getgenv().NghungConfig.AutoStoreFruit = v
 end)
 
+questState.Header(fruitTab, "hdr_fruit_roll")
+makeToggle(fruitTab, "fruit_random", getgenv().NghungConfig.AutoRandomFruit, function(v)
+    getgenv().NghungConfig.AutoRandomFruit = v
+end)
+makeActionBtn(fruitTab, "fruit_now", AccentPurple, function(btn)
+    task.spawn(function()
+        local ok, msg = tryRandomFruit()
+        StatusBar.Text = T("status_rf", msg)
+        if ok then
+            notifyBanner(T("rf_ok_title"), msg, Accent, 4.5)
+        else
+            notifyBanner(T("rf_fail_title"), msg, Color3.fromRGB(255, 112, 125), 6)
+        end
+    end)
+end)
+
 local reachOptions = { 50, 70, 90, 110 }
 local heightOptions = { 6.5, 8, 10, 13, 16, 20, 25, 30, 35, 40 }
 local weaponOptions = { "Melee", "Sword", "Gun", "Fruit" }
 local statOptions = { "Melee", "Defense", "Sword", "Gun", "Demon Fruit" }
-
-makeToggle(combatTab, "combat_fast", getgenv().NghungConfig.FastAttack, function(v)
-    getgenv().NghungConfig.FastAttack = v
-end)
-makeCycleBtn(combatTab, "combat_reach", reachOptions, indexOf(reachOptions, getgenv().NghungConfig.ReachRadius, 2), function(val)
-    getgenv().NghungConfig.ReachRadius = val
-end)
-makeCycleBtn(combatTab, "combat_height", heightOptions, indexOf(heightOptions, getgenv().NghungConfig.FarmHeight, 2), function(val)
-    getgenv().NghungConfig.FarmHeight = val
-end)
 
 local function makeList(parent, titleKey, options, key, prefix)
     local cfg = getgenv().NghungConfig
@@ -5282,8 +5366,19 @@ local function makeList(parent, titleKey, options, key, prefix)
     end)
     onLang(refresh)
 end
-makeList(farmTab, "pick_weapon", { "Melee", "Sword", "Gun", "Fruit" }, "WeaponType", "weapon_")
-makeList(farmTab, "combat_speed", { 1, 2, 3 }, "AttackSpeed", "speed_")
+questState.Header(combatTab, "hdr_weapon")
+makeList(combatTab, "pick_weapon", { "Melee", "Sword", "Gun", "Fruit" }, "WeaponType", "weapon_")
+makeList(combatTab, "combat_speed", { 1, 2, 3 }, "AttackSpeed", "speed_")
+makeToggle(combatTab, "combat_fast", getgenv().NghungConfig.FastAttack, function(v)
+    getgenv().NghungConfig.FastAttack = v
+end)
+makeCycleBtn(combatTab, "combat_reach", reachOptions, indexOf(reachOptions, getgenv().NghungConfig.ReachRadius, 2), function(val)
+    getgenv().NghungConfig.ReachRadius = val
+end)
+makeCycleBtn(combatTab, "combat_height", heightOptions, indexOf(heightOptions, getgenv().NghungConfig.FarmHeight, 2), function(val)
+    getgenv().NghungConfig.FarmHeight = val
+end)
+
 
 do
     local tab = questState.TpTab
@@ -5428,6 +5523,25 @@ do
         local s = tostring(math.floor(n or 0))
         return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
     end
+    -- NPC dạy võ (tìm theo một phần tên) và tên tool khi đã sở hữu võ
+    local NPC_FOR = {
+        BuyBlackLeg = { "dark step", "black leg" }, BuyElectro = { "electro" },
+        BuyFishmanKarate = { "water kung", "fishman" }, BlackbeardReward = { "dragon claw", "sabi" },
+        BuySuperhuman = { "superhuman", "martial" }, BuyDeathStep = { "death step", "phoeyu" },
+        BuySharkmanKarate = { "sharkman" }, BuyElectricClaw = { "electric claw", "previous hero" },
+        BuyDragonTalon = { "dragon talon", "uzoth" }, BuyGodhuman = { "godhuman", "ancient monk" },
+        BuySanguineArt = { "sanguine" },
+    }
+    local OWN_TOOL = {
+        BuyBlackLeg = "Black Leg", BuyElectro = "Electro", BuyFishmanKarate = "Water Kung Fu",
+        BlackbeardReward = "Dragon Claw", BuySuperhuman = "Superhuman", BuyDeathStep = "Death Step",
+        BuySharkmanKarate = "Sharkman Karate", BuyElectricClaw = "Electric Claw",
+        BuyDragonTalon = "Dragon Talon", BuyGodhuman = "Godhuman", BuySanguineArt = "Sanguine Art",
+    }
+    local function hasTool(name)
+        local bp = player:FindFirstChild("Backpack")
+        return name ~= nil and ((player.Character and player.Character:FindFirstChild(name)) or (bp and bp:FindFirstChild(name))) ~= nil
+    end
     -- mỗi mục: item(chữ, Beli cần, Fragment cần, ...tham số gửi server)
     -- bấm lần 1 để xác nhận (6 giây), bấm lần 2 mới mua; thiếu tiền thì báo ngay, không gọi server
     local function item(label, beli, frag, ...)
@@ -5460,17 +5574,43 @@ do
             armedAt = 0
             local commF = getCommF()
             if not commF then b.Text = label return end
-            local ok, res = pcall(function() return commF:InvokeServer(table.unpack(args, 1, args.n)) end)
+            local remote = args[1]
+            local owned = OWN_TOOL[remote]
+            if hasTool(owned) then
+                b.Text = label
+                notifyBanner("Shop", "Bạn đã có " .. owned .. " rồi", Accent, 4)
+                return
+            end
+            local function invoke()
+                return pcall(function() return commF:InvokeServer(table.unpack(args, 1, args.n)) end)
+            end
+            local ok, res = invoke()
+            local failed = (not ok) or res == nil or res == 0 or res == false
+            -- server trả 0 thường vì đứng xa NPC: bay tới NPC dạy võ rồi mua lại
+            if failed and NPC_FOR[remote] then
+                local pos, npcName = questState.FindNpc(NPC_FOR[remote])
+                if pos then
+                    b.Text = "Đang bay tới " .. npcName .. "…"
+                    notifyBanner("Shop", "Bay tới " .. npcName .. " để mua", Accent, 3)
+                    if questState.GoTo(pos, npcName) then
+                        task.wait(0.5)
+                        ok, res = invoke()
+                    end
+                end
+            end
+            task.wait(0.8)
             local msg
-            if not ok then
+            if hasTool(owned) then
+                msg = "Đã mua thành công!"
+            elseif not ok then
                 msg = "Lỗi gọi server"
-            elseif res == nil then
-                msg = "Server không trả lời (sai sea hoặc chưa đủ điều kiện)"
+            elseif res == nil or res == 0 or res == false then
+                msg = "Chưa mua được (server: " .. tostring(res) .. "). Kiểm tra: đủ Beli/Fragment, đúng sea, đủ điều kiện võ"
             else
                 msg = "Server: " .. tostring(res)
             end
             b.Text = label
-            notifyBanner("Shop", label .. " → " .. msg, Accent, 5)
+            notifyBanner("Shop", label .. " → " .. msg, Accent, 6)
         end }
     end
 
@@ -5527,10 +5667,13 @@ do
         local list = {}
         local commF = getCommF()
         local ok, fruits = pcall(function() return commF:InvokeServer("GetFruits") end)
+        local onSale = {}
         for _, f in ipairs(ok and type(fruits) == "table" and fruits or {}) do
-            if f.OnSale then
-                table.insert(list, item(f.Name .. " — $" .. commas(f.Price or 0), tonumber(f.Price) or 0, 0, "PurchaseRawFruit", f.Name))
-            end
+            if f.OnSale then table.insert(onSale, f) end
+        end
+        table.sort(onSale, function(x, y) return (tonumber(x.Price) or 0) < (tonumber(y.Price) or 0) end)
+        for _, f in ipairs(onSale) do
+            table.insert(list, item(f.Name .. " — $" .. commas(f.Price or 0), tonumber(f.Price) or 0, 0, "PurchaseRawFruit", f.Name))
         end
         return list
     end)
@@ -5578,13 +5721,7 @@ do
         return node
     end
     -- bay tới một điểm và chờ tới nơi (dùng chung đường bay với Teleport)
-    local function go(pos, name)
-        questState.Tp = { name = name, pos = pos }
-        local t = os.clock()
-        while questState.Tp and os.clock() - t < 120 do task.wait(0.2) end
-        local r = myRoot()
-        return r ~= nil and (r.Position - pos).Magnitude < 40
-    end
+    local go = questState.GoTo
     local function touch(part)
         local r = myRoot()
         if part and r and go(part.Position, part.Name) then
@@ -5926,6 +6063,7 @@ do
     end)
 end
 
+questState.Header(statsTab, "hdr_stats")
 makeToggle(statsTab, "stats_auto", getgenv().NghungConfig.AutoStats, function(v)
     getgenv().NghungConfig.AutoStats = v
 end)
@@ -6053,11 +6191,13 @@ end)
 
 task.spawn(function()
     while task.wait(12) do
-        if getgenv().NghungConfig.AutoRandomFruit then
+        if getgenv().NghungConfig.AutoRandomFruit and os.clock() >= (questState.RfNextAt or 0) then
             local ok, msg = tryRandomFruit()
             if ok then
                 StatusBar.Text = T("status_autorf", msg)
                 notifyBanner(T("fruit_random"), msg, Accent, 4.5)
+            else
+                questState.RfNextAt = os.clock() + 60
             end
         end
     end
