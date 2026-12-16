@@ -2933,7 +2933,7 @@ local I18N = {
         fruit_stored_title = "Đã cất trái", fruit_stored_body = "%s đã vào kho.",
         sess_time = "Thời gian chạy", sess_exp = "EXP nhận được", sess_levels = "Cấp đã tăng", sess_fruits = "Trái đã nhặt",
         farm_auto = "Tự động farm cấp", farm_quest = "Tự nhận nhiệm vụ", farm_bring = "Gom quái",
-        farm_chest = "Tự nhặt rương", tab_tp = "Dịch chuyển", tab_hunt = "Săn", tab_shop = "Shop", tp_pick = "Chọn đảo", tp_stop = "Dừng bay", tp_going = "  Đang bay tới ", pick_weapon = "Đánh bằng: ",
+        farm_chest = "Tự nhặt rương", tab_tp = "Dịch chuyển", tab_hunt = "Săn", tab_item = "Vật phẩm", tab_shop = "Shop", tp_pick = "Chọn đảo", tp_stop = "Dừng bay", tp_going = "  Đang bay tới ", pick_weapon = "Đánh bằng: ",
         combat_speed = "Tốc độ đánh: ", speed_1 = "Thường", speed_2 = "Nhanh", speed_3 = "Siêu nhanh",
         fruit_find = "Tìm và nhặt trái", fruit_random = "Tự quay trái", fruit_now = "Quay trái ngay",
         combat_fast = "Đánh nhanh", combat_reach = "Tầm đánh", combat_height = "Độ cao khi farm",
@@ -2969,7 +2969,7 @@ local I18N = {
         fruit_stored_title = "Fruit stored", fruit_stored_body = "%s is now in your inventory.",
         sess_time = "Uptime", sess_exp = "EXP gained", sess_levels = "Levels gained", sess_fruits = "Fruits collected",
         farm_auto = "Auto Farm Level", farm_quest = "Auto Accept Quest", farm_bring = "Bring Mob",
-        farm_chest = "Auto Farm Chest", tab_tp = "Teleport", tab_hunt = "Hunt", tab_shop = "Shop", tp_pick = "Choose island", tp_stop = "Stop", tp_going = "  Flying to ", pick_weapon = "Fight with: ",
+        farm_chest = "Auto Farm Chest", tab_tp = "Teleport", tab_hunt = "Hunt", tab_item = "Items", tab_shop = "Shop", tp_pick = "Choose island", tp_stop = "Stop", tp_going = "  Flying to ", pick_weapon = "Fight with: ",
         combat_speed = "Attack speed: ", speed_1 = "Normal", speed_2 = "Fast", speed_3 = "Super fast",
         fruit_find = "Find Fruit", fruit_random = "Auto Random Fruit", fruit_now = "Random Fruit Now",
         combat_fast = "Fast Attack", combat_reach = "Reach Radius", combat_height = "Farm Height",
@@ -4839,7 +4839,12 @@ local function unloadScript()
 end
 CloseBtn.MouseButton1Click:Connect(unloadScript)
 
-local Sidebar = Instance.new("Frame")
+local Sidebar = Instance.new("ScrollingFrame")
+Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
+Sidebar.ScrollBarThickness = 3
+Sidebar.ClipsDescendants = true
 Sidebar.Size = UDim2.new(0, 118, 1, -76)
 Sidebar.Position = UDim2.new(0, 10, 0, 46)
 Sidebar.BackgroundColor3 = GlassPanel
@@ -4856,6 +4861,16 @@ local sLayout = Instance.new("UIListLayout", Sidebar)
 sLayout.Padding = UDim.new(0, 4)
 sLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 Instance.new("UIPadding", Sidebar).PaddingTop = UDim.new(0, 8)
+do
+    local scale = Instance.new("UIScale", Main)
+    local function fit()
+        local h = workspace.CurrentCamera.ViewportSize.Y
+        local need = Main.Size.Y.Offset + 90
+        scale.Scale = (need > 90 and h < need) and math.max(0.6, h / need) or 1
+    end
+    pcall(fit)
+    pcall(function() workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit) end)
+end
 
 local PageArea = Instance.new("Frame")
 PageArea.Size = UDim2.new(1, -144, 1, -76)
@@ -5112,6 +5127,7 @@ local statsTab = makeTab("Stats", "tab_stats")
 questState.TpTab = makeTab("Teleport", "tab_tp")
 questState.HuntTab = makeTab("Hunt", "tab_hunt")
 questState.ShopTab = makeTab("Shop", "tab_shop")
+questState.ItemTab = makeTab("Items", "tab_item")
 local settingsTab = makeTab("Settings", "tab_settings")
 
 local function indexOf(list, value, default)
@@ -5424,6 +5440,310 @@ do
     end)
 end
 
+do
+    local function btn(tab, text, fn)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, -2, 0, 32)
+        b.BackgroundColor3 = GlassPanel
+        b.BackgroundTransparency = 0.44
+        b.TextColor3 = TextMain
+        b.Font = Enum.Font.GothamMedium
+        b.TextSize = 12
+        b.TextWrapped = true
+        b.Text = text
+        b.Parent = tab
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
+        if fn then b.MouseButton1Click:Connect(function() fn(b) end) end
+        return b
+    end
+    local function call(...)
+        local commF, args = getCommF(), table.pack(...)
+        if not commF then return nil end
+        local ok, res = pcall(function() return commF:InvokeServer(table.unpack(args, 1, args.n)) end)
+        if ok then return res end
+        return nil
+    end
+    local function data(name)
+        local d = player:FindFirstChild("Data")
+        local v = d and d:FindFirstChild(name)
+        return v and tonumber(v.Value) or 0
+    end
+    local function myRoot()
+        local c = player.Character
+        return c and c:FindFirstChild("HumanoidRootPart")
+    end
+    local function findTool(name)
+        local bp = player:FindFirstChild("Backpack")
+        return (player.Character and player.Character:FindFirstChild(name)) or (bp and bp:FindFirstChild(name))
+    end
+    local function mapPart(...)
+        local node = workspace:FindFirstChild("Map")
+        for _, n in ipairs({ ... }) do node = node and node:FindFirstChild(n) end
+        return node
+    end
+    -- bay tới một điểm và chờ tới nơi (dùng chung đường bay với Teleport)
+    local function go(pos, name)
+        questState.Tp = { name = name, pos = pos }
+        local t = os.clock()
+        while questState.Tp and os.clock() - t < 120 do task.wait(0.2) end
+        local r = myRoot()
+        return r ~= nil and (r.Position - pos).Magnitude < 40
+    end
+    local function touch(part)
+        local r = myRoot()
+        if part and r and go(part.Position, part.Name) then
+            r = myRoot()
+            if firetouchinterest then
+                pcall(firetouchinterest, r, part, 0)
+                pcall(firetouchinterest, r, part, 1)
+            end
+            r.CFrame = part.CFrame
+            task.wait(0.8)
+        end
+    end
+
+    local jobs = {}
+    local status = {}
+    local function job(tab, key, title, step)
+        local b = btn(tab, title .. ": OFF")
+        local function set(on)
+            jobs[key] = on or nil
+            b.Text = title .. (on and ": ON" or ": OFF")
+        end
+        b.MouseButton1Click:Connect(function()
+            set(not jobs[key])
+            if not jobs[key] then
+                questState.BossPick, questState.Material, questState.Tp = nil, nil, nil
+                holdPosition()
+                return
+            end
+            task.spawn(function()
+                while jobs[key] and not unloaded do
+                    local ok, done = pcall(step)
+                    if not ok then
+                        notifyBanner(title, tostring(done), Accent, 5)
+                        set(false)
+                    elseif done then
+                        notifyBanner(title, type(done) == "string" and done or "Xong / Done", Accent, 5)
+                        set(false)
+                        questState.BossPick, questState.Material = nil, nil
+                    end
+                    task.wait(2)
+                end
+            end)
+        end)
+    end
+    local function say(key, text)
+        if status[key] ~= text then
+            status[key] = text
+            notifyBanner(key, text, Accent, 5)
+        end
+    end
+    -- đánh boss theo tên, chưa hồi sinh thì báo chờ
+    local function fightBoss(name)
+        questState.Material, questState.BossPick = nil, name
+        if questState.Bosses()[name] then return true end
+        say("Boss", "Đang chờ " .. name .. " hồi sinh")
+        return false
+    end
+
+    btn(questState.HuntTab, "Auto Farm Nearest: OFF", function(b)
+        local r = myRoot()
+        questState.Nearest = (not questState.Nearest and r) and r.Position or nil
+        b.Text = "Auto Farm Nearest: " .. (questState.Nearest and "ON" or "OFF")
+        if not questState.Nearest then holdPosition() end
+    end)
+
+    local tab = questState.ItemTab
+
+    job(tab, "buy", "Auto Buy Haki / Melee", function()
+        local beli = data("Beli")
+        for _, v in ipairs({ { 10000, "BuyHaki", "Geppo" }, { 25000, "BuyHaki", "Buso" }, { 100000, "BuyHaki", "Soru" },
+            { 150000, "BuyBlackLeg" }, { 500000, "BuyElectro" }, { 750000, "BuyFishmanKarate" } }) do
+            local key = v[2] .. (v[3] or "")
+            if not status[key] and beli >= v[1] then
+                local res = call(table.unpack(v, 2))
+                status[key] = true
+                notifyBanner("Auto Buy", key .. ": " .. tostring(res), Accent, 3)
+                return false
+            end
+        end
+        return false
+    end)
+
+    job(tab, "pole", "Auto Pole (1st Form)", function()
+        if findTool("Pole (1st Form)") then return true end
+        fightBoss("Thunder God")
+        return false
+    end)
+
+    job(tab, "saber", "Auto Saber", function()
+        if findTool("Saber") then return true end
+        if data("Level") < 200 then return "Cần cấp 200 / Need level 200" end
+        local q = call("ProQuestProgress")
+        if type(q) ~= "table" then return "Game không trả tiến độ Saber" end
+        if q.KilledShanks then return "Đã hạ Saber Expert" end
+        for i, pressed in ipairs(q.Plates or {}) do
+            if not pressed then
+                local plate = mapPart("Jungle", "QuestPlates", "Plate" .. i, "Button")
+                if not plate then return "Không thấy nút ở Jungle (game đã đổi bản đồ)" end
+                touch(plate)
+                return false
+            end
+        end
+        if not q.UsedTorch then
+            call("ProQuestProgress", "GetTorch")
+            task.wait(0.5)
+            call("ProQuestProgress", "DestroyTorch")
+        elseif not q.UsedCup then
+            call("ProQuestProgress", "GetCup")
+            task.wait(0.5)
+            local cup, hum = findTool("Cup"), player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+            if cup and hum then
+                hum:EquipTool(cup)
+                call("ProQuestProgress", "FillCup", cup)
+                task.wait(0.5)
+                call("ProQuestProgress", "SickMan")
+            end
+        elseif not q.TalkedSon then
+            call("ProQuestProgress", "RichSon")
+        elseif not q.KilledMob then
+            call("ProQuestProgress", "RichSon")
+            fightBoss("Mob Leader")
+        elseif not q.UsedRelic then
+            questState.BossPick = nil
+            call("ProQuestProgress", "RichSon")
+            call("ProQuestProgress", "PlaceRelic")
+        else
+            fightBoss("Saber Expert")
+        end
+        return false
+    end)
+
+    job(tab, "sea2", "Auto Second Sea", function()
+        if getCurrentSea() ~= 1 then return "Bạn đã qua Sea 1" end
+        if data("Level") < 700 then return "Cần cấp 700 / Need level 700" end
+        local door = mapPart("Ice", "Door")
+        if questState.Bosses()["Ice Admiral"] then
+            fightBoss("Ice Admiral")
+        elseif door and door.CanCollide then
+            questState.BossPick = nil
+            call("DressrosaQuestProgress", "Detective")
+            task.wait(0.5)
+            local key, hum = findTool("Key"), player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+            if key and hum then
+                hum:EquipTool(key)
+                touch(door)
+            end
+        else
+            call("DressrosaQuestProgress", "Dressrosa")
+            call("TravelDressrosa")
+            say("Sea 2", "Đang chờ Ice Admiral / cửa mở")
+        end
+        return false
+    end)
+
+    job(tab, "sea3", "Auto Third Sea", function()
+        if getCurrentSea() ~= 2 then return "Chỉ dùng ở Sea 2" end
+        if data("Level") < 1500 then return "Cần cấp 1500 / Need level 1500" end
+        call("TravelZou")
+        task.wait(3)
+        call("ZQuestProgress", "Begin")
+        if questState.Bosses()["rip_indra"] then
+            fightBoss("rip_indra")
+        else
+            say("Sea 3", "Cần xong tay: Bartilo, Colosseum, đưa trái 1M cho Trevor, hạ Don Swan")
+        end
+        return false
+    end)
+
+    -- Auto Fighting Style: cày thông thạo + nguyên liệu rồi mua
+    local styles = {
+        { "Superhuman", "BuySuperhuman", { { "Black Leg", "BuyBlackLeg", 300 }, { "Electro", "BuyElectro", 300 },
+            { "Water Kung Fu", "BuyFishmanKarate", 300 }, { "Dragon Claw", "BlackbeardReward", 300 } } },
+        { "Death Step", "BuyDeathStep", { { "Black Leg", "BuyBlackLeg", 400 } } },
+        { "Sharkman Karate", "BuySharkmanKarate", { { "Water Kung Fu", "BuyFishmanKarate", 400 } } },
+        { "Electric Claw", "BuyElectricClaw", { { "Electro", "BuyElectro", 400 } } },
+        { "Dragon Talon", "BuyDragonTalon", { { "Dragon Claw", "BlackbeardReward", 400 } } },
+        { "Godhuman", "BuyGodhuman", { { "Superhuman", "BuySuperhuman", 400 }, { "Death Step", "BuyDeathStep", 400 },
+            { "Sharkman Karate", "BuySharkmanKarate", 400 }, { "Electric Claw", "BuyElectricClaw", 400 },
+            { "Dragon Talon", "BuyDragonTalon", 400 } },
+            { ["Fish Tail"] = 20, ["Magma Ore"] = 20, ["Dragon Scale"] = 10, ["Mystic Droplet"] = 10 } },
+    }
+    local mastered = {}
+    for _, st in ipairs(styles) do
+        job(tab, st[1], "Auto " .. st[1], function()
+            if findTool(st[1]) then return true end
+            local cfg = getgenv().NghungConfig
+            for _, need in ipairs(st[3]) do
+                if not mastered[need[1] .. need[3]] then
+                    if not findTool(need[1]) then
+                        if need[2] == "BlackbeardReward" then call(need[2], "DragonClaw", "2") else call(need[2]) end
+                        task.wait(1)
+                    end
+                    local tool = findTool(need[1])
+                    local lv = tool and tool:FindFirstChild("Level")
+                    if not tool then
+                        say(st[1], "Chưa mua được " .. need[1] .. " (thiếu tiền / điều kiện)")
+                    elseif lv and lv.Value >= need[3] then
+                        mastered[need[1] .. need[3]] = true
+                    else
+                        cfg.WeaponType, cfg.AutoFarm = "Melee", true
+                        say(st[1], "Cày " .. need[1] .. " tới " .. need[3] .. " thông thạo (đang bật Auto Farm)")
+                    end
+                    return false
+                end
+            end
+            if st[4] then
+                local have = {}
+                for _, it in ipairs(call("getInventory") or {}) do have[it.Name] = it.Count end
+                for name, count in pairs(st[4]) do
+                    if (have[name] or 0) < count then
+                        for _, m in ipairs(questState.Materials[(getCurrentSea())] or {}) do
+                            if m[1] == name then
+                                questState.BossPick, questState.Material = nil, m
+                                return false
+                            end
+                        end
+                        say(st[1], "Thiếu " .. name .. ": qua sea khác để cày")
+                    end
+                end
+            end
+            questState.Material = nil
+            call(st[2])
+            say(st[1], "Đã thử mua. Chưa được thì còn thiếu Beli/F hoặc chìa khoá boss")
+            return false
+        end)
+    end
+
+    -- Teleport NPC
+    local open, items = false, {}
+    local head
+    head = btn(questState.TpTab, "Teleport NPC  ▼", function()
+        open = not open
+        head.Text = "Teleport NPC" .. (open and "  ▲" or "  ▼")
+        for _, b in ipairs(items) do b:Destroy() end
+        items = {}
+        if not open then return end
+        local found = {}
+        for _, place in ipairs({ workspace, ReplicatedStorage }) do
+            local folder = place:FindFirstChild("NPCs")
+            for _, npc in ipairs(folder and folder:GetChildren() or {}) do
+                local r = npc:FindFirstChild("HumanoidRootPart")
+                if r and not found[npc.Name] then found[npc.Name] = r.Position end
+            end
+        end
+        local names = {}
+        for name in pairs(found) do table.insert(names, name) end
+        table.sort(names)
+        for _, name in ipairs(names) do
+            table.insert(items, btn(questState.TpTab, name, function()
+                questState.Tp = { name = name, pos = found[name] + Vector3.new(0, 4, 0) }
+            end))
+        end
+    end)
+end
+
 makeToggle(statsTab, "stats_auto", getgenv().NghungConfig.AutoStats, function(v)
     getgenv().NghungConfig.AutoStats = v
 end)
@@ -5669,8 +5989,22 @@ local function huntStep(seaNum)
             end
         end
         spot = questState.SpawnOf(m[2], seaNum)
+    elseif questState.Nearest then
+        local enemies = workspace:FindFirstChild("Enemies")
+        local best = 1500
+        mobList, label = {}, "Farm Nearest"
+        for _, mob in ipairs(enemies and enemies:GetChildren() or {}) do
+            local hum = mob:FindFirstChildOfClass("Humanoid")
+            local r = mob:FindFirstChild("HumanoidRootPart")
+            if hum and r and hum.Health > 0 and (r.Position - questState.Nearest).Magnitude < 1500 then
+                table.insert(mobList, mob)
+                local d = (r.Position - root.Position).Magnitude
+                if d < best then target, best = mob, d end
+            end
+        end
+        spot = questState.Nearest
     else
-        return false -- không có boss: để farm cấp chạy tiếp
+        return false -- không có gì để săn: để farm cấp chạy tiếp
     end
     if target then
         local pos = target.HumanoidRootPart.Position
