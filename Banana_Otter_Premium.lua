@@ -2851,7 +2851,7 @@ local I18N = {
         fruit_stored_title = "Đã cất trái", fruit_stored_body = "%s đã vào kho.",
         sess_time = "Thời gian chạy", sess_exp = "EXP nhận được", sess_levels = "Cấp đã tăng", sess_fruits = "Trái đã nhặt",
         farm_auto = "Tự động farm cấp", farm_quest = "Tự nhận nhiệm vụ", farm_bring = "Gom quái",
-        farm_chest = "Tự nhặt rương", tab_tp = "Dịch chuyển", tp_pick = "Chọn đảo", tp_stop = "Dừng bay", tp_going = "  Đang bay tới ", pick_weapon = "Đánh bằng: ",
+        farm_chest = "Tự nhặt rương", tab_tp = "Dịch chuyển", tab_hunt = "Săn", tab_shop = "Shop", tp_pick = "Chọn đảo", tp_stop = "Dừng bay", tp_going = "  Đang bay tới ", pick_weapon = "Đánh bằng: ",
         combat_speed = "Tốc độ đánh: ", speed_1 = "Thường", speed_2 = "Nhanh", speed_3 = "Siêu nhanh",
         fruit_find = "Tìm và nhặt trái", fruit_random = "Tự quay trái", fruit_now = "Quay trái ngay",
         combat_fast = "Đánh nhanh", combat_reach = "Tầm đánh", combat_height = "Độ cao khi farm",
@@ -2887,7 +2887,7 @@ local I18N = {
         fruit_stored_title = "Fruit stored", fruit_stored_body = "%s is now in your inventory.",
         sess_time = "Uptime", sess_exp = "EXP gained", sess_levels = "Levels gained", sess_fruits = "Fruits collected",
         farm_auto = "Auto Farm Level", farm_quest = "Auto Accept Quest", farm_bring = "Bring Mob",
-        farm_chest = "Auto Farm Chest", tab_tp = "Teleport", tp_pick = "Choose island", tp_stop = "Stop", tp_going = "  Flying to ", pick_weapon = "Fight with: ",
+        farm_chest = "Auto Farm Chest", tab_tp = "Teleport", tab_hunt = "Hunt", tab_shop = "Shop", tp_pick = "Choose island", tp_stop = "Stop", tp_going = "  Flying to ", pick_weapon = "Fight with: ",
         combat_speed = "Attack speed: ", speed_1 = "Normal", speed_2 = "Fast", speed_3 = "Super fast",
         fruit_find = "Find Fruit", fruit_random = "Auto Random Fruit", fruit_now = "Random Fruit Now",
         combat_fast = "Fast Attack", combat_reach = "Reach Radius", combat_height = "Farm Height",
@@ -4391,7 +4391,7 @@ player.CharacterAdded:Connect(function()
 end)
 
 RunService.Stepped:Connect(function()
-    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp then
+    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp or questState.Hunting then
         local char = player.Character
         if char then
             for _, part in ipairs(char:GetDescendants()) do
@@ -5028,6 +5028,8 @@ local fruitTab = makeTab("Fruit", "tab_fruit")
 local combatTab = makeTab("Combat", "tab_combat")
 local statsTab = makeTab("Stats", "tab_stats")
 questState.TpTab = makeTab("Teleport", "tab_tp")
+questState.HuntTab = makeTab("Hunt", "tab_hunt")
+questState.ShopTab = makeTab("Shop", "tab_shop")
 local settingsTab = makeTab("Settings", "tab_settings")
 
 local function indexOf(list, value, default)
@@ -5194,6 +5196,152 @@ do
     onLang(refresh)
 end
 
+do
+    local function button(tab, text)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, -2, 0, 32)
+        b.BackgroundColor3 = GlassPanel
+        b.BackgroundTransparency = 0.44
+        b.TextColor3 = TextMain
+        b.Font = Enum.Font.GothamMedium
+        b.TextSize = 12
+        b.TextWrapped = true
+        b.Text = text
+        b.Parent = tab
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
+        return b
+    end
+    -- danh sách xổ xuống; mỗi mục là { chữ, hàm khi bấm }
+    local function drop(tab, title, entries)
+        local box = Instance.new("Frame")
+        box.Size = UDim2.new(1, -2, 0, 0)
+        box.AutomaticSize = Enum.AutomaticSize.Y
+        box.BackgroundTransparency = 1
+        box.Parent = tab
+        local layout = Instance.new("UIListLayout", box)
+        layout.Padding = UDim.new(0, 4)
+        layout.SortOrder = Enum.SortOrder.LayoutOrder
+        local head, open, items = button(box, title .. "  ▼"), false, {}
+        head.MouseButton1Click:Connect(function()
+            open = not open
+            head.Text = title .. (open and "  ▲" or "  ▼")
+            for _, b in ipairs(items) do b:Destroy() end
+            items = {}
+            if not open then return end
+            for i, e in ipairs(entries()) do
+                local b = button(box, e[1])
+                b.LayoutOrder = i
+                b.TextColor3 = TextSub
+                b.MouseButton1Click:Connect(function() e[2](b) end)
+                table.insert(items, b)
+            end
+        end)
+    end
+    local function sea() local n = getCurrentSea() return n end
+
+    local hunt = questState.HuntTab
+    local auto = button(hunt, "Auto Farm Boss: OFF")
+    auto.MouseButton1Click:Connect(function()
+        questState.AutoBoss = not questState.AutoBoss
+        auto.Text = "Auto Farm Boss: " .. (questState.AutoBoss and "ON" or "OFF")
+        if not questState.AutoBoss then holdPosition() end
+    end)
+    drop(hunt, "Boss trong server", function()
+        local list = {}
+        for name in pairs(questState.Bosses()) do
+            table.insert(list, { name, function()
+                questState.BossPick, questState.Material = name, nil
+            end })
+        end
+        table.sort(list, function(a, b) return a[1] < b[1] end)
+        return list
+    end)
+    drop(hunt, "Nguyên liệu / Materials", function()
+        local list = {}
+        for _, m in ipairs(questState.Materials[sea()] or {}) do
+            table.insert(list, { m[1], function()
+                questState.Material, questState.BossPick = m, nil
+            end })
+        end
+        return list
+    end)
+    button(hunt, "Dừng săn / Stop").MouseButton1Click:Connect(function()
+        questState.AutoBoss, questState.BossPick, questState.Material = false, nil, nil
+        auto.Text = "Auto Farm Boss: OFF"
+        holdPosition()
+    end)
+
+    -- bấm 2 lần mới mua để khỏi mất tiền nhầm
+    local function item(label, ...)
+        local args, armed = table.pack(...), 0
+        return { label, function(b)
+            if os.clock() - armed > 3 then
+                armed = os.clock()
+                b.Text = "Bấm lần nữa để mua: " .. label
+                return
+            end
+            armed = 0
+            local commF = getCommF()
+            if not commF then return end
+            local ok, res = pcall(function() return commF:InvokeServer(table.unpack(args, 1, args.n)) end)
+            b.Text = label
+            notifyBanner("Shop", ok and ("Server: " .. tostring(res)) or "Lỗi / Error", Accent, 4)
+        end }
+    end
+    local shop = questState.ShopTab
+    drop(shop, "Melee", function()
+        local n = sea()
+        local list = {
+            item("Black Leg — $150,000", "BuyBlackLeg"),
+            item("Electro — $500,000", "BuyElectro"),
+            item("Fishman Karate — $750,000", "BuyFishmanKarate"),
+        }
+        if n >= 2 then
+            table.insert(list, item("Dragon Claw — F1,500", "BlackbeardReward", "DragonClaw", "2"))
+            table.insert(list, item("Superhuman — $3,000,000", "BuySuperhuman"))
+            table.insert(list, item("Death Step — $2,500,000 + F5,000", "BuyDeathStep"))
+            table.insert(list, item("Sharkman Karate — $2,500,000 + F5,000", "BuySharkmanKarate"))
+        end
+        if n >= 3 then
+            table.insert(list, item("Electric Claw — $3,000,000 + F5,000", "BuyElectricClaw"))
+            table.insert(list, item("Dragon Talon — $3,000,000 + F5,000", "BuyDragonTalon"))
+            table.insert(list, item("Godhuman — $5,000,000 + F5,000", "BuyGodhuman"))
+            table.insert(list, item("Sanguine Art — $5,000,000 + F5,000", "BuySanguineArt"))
+        end
+        return list
+    end)
+    drop(shop, "Kiếm / Swords", function()
+        local list = {}
+        for _, v in ipairs({ { "Cutlass", "1,000" }, { "Katana", "1,000" }, { "Dual Katana", "12,000" }, { "Iron Mace", "25,000" },
+            { "Triple Katana", "60,000" }, { "Pipe", "100,000" }, { "Dual-Headed Blade", "400,000" }, { "Soul Cane", "750,000" }, { "Bisento", "1,200,000" } }) do
+            table.insert(list, item(v[1] .. " — $" .. v[2], "BuyItem", v[1]))
+        end
+        return list
+    end)
+    drop(shop, "Vật phẩm / Items", function()
+        return {
+            item("Black Cape — $50,000", "BuyItem", "Black Cape"),
+            item("Swordsman Hat — $150,000", "BuyItem", "Swordsman Hat"),
+            item("Tomoe Ring — $500,000", "BuyItem", "Tomoe Ring"),
+            item("Sky Jump — $10,000", "BuyHaki", "Geppo"),
+            item("Buso Haki — $25,000", "BuyHaki", "Buso"),
+            item("Flash Step — $100,000", "BuyHaki", "Soru"),
+            item("Observation Haki — $750,000", "KenTalk", "Buy"),
+        }
+    end)
+    drop(shop, "Fruit Shop", function()
+        local list = {}
+        local commF = getCommF()
+        local ok, fruits = pcall(function() return commF:InvokeServer("GetFruits") end)
+        for _, f in ipairs(ok and type(fruits) == "table" and fruits or {}) do
+            if f.OnSale then
+                table.insert(list, item(f.Name .. " — $" .. tostring(f.Price or "?"), "PurchaseRawFruit", f.Name))
+            end
+        end
+        return list
+    end)
+end
+
 makeToggle(statsTab, "stats_auto", getgenv().NghungConfig.AutoStats, function(v)
     getgenv().NghungConfig.AutoStats = v
 end)
@@ -5328,6 +5476,132 @@ local activeMobList = {}
 local primaryMob = nil
 local farmCenter = nil
 local patrolIdx, patrolRestUntil = 1, 0
+do
+    local extra = { "Saber Expert", "The Saw", "Greybeard", "Mob Leader", "Don Swan", "Cursed Captain", "Darkbeard", "Order",
+        "Soul Reaper", "rip_indra", "Dough King", "Cake Prince", "Longma" }
+    local quests
+    local function questModule()
+        if quests == nil then
+            local ok, m = pcall(function() return require(ReplicatedStorage.Quests) end)
+            quests = (ok and type(m) == "table") and m or false
+        end
+        return quests or {}
+    end
+    local function clean(n) return (string.gsub(n, "%s*%[.*", "")) end
+
+    local function bossNames()
+        local set = {}
+        for _, n in ipairs(extra) do set[n] = true end
+        for _, list in pairs(questModule()) do
+            for _, info in pairs(list) do
+                for mob, count in pairs(type(info) == "table" and info.Task or {}) do
+                    if count == 1 then set[mob] = true end
+                end
+            end
+        end
+        return set
+    end
+
+    -- boss đang sống trong server: { tên = model }
+    function questState.Bosses()
+        local names, found = bossNames(), {}
+        local enemies = workspace:FindFirstChild("Enemies")
+        for _, box in ipairs({ enemies or workspace, ReplicatedStorage }) do
+            for _, m in ipairs(box:GetChildren()) do
+                local hum = m:IsA("Model") and m:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 and m:FindFirstChild("HumanoidRootPart")
+                    and (names[clean(m.Name)] or string.find(m.Name, "[Boss]", 1, true)) then
+                    found[clean(m.Name)] = found[clean(m.Name)] or m
+                end
+            end
+        end
+        return found
+    end
+
+    -- đủ cấp và boss của đảo đang sống thì đổi sang nhiệm vụ boss
+    function questState.BossQuest(q, level)
+        local list = q and questModule()[q.QuestName]
+        if not list then return q end
+        local alive = questState.Bosses()
+        for index, info in pairs(list) do
+            for mob, count in pairs(info.Task or {}) do
+                if count == 1 and level >= (info.LevelReq or math.huge) and alive[mob] then
+                    return { QuestName = q.QuestName, QuestIndex = index, Enemies = { mob },
+                             NPCPos = q.NPCPos, MobPos = q.MobPos, Boss = alive[mob] }
+                end
+            end
+        end
+        return q
+    end
+
+    questState.Materials = {
+        [1] = { { "Leather / Scrap Metal", { "Pirate", "Brute" } }, { "Magma Ore", { "Military Soldier", "Military Spy" } },
+                { "Fish Tail", { "Fishman Warrior", "Fishman Commando" } }, { "Angel Wings", { "God's Guard", "Shanda", "Royal Squad", "Royal Soldier" } } },
+        [2] = { { "Radioactive Material", { "Factory Staff" } }, { "Mystic Droplet", { "Sea Soldier", "Water Fighter" } },
+                { "Magma Ore", { "Magma Ninja", "Lava Pirate" } }, { "Vampire Fang", { "Vampire" } },
+                { "Ectoplasm", { "Ship Deckhand", "Ship Engineer", "Ship Steward", "Ship Officer" } } },
+        [3] = { { "Fish Tail", { "Fishman Raider", "Fishman Captain" } }, { "Dragon Scale", { "Dragon Crew Warrior", "Dragon Crew Archer" } },
+                { "Mini Tusk", { "Mythological Pirate" } }, { "Gunpowder", { "Pistol Billionaire" } },
+                { "Conjured Cocoa", { "Cocoa Warrior", "Chocolate Bar Battler" } }, { "Demonic Wisp", { "Demonic Soul" } },
+                { "Scrap Metal", { "Jungle Pirate", "Forest Pirate" } } },
+    }
+
+    -- chỗ quái sinh ra, lấy từ bảng nhiệm vụ của script
+    function questState.SpawnOf(names, seaNum)
+        for level = 1, 2800, 5 do
+            local d = getQuestData(level, seaNum)
+            if d and table.find(names, d.Enemies[1]) then return d.MobPos end
+        end
+        return nil
+    end
+end
+
+local function huntStep(seaNum)
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+    local target, mobList, label, spot
+    local boss
+    if questState.AutoBoss or questState.BossPick then
+        local alive = questState.Bosses()
+        boss = questState.BossPick and alive[questState.BossPick]
+        if not boss and questState.AutoBoss then
+            local _, first = next(alive)
+            boss = first
+        end
+    end
+    if boss then
+        target, mobList, label = boss, { boss }, boss.Name
+    elseif questState.Material then
+        local m = questState.Material
+        local enemies = workspace:FindFirstChild("Enemies")
+        local best = math.huge
+        mobList, label = {}, m[1]
+        for _, mob in ipairs(enemies and enemies:GetChildren() or {}) do
+            local hum = mob:FindFirstChildOfClass("Humanoid")
+            local r = mob:FindFirstChild("HumanoidRootPart")
+            if hum and r and hum.Health > 0 and table.find(m[2], (string.gsub(mob.Name, "%s*%[.*", ""))) then
+                table.insert(mobList, mob)
+                local d = (r.Position - root.Position).Magnitude
+                if d < best then target, best = mob, d end
+            end
+        end
+        spot = questState.SpawnOf(m[2], seaNum)
+    else
+        return false -- không có boss: để farm cấp chạy tiếp
+    end
+    if target then
+        local pos = target.HumanoidRootPart.Position
+        if not boss then bringMobs(mobList, pos) end
+        moveTo(pos + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
+        equipWeapon(getgenv().NghungConfig.WeaponType)
+    elseif spot then
+        moveTo(spot + Vector3.new(0, 30, 0), seaNum)
+    else
+        holdPosition()
+    end
+    return true, target, mobList, label
+end
 local chest = { list = {}, skip = {}, scanAt = 0, target = nil, since = 0, island = 1, islandAt = 0 }
 
 local function chestStep(seaNum)
@@ -5398,7 +5672,7 @@ local farmQuestName = nil
 
 task.spawn(function()
     while task.wait(0.05) do
-        if getgenv().NghungConfig.AutoFarm and getgenv().NghungConfig.FastAttack and #activeMobList > 0 then
+        if (getgenv().NghungConfig.AutoFarm or questState.Hunting) and getgenv().NghungConfig.FastAttack and #activeMobList > 0 then
             doFastAttack(activeMobList, primaryMob)
         end
     end
@@ -5471,6 +5745,16 @@ task.spawn(function()
             else
                 moveTo(questState.Tp.pos, seaNum)
             end
+        elseif not getgenv().NghungConfig.AutoChest and (function()
+            local busy, target, mobList, label = huntStep(seaNum)
+            questState.Hunting = busy
+            if busy then
+                primaryMob, activeMobList = target, mobList or {}
+                StatusBar.Text = "  " .. tostring(label)
+            end
+            return busy
+        end)() then
+            -- đang săn boss / nguyên liệu
         elseif getgenv().NghungConfig.AutoChest then
             activeMobList = {}
             primaryMob = nil
@@ -5486,7 +5770,7 @@ task.spawn(function()
             end
         else
 
-            local freshQuest = getQuestData(level, seaNum)
+            local freshQuest = questState.BossQuest(getQuestData(level, seaNum), level)
             if questState.Locked and freshQuest
                 and (questState.Locked.QuestName ~= freshQuest.QuestName
                     or questState.Locked.QuestIndex ~= freshQuest.QuestIndex) then
@@ -5494,6 +5778,7 @@ task.spawn(function()
                 questState.NeedSwitch = true
             end
             local q = questState.Locked or freshQuest
+            if q and freshQuest then q.Boss = freshQuest.Boss end
             if q then
                 questState.CurrentKey = q.QuestName
             end
@@ -5507,7 +5792,7 @@ task.spawn(function()
 
                 if qStatus == "NO" and questState.Locked and os.clock() - questState.AcceptRequestedAt > 10 then
                     questState.Locked = nil
-                    q = getQuestData(level, seaNum) or q
+                    q = freshQuest or q
                 end
 
                 local needQuest = getgenv().NghungConfig.AutoAcceptQuest
@@ -5558,6 +5843,9 @@ task.spawn(function()
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
                     local target, mobList = findEnemies(q.Enemies, q.MobPos)
+                    if q.Boss and q.Boss.Parent and q.Boss:FindFirstChild("HumanoidRootPart") then
+                        target, mobList = q.Boss, { q.Boss }
+                    end
 
                     local stateTag = ""
                     if reqCount and reqCount > 0 then
