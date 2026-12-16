@@ -290,7 +290,8 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             if cfg[k] == nil then cfg[k] = v end
         end
         default("FlySpeed", 90)
-        default("FlyHeight", 60)
+        default("FlyHeight", 4)
+        if cfg.FlyHeight > 12 then cfg.FlyHeight = 4 end
         cfg.HomeSkipRadius = 60
         default("Patrol", true)
         default("PickupTimeout", 5)
@@ -838,39 +839,52 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             end)
         end
 
+        -- Bay SÁT MẶT ĐẤT theo đường thẳng tới đích (không vọt lên cao, không bay ra ngoài map)
+        local groundParams = RaycastParams.new()
+        groundParams.FilterType = Enum.RaycastFilterType.Exclude
+        pcall(function() groundParams.RespectCanCollide = true end)
+
+        local function groundYAt(x, y, z)
+            local ch = lp.Character
+            groundParams.FilterDescendantsInstances = ch and { ch } or {}
+            local res = workspace:Raycast(Vector3.new(x, y + 30, z), Vector3.new(0, -300, 0), groundParams)
+            return res and res.Position.Y or nil
+        end
+
         local function flyTo(target)
             startFlight()
             local _, hum = getRoot()
             if not hum then return false end
-
-            local function leg(dest)
-                local t0 = tick()
-                while alive and not state.stop do
-                    local r, h = getRoot()
-                    if not r or not h or h.Health <= 0 then return end
-                    local pos = r.Position
-                    local delta = dest - pos
-                    local dist = delta.Magnitude
-                    local rot = r.CFrame - r.CFrame.Position
-                    if dist < 1.5 then
-                        r.CFrame = CFrame.new(dest) * rot
-                        return
-                    end
-                    if tick() - t0 > dist / math.max(cfg.FlySpeed, 20) + 8 then return end
-                    local dt = RunService.Heartbeat:Wait()
-                    local step = math.min(dist, math.min(cfg.FlySpeed, 400) * dt)
-                    r.CFrame = CFrame.new(pos + delta.Unit * step) * rot
-                    r.AssemblyLinearVelocity = Vector3.zero
+            local hover = math.clamp(cfg.FlyHeight or 4, 2, 12)
+            local t0 = tick()
+            while alive and not state.stop do
+                local r, h = getRoot()
+                if not r or not h or h.Health <= 0 then break end
+                local pos = r.Position
+                local flat = Vector3.new(target.X - pos.X, 0, target.Z - pos.Z)
+                local hd = flat.Magnitude
+                local rot = r.CFrame - r.CFrame.Position
+                if hd < 1.5 and math.abs(target.Y - pos.Y) < 3 then
+                    r.CFrame = CFrame.new(target) * rot
+                    break
                 end
+                local speed = math.clamp(cfg.FlySpeed, 20, 400)
+                if tick() - t0 > (pos - target).Magnitude / speed + 10 then break end
+                local dt = RunService.Heartbeat:Wait()
+                local step = math.min(hd, speed * dt)
+                local nxz = hd > 0.01 and (pos + flat.Unit * step) or pos
+                local desiredY
+                if hd < 8 then
+                    desiredY = target.Y
+                else
+                    local gy = groundYAt(nxz.X, pos.Y, nxz.Z)
+                    desiredY = gy and (gy + hover) or pos.Y
+                end
+                local maxV = speed * dt * 1.5
+                local ny = pos.Y + math.clamp(desiredY - pos.Y, -maxV, maxV)
+                r.CFrame = CFrame.new(nxz.X, ny, nxz.Z) * rot
+                r.AssemblyLinearVelocity = Vector3.zero
             end
-
-            local root = getRoot()
-            if not root then return false end
-            local startPos = root.Position
-            local cruiseY = math.max(startPos.Y, target.Y) + cfg.FlyHeight
-            leg(Vector3.new(startPos.X, cruiseY, startPos.Z))
-            leg(Vector3.new(target.X, cruiseY, target.Z))
-            leg(target)
             local _, h2 = getRoot()
             return (not state.stop) and h2 ~= nil and h2.Health > 0
         end
@@ -924,7 +938,13 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
         function H.slotEgg(m)
             local v = m:GetAttribute("UG_REPLAY_BAKED_ID")
-            return type(v) == "string" and v:find("EggModels", 1, true) ~= nil
+            if type(v) == "string" and v:find("EggModels", 1, true) then return true end
+            local p = m.Parent
+            if p and p ~= workspace and p:IsA("Folder") or (p and p:IsA("Model") and not p:IsA("Workspace")) then
+                local pn = p.Name:lower()
+                if pn:find("eggslot", 1, true) or pn:find("eggarea", 1, true) then return true end
+            end
+            return false
         end
 
         function H.promptPos(p)
@@ -1123,8 +1143,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end
             end
             if not egg.obj.Parent then
-                setStatus("Trứng biến mất trước khi tới nơi (có người lấy trước), tìm quả khác.")
-                toast("Trứng đã mất", "Có người lấy trước, đang tìm quả khác.", "mute")
+                setStatus("Đang tìm trứng khác...")
                 state.current = nil
                 state.phase = nil
                 return
@@ -1139,14 +1158,12 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 goHome()
                 setStatus("Xong 1 trứng, tìm trứng tiếp...")
             elseif not state.stop then
-                blacklist[egg.obj] = tick() + 20
+                blacklist[egg.obj] = tick() + 60
                 sigFail[egg.sig] = (sigFail[egg.sig] or 0) + 1
                 if sigFail[egg.sig] >= 3 and not realSigs[egg.sig] then
                     cfg.FakeSigs[egg.sig] = true
-                    setStatus("Loại trứng này lấy không được 3 lần, tạm bỏ qua trong phiên này.")
-                else
-                    setStatus("Lấy không được, bỏ qua trứng này 20 giây.")
                 end
+                setStatus("Đang tìm trứng khác...")
             end
             state.current = nil
             state.phase = nil
@@ -1174,6 +1191,15 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             end
             local list = scanEggs(true)
             local egg = H.findEgg(list)
+            -- trứng do client tạo ra theo từng đợt → quét lại nhiều lần trước khi kết luận
+            local rescans = 0
+            while not egg and rescans < 4 and not state.stop do
+                rescans = rescans + 1
+                setStatus("Đang quét toàn server tìm trứng...")
+                task.wait(0.5)
+                list = scanEggs(true)
+                egg = H.findEgg(list)
+            end
             if not egg then
                 local others = {}
                 for _, p in ipairs(Players:GetPlayers()) do
@@ -1204,9 +1230,8 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end
             end
             if not egg then
-                setStatus(("Không có trứng lấy được. Nút quét=%d, trứng=%d, loại(base mình)=%d, loại(trưng bày)=%d"):format(
-                    scanStats.prompts or 0, #lastScan, scanStats.excludedArea or 0, scanStats.excludedDisplay or 0))
-                task.wait(1.5)
+                setStatus("Đang tìm trứng...")
+                task.wait(1)
                 return
             end
             stealRun(egg)
@@ -2148,7 +2173,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end)
         makeSection(autoTab, "Di chuyển")
         local speedOpts = { 40, 60, 90, 120, 160, 220, 300 }
-        local heightOpts = { 30, 60, 90, 130 }
+        local heightOpts = { 3, 4, 6, 10 }
         makeCycleBtn(autoTab, "Tốc độ bay", speedOpts, indexOf(speedOpts, cfg.FlySpeed, 3), function(v)
             cfg.FlySpeed = v
             saveCfg()
