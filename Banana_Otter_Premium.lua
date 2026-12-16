@@ -291,7 +291,8 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end
         default("FlySpeed", 90)
         default("FlyHeight", 60)
-        default("HomeSkipRadius", 45)
+        cfg.HomeSkipRadius = 60
+        default("Patrol", true)
         default("PickupTimeout", 5)
         default("StrictPrompt", true)
         default("AllowLoose", false)
@@ -299,8 +300,11 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         default("AutoDeposit", true)
         default("Keyword", "")
         if type(cfg.Wanted) ~= "table" then cfg.Wanted = {} end
-        if type(cfg.FakeSigs) ~= "table" then cfg.FakeSigs = {} end
+        cfg.FakeSigs = {} -- chỉ giữ trong phiên, tránh lưu nhầm trứng thật thành "trứng giả"
         if type(cfg.LearnedPrompts) ~= "table" then cfg.LearnedPrompts = {} end
+        if type(cfg.LearnedActions) ~= "table" then cfg.LearnedActions = {} end
+        if type(cfg.LearnedObjSigs) ~= "table" then cfg.LearnedObjSigs = {} end
+        local GENERIC_ACTIONS = { [""] = true, interact = true, use = true, press = true, open = true, e = true, ["press e"] = true }
         if type(cfg.RarityOrder) ~= "table" then
             cfg.RarityOrder = {
                 "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic",
@@ -309,7 +313,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end
         cfg.AutoSteal = false
 
-        local SAVE_KEYS = { "FlySpeed", "FlyHeight", "StrictPrompt", "AllowLoose", "ESP", "AutoDeposit", "Keyword", "Wanted", "FakeSigs", "LearnedPrompts" }
+        local SAVE_KEYS = { "FlySpeed", "FlyHeight", "StrictPrompt", "AllowLoose", "ESP", "AutoDeposit", "Keyword", "Wanted", "LearnedPrompts", "LearnedActions", "LearnedObjSigs" }
         pcall(function()
             if isfile and readfile and isfile(SAVE_FILE) then
                 local data = HttpService:JSONDecode(readfile(SAVE_FILE))
@@ -322,6 +326,11 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end
             end
         end)
+        -- Nút đã học theo "ActionText|ObjectText" chỉ khớp đúng 1 quả; học thêm theo ActionText để khớp mọi quả.
+        for k in pairs(cfg.LearnedPrompts) do
+            local act = tostring(k):match("^(.-)|")
+            if act and not GENERIC_ACTIONS[act:lower()] then cfg.LearnedActions[act] = true end
+        end
         local lastSaved = nil
         local function saveCfg()
             if not writefile then return end
@@ -365,6 +374,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
         -- ═════════ Tiện ích chung ═════════
         local statusLabel
+        local toast
         local function setStatus(t)
             if statusLabel and statusLabel.Parent then statusLabel.Text = "  " .. tostring(t) end
         end
@@ -442,6 +452,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             return table.concat(names, "/") .. "|" .. (prompt and prompt.ActionText or "")
         end
 
+        local H = {}
         local OWNER_KEYS = { "Owner", "OwnerId", "OwnerName", "OwnerUserId", "Player", "PlayerName", "UserId" }
 
         local playerNames, playerIds = {}, {}
@@ -454,42 +465,35 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             end
         end
 
-        local function attrIsPlayer(v)
+        function H.ownerIsMe(v)
+            if typeof(v) == "Instance" then return v == lp end
             if type(v) == "string" then
-                if playerNames[v:lower()] then return true end
-                local n = tonumber(v)
-                return (n ~= nil and playerIds[n] == true)
+                local l = v:lower()
+                if l == lp.Name:lower() or l == lp.DisplayName:lower() then return true end
+                return tonumber(v) == lp.UserId
             elseif type(v) == "number" then
-                return playerIds[v] == true
+                return v == lp.UserId
             end
             return false
         end
 
-        -- Trứng nằm trong base/pen của người chơi (hoặc đang được người chơi cầm) → bỏ qua
+        -- Chỉ loại: trứng thuộc base CỦA MÌNH, hoặc trứng đang nằm trên nhân vật.
+        -- Trứng trong base NGƯỜI KHÁC là mục tiêu cướp nên KHÔNG loại (bản cũ loại nhầm hết).
         local function inPlayerArea(obj)
-            local a = obj
-            local depth = 0
+            local a, depth = obj, 0
+            local myName, myDisp, myId = lp.Name:lower(), lp.DisplayName:lower(), tostring(lp.UserId)
             while a and a ~= workspace and a ~= game and depth < 14 do
                 if a:IsA("Model") and Players:GetPlayerFromCharacter(a) then return true end
                 if a ~= obj then
-                    if playerNames[a.Name:lower()] then return true end
-                    for _, tok in ipairs(nameTokens(a.Name)) do
-                        if AREA_TOKENS[tok] then return true end
-                    end
+                    local nm = a.Name:lower()
+                    if nm == myName or nm == myDisp or nm == myId then return true end
                 end
                 for _, key in ipairs(OWNER_KEYS) do
                     local v = a:GetAttribute(key)
-                    if v ~= nil and attrIsPlayer(v) then return true end
+                    if v ~= nil and H.ownerIsMe(v) then return true end
                 end
                 local ov = a:FindFirstChild("Owner")
-                if ov and ov:IsA("ValueBase") then
-                    local v = ov.Value
-                    if typeof(v) == "Instance" then
-                        if v:IsA("Player") then return true end
-                    elseif attrIsPlayer(v) then
-                        return true
-                    end
-                end
+                if ov and ov:IsA("ValueBase") and H.ownerIsMe(ov.Value) then return true end
                 a = a.Parent
                 depth = depth + 1
             end
@@ -570,6 +574,37 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             return obj
         end
 
+        function H.structSig(obj)
+            local p = obj.Parent
+            return obj.ClassName .. "<" .. (p and (p.Name:gsub("%d+", "#")) or "")
+        end
+
+        function H.actionLearned(a)
+            if not a or a == "" then return false end
+            return cfg.LearnedActions[a] == true
+        end
+
+        function H.resolvePromptObj(d)
+            local eggAnc, a, depth = nil, d.Parent, 0
+            while a and a ~= workspace and depth < 6 do
+                if (a:IsA("Model") or a:IsA("BasePart") or a:IsA("Tool")) and isEggName(a.Name) then
+                    eggAnc = a
+                    break
+                end
+                a = a.Parent
+                depth = depth + 1
+            end
+            if eggAnc then return topEggObject(eggAnc), eggAnc end
+            local obj = d.Parent
+            while obj and not (obj:IsA("Model") or obj:IsA("BasePart") or obj:IsA("Tool")) do
+                obj = obj.Parent
+            end
+            if obj and obj:IsA("BasePart") and obj.Parent and obj.Parent:IsA("Model") and obj.Parent ~= workspace then
+                obj = obj.Parent
+            end
+            return obj, nil
+        end
+
         local function scanEggs(force)
             if scanning then
                 repeat task.wait(0.05) until not scanning or not alive
@@ -645,41 +680,25 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                     if d:IsA("ProximityPrompt") then
                         stats.prompts = stats.prompts + 1
                         pcall(function()
-                            local ptxt = (d.ActionText .. " " .. d.ObjectText):lower()
-                            local learned = cfg.LearnedPrompts[d.ActionText .. "|" .. d.ObjectText] == true
-                            if learned or not hasAny(ptxt, BAD_WORDS) then
+                            local act, objt = d.ActionText, d.ObjectText
+                            local ptxt = (act .. " " .. objt):lower()
+                            local obj, eggAnc = H.resolvePromptObj(d)
+                            if not obj or obj:FindFirstAncestor("SmartPromptPart") then return end
+                            local exact = cfg.LearnedPrompts[act .. "|" .. objt] == true
+                            local learned = exact or H.actionLearned(act) or cfg.LearnedObjSigs[H.structSig(obj)] == true
+                            if exact or not hasAny(ptxt, BAD_WORDS) then
                                 local pick = hasAny(ptxt, PICK_WORDS)
                                 local steal = hasAny(ptxt, STEAL_WORDS)
-                                local eggish = isEggName(ptxt)
-                                local a, depth = d.Parent, 0
-                                local eggAnc = nil
-                                while a and a ~= workspace and depth < 6 do
-                                    if (a:IsA("Model") or a:IsA("BasePart") or a:IsA("Tool")) and isEggName(a.Name) then
-                                        eggAnc = a
-                                        break
-                                    end
-                                    a = a.Parent
-                                    depth = depth + 1
-                                end
-                                if eggAnc then eggish = true end
+                                local eggish = eggAnc ~= nil or isEggName(ptxt)
                                 if learned or (pick and eggish) or steal or eggish then
-                                    local obj
-                                    if eggAnc then
-                                        obj = topEggObject(eggAnc)
-                                    else
-                                        obj = d.Parent
-                                        while obj and not (obj:IsA("Model") or obj:IsA("BasePart") or obj:IsA("Tool")) do
-                                            obj = obj.Parent
-                                        end
-                                        if obj and obj:IsA("BasePart") and obj.Parent and obj.Parent:IsA("Model") and obj.Parent ~= workspace then
-                                            obj = obj.Parent
-                                        end
-                                    end
                                     local kind = (learned or (eggish and (pick or steal))) and "steal" or "loose"
                                     register(obj, d, kind)
                                 end
                             end
                         end)
+                    elseif d:IsA("Model") and H.slotEgg(d) then
+                        -- Trứng thật của game: model có UG_REPLAY_BAKED_ID=EggModels/... (nút Steal chỉ hiện khi tới gần)
+                        pcall(register, d, nil, "steal")
                     elseif (d:IsA("Model") or d:IsA("BasePart") or d:IsA("Tool")) and isEggName(d.Name) then
                         pcall(function()
                             register(topEggObject(d), nil, "loose")
@@ -735,14 +754,20 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         local home = nil
         local state = { busy = false, stop = false, current = nil, phase = nil }
 
-        local function pickBest(list)
+        -- level 1: chặt (trứng đứng yên, không có ai sát bên, nút đang bật)
+        -- level 2: chấp nhận trứng đang di chuyển / có người đứng gần / nút đang tắt
+        -- level 3: chấp nhận cả trứng "không rõ" nếu có nút bấm
+        local function pickBest(list, level)
+            level = level or 1
             local root = getRoot()
             local best
             for _, e in ipairs(list) do
-                local allowed = (e.kind == "steal") or cfg.AllowLoose
-                if allowed and e.prompt and e.prompt.Parent and not e.prompt.Enabled then allowed = false end
+                local allowed = (e.kind == "steal") or cfg.AllowLoose or (level >= 3 and e.prompt ~= nil)
                 if allowed and home and (e.pos - home).Magnitude < cfg.HomeSkipRadius then allowed = false end
-                if allowed and (e.moving or e.nearPlayer) then allowed = false end
+                if allowed and level == 1 then
+                    if e.prompt and e.prompt.Parent and not e.prompt.Enabled then allowed = false end
+                    if e.moving or e.nearPlayer then allowed = false end
+                end
                 if allowed and eggMatchesFilter(e) then
                     e.dist = root and (root.Position - e.pos).Magnitude or 0
                     e.score = e.rank + (realSigs[e.sig] and 0.5 or 0)
@@ -897,20 +922,96 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             return false
         end
 
+        function H.slotEgg(m)
+            local v = m:GetAttribute("UG_REPLAY_BAKED_ID")
+            return type(v) == "string" and v:find("EggModels", 1, true) ~= nil
+        end
+
+        function H.promptPos(p)
+            local par = p and p.Parent
+            if par and par:IsA("BasePart") then return par.Position end
+            if par and par:IsA("Attachment") then return par.WorldPosition end
+            return nil
+        end
+
+        function H.aimPos(egg)
+            return H.promptPos(egg.prompt) or (egg.obj.Parent and posOf(egg.obj)) or egg.pos
+        end
+
+        H.CARRY_WORDS = { "egg", "carry", "hold", "steal", "item", "grab" }
+        function H.attrSig(inst)
+            local keys = {}
+            for k, v in pairs(inst:GetAttributes()) do
+                if hasAny(tostring(k):lower(), H.CARRY_WORDS) then keys[#keys + 1] = k .. "=" .. tostring(v) end
+            end
+            table.sort(keys)
+            return table.concat(keys, ";")
+        end
+
+        function H.carrySnapshot()
+            local s = { kids = {}, attrs = "", pattrs = H.attrSig(lp) }
+            local c = lp.Character
+            if c then
+                for _, ch in ipairs(c:GetChildren()) do s.kids[ch] = true end
+                s.attrs = H.attrSig(c)
+            end
+            local bp = lp:FindFirstChildOfClass("Backpack")
+            if bp then for _, ch in ipairs(bp:GetChildren()) do s.kids[ch] = true end end
+            return s
+        end
+
+        function H.carryChanged(before)
+            local function newItem(container)
+                if not container then return false end
+                for _, ch in ipairs(container:GetChildren()) do
+                    if not before.kids[ch] and (ch:IsA("Tool") or ch:IsA("Accessory") or ch:IsA("Model") or isEggName(ch.Name)) then
+                        return true
+                    end
+                end
+                return false
+            end
+            local c = lp.Character
+            if newItem(c) or newItem(lp:FindFirstChildOfClass("Backpack")) then return true end
+            if c and H.attrSig(c) ~= before.attrs then return true end
+            return H.attrSig(lp) ~= before.pattrs
+        end
+
+        -- Nút Steal|Egg là 1 nút dùng chung (Workspace.SmartPromptPart) chạy theo quả trứng gần nhất → tìm nút gần mình
+        function H.nearPrompt(pos)
+            local best, bd
+            local holder = workspace:FindFirstChild("SmartPromptPart")
+            local list = holder and holder:GetDescendants() or workspace:GetDescendants()
+            for _, d in ipairs(list) do
+                if d:IsA("ProximityPrompt") then
+                    local pp = H.promptPos(d)
+                    if pp then
+                        local act, objt = d.ActionText, d.ObjectText
+                        local ok = cfg.LearnedPrompts[act .. "|" .. objt] == true or H.actionLearned(act)
+                            or hasAny((act .. " " .. objt):lower(), STEAL_WORDS)
+                        local dd = (pp - pos).Magnitude
+                        if ok and dd < 45 and (not bd or dd < bd) then best, bd = d, dd end
+                    end
+                end
+            end
+            return best
+        end
+
         local function pressPrompt(prompt)
             if not prompt or not prompt.Parent then return end
             local origHold = prompt.HoldDuration
             pcall(function() prompt.RequiresLineOfSight = false end)
             pcall(function() prompt.MaxActivationDistance = math.max(prompt.MaxActivationDistance, 20) end)
+            pcall(function() prompt.Enabled = true end)
             if fireproximityprompt then
                 pcall(function() prompt.HoldDuration = 0 end)
                 pcall(fireproximityprompt, prompt)
                 pcall(function() prompt.HoldDuration = origHold end)
+                task.wait(0.25)
             end
-            task.wait(0.35)
-            if prompt.Parent and origHold and origHold > 0 then
+            -- luôn thử thêm cách giữ nút thật (executor không có fireproximityprompt vẫn chạy)
+            if prompt.Parent then
                 pcall(function() prompt:InputHoldBegin() end)
-                task.wait(origHold + 0.15)
+                task.wait(math.max(origHold or 0, 0.1) + 0.15)
                 pcall(function() prompt:InputHoldEnd() end)
             end
         end
@@ -923,9 +1024,21 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             local part = firstPart(egg.obj)
             local deadline = tick() + cfg.PickupTimeout
             local char = lp.Character
+            local before = H.carrySnapshot()
             while tick() < deadline and not state.stop and alive do
-                if not egg.obj.Parent or holdingEgg() or (char and egg.obj:IsDescendantOf(char)) then return true end
+                if not egg.obj.Parent or holdingEgg() or (char and egg.obj:IsDescendantOf(char)) or H.carryChanged(before) then
+                    return true
+                end
                 local root = getRoot()
+                local aim = H.aimPos(egg)
+                -- trứng trôi đi (băng chuyền...) → dính theo trứng
+                if root and aim and (root.Position - aim).Magnitude > 8 then
+                    root.CFrame = CFrame.new(aim + Vector3.new(0, 2.5, 0))
+                    root.AssemblyLinearVelocity = Vector3.zero
+                end
+                if root and not (egg.prompt and egg.prompt.Parent and (H.promptPos(egg.prompt) - root.Position).Magnitude < 45) then
+                    egg.prompt = H.nearPrompt(root.Position) or egg.prompt
+                end
                 if egg.prompt and egg.prompt.Parent then
                     pressPrompt(egg.prompt)
                 elseif click and fireclickdetector then
@@ -936,7 +1049,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end
                 task.wait(0.15)
             end
-            return (not egg.obj.Parent) or holdingEgg()
+            return (not egg.obj.Parent) or holdingEgg() or H.carryChanged(before)
         end
 
         local DEPOSIT_WORDS = { "place", "deposit", "put", "claim", "store", "đặt", "cất", "hatch" }
@@ -999,12 +1112,22 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             state.current = egg
             state.phase = "bay tới trứng"
             setStatus(("Bay tới: %s [%s]"):format(egg.name, egg.rarity or "?"))
-            if not flyTo(egg.pos + Vector3.new(0, 3, 0)) then return end
-            if egg.obj.Parent then
-                local np = posOf(egg.obj)
-                if np and (np - egg.pos).Magnitude > 6 then
-                    flyTo(np + Vector3.new(0, 3, 0))
+            if not flyTo(H.aimPos(egg) + Vector3.new(0, 2.5, 0)) then return end
+            for _ = 1, 3 do
+                if state.stop or not egg.obj.Parent then break end
+                local np, r = H.aimPos(egg), getRoot()
+                if np and r and (r.Position - np).Magnitude > 7 then
+                    flyTo(np + Vector3.new(0, 2.5, 0))
+                else
+                    break
                 end
+            end
+            if not egg.obj.Parent then
+                setStatus("Trứng biến mất trước khi tới nơi (có người lấy trước), tìm quả khác.")
+                toast("Trứng đã mất", "Có người lấy trước, đang tìm quả khác.", "mute")
+                state.current = nil
+                state.phase = nil
+                return
             end
             state.phase = "bấm lấy trứng"
             setStatus("Đang bấm lấy trứng...")
@@ -1012,21 +1135,26 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 realSigs[egg.sig] = true
                 sigFail[egg.sig] = nil
                 cfg.FakeSigs[egg.sig] = nil
+                toast("Đã cướp được trứng", (egg.rarity or egg.name) .. " · đang bay về base")
                 goHome()
                 setStatus("Xong 1 trứng, tìm trứng tiếp...")
             elseif not state.stop then
-                blacklist[egg.obj] = tick() + 30
+                blacklist[egg.obj] = tick() + 20
                 sigFail[egg.sig] = (sigFail[egg.sig] or 0) + 1
-                if sigFail[egg.sig] >= 2 and not realSigs[egg.sig] then
+                if sigFail[egg.sig] >= 3 and not realSigs[egg.sig] then
                     cfg.FakeSigs[egg.sig] = true
-                    saveCfg()
-                    setStatus("Loại trứng này lấy không được 2 lần, đã đánh dấu là trứng trưng bày.")
+                    setStatus("Loại trứng này lấy không được 3 lần, tạm bỏ qua trong phiên này.")
                 else
-                    setStatus("Lấy không được, bỏ qua trứng này 30 giây.")
+                    setStatus("Lấy không được, bỏ qua trứng này 20 giây.")
                 end
             end
             state.current = nil
             state.phase = nil
+        end
+
+        local patrolIdx, streamIdx = 0, 0
+        function H.findEgg(list)
+            return pickBest(list, 1) or pickBest(list, 2) or pickBest(list, 3)
         end
 
         local function autoCycle()
@@ -1044,14 +1172,40 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 goHome()
                 return
             end
-            local egg = pickBest(scanEggs(true))
+            local list = scanEggs(true)
+            local egg = H.findEgg(list)
             if not egg then
-                local n = #lastScan
-                if n == 0 then
-                    setStatus(workspace.StreamingEnabled and "Chưa thấy trứng (game bật StreamingEnabled, trứng xa chưa tải)..." or "Chưa thấy trứng nào, đang chờ...")
-                else
-                    setStatus(("Có %d trứng nhưng không khớp bộ lọc / không có nút lấy."):format(n))
+                local others = {}
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= lp and p.Character then
+                        local r = p.Character:FindFirstChild("HumanoidRootPart")
+                        if r then others[#others + 1] = r.Position end
+                    end
                 end
+                -- Map chỉ tải gần mình → ép tải khu vực quanh người chơi khác rồi quét lại
+                if workspace.StreamingEnabled and #others > 0 then
+                    setStatus("Chưa thấy trứng, đang tải map quanh người chơi khác...")
+                    for _ = 1, math.min(3, #others) do
+                        streamIdx = streamIdx % #others + 1
+                        pcall(function() lp:RequestStreamAsync(others[streamIdx], 2) end)
+                    end
+                    task.wait(0.4)
+                    list = scanEggs(true)
+                    egg = H.findEgg(list)
+                end
+                -- Vẫn không có → bay tuần tra sang chỗ người chơi khác rồi quét lại
+                if not egg and cfg.Patrol and #others > 0 and not state.stop then
+                    patrolIdx = patrolIdx % #others + 1
+                    setStatus(("Không thấy trứng, bay tuần tra tới người chơi #%d..."):format(patrolIdx))
+                    flyTo(others[patrolIdx] + Vector3.new(0, 25, 0))
+                    task.wait(0.6)
+                    list = scanEggs(true)
+                    egg = H.findEgg(list)
+                end
+            end
+            if not egg then
+                setStatus(("Không có trứng lấy được. Nút quét=%d, trứng=%d, loại(base mình)=%d, loại(trưng bày)=%d"):format(
+                    scanStats.prompts or 0, #lastScan, scanStats.excludedArea or 0, scanStats.excludedDisplay or 0))
                 task.wait(1.5)
                 return
             end
@@ -1188,54 +1342,190 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         espFolder.Name = "Esp"
         espFolder.Parent = ScreenGui
 
-        -- Toast thông báo
+        -- Thông báo kiểu Blox Fruits: thẻ sáng, logo, trượt vào từ phải, thanh thời gian, vuốt để tắt
         local ToastHolder = Instance.new("Frame")
-        ToastHolder.Size = UDim2.new(0, 280, 1, -20)
-        ToastHolder.Position = UDim2.new(1, -292, 0, 10)
+        ToastHolder.Size = UDim2.new(0, 310, 1, -20)
+        ToastHolder.Position = UDim2.new(1, -322, 0, 10)
         ToastHolder.BackgroundTransparency = 1
+        ToastHolder.BorderSizePixel = 0
         ToastHolder.Parent = ScreenGui
         local toastLayout = Instance.new("UIListLayout", ToastHolder)
-        toastLayout.Padding = UDim.new(0, 6)
+        toastLayout.Padding = UDim.new(0, 8)
         toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
         toastLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
 
-        local function toast(title, body)
+        local ActiveToasts = {}
+        toast = function(title, body, kind, duration)
+            title, body = tostring(title or "Thông báo"), tostring(body or "")
+            local dur = duration or 4
+            local key = title .. "|" .. body
+            for _, rec in ipairs(ActiveToasts) do
+                if rec.key == key and rec.alive then
+                    rec.count = rec.count + 1
+                    rec.titleLbl.Text = title .. "  ×" .. rec.count
+                    rec.restart(dur)
+                    return
+                end
+            end
+            while #ActiveToasts >= 4 do
+                table.remove(ActiveToasts, 1).dismiss()
+            end
+
+            local col = Color3.fromRGB(255, 205, 40)
+            if kind == "bad" or title:lower():find("chết") or title:lower():find("lỗi") then
+                col = Color3.fromRGB(232, 78, 92)
+            elseif kind == "mute" then
+                col = Color3.fromRGB(140, 146, 160)
+            end
+
+            local wrap = Instance.new("Frame")
+            wrap.Size = UDim2.new(0, 304, 0, 0)
+            wrap.BackgroundTransparency = 1
+            wrap.BorderSizePixel = 0
+            wrap.Parent = ToastHolder
+
             local card = Instance.new("Frame")
-            card.Size = UDim2.new(1, 0, 0, 56)
-            card.BackgroundColor3 = Color3.fromRGB(20, 20, 23)
-            card.BackgroundTransparency = 0.04
+            card.Size = UDim2.new(1, 0, 0, 74)
+            card.Position = UDim2.new(0, 340, 0, 0)
+            card.BackgroundColor3 = Color3.fromRGB(238, 240, 244)
+            card.BackgroundTransparency = 0.18
             card.BorderSizePixel = 0
-            card.Parent = ToastHolder
-            Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
-            local st = Instance.new("UIStroke", card)
-            st.Color = Accent
-            st.Transparency = 0.4
-            st.Thickness = 1.2
-            local t = Instance.new("TextLabel")
-            t.Size = UDim2.new(1, -20, 0, 18)
-            t.Position = UDim2.new(0, 10, 0, 7)
-            t.BackgroundTransparency = 1
-            t.Text = title
-            t.TextColor3 = Accent
-            t.Font = Enum.Font.GothamBold
-            t.TextSize = 12
-            t.TextXAlignment = Enum.TextXAlignment.Left
-            t.Parent = card
-            local b = Instance.new("TextLabel")
-            b.Size = UDim2.new(1, -20, 0, 26)
-            b.Position = UDim2.new(0, 10, 0, 25)
-            b.BackgroundTransparency = 1
-            b.Text = body
-            b.TextColor3 = TextSub
-            b.Font = Enum.Font.Gotham
-            b.TextSize = 11
-            b.TextWrapped = true
-            b.TextXAlignment = Enum.TextXAlignment.Left
-            b.TextYAlignment = Enum.TextYAlignment.Top
-            b.Parent = card
-            task.delay(4, function()
-                if card.Parent then card:Destroy() end
+            card.Active = true
+            card.Parent = wrap
+            Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+            local cStroke = Instance.new("UIStroke", card)
+            cStroke.Color = col
+            cStroke.Transparency = 0.3
+            cStroke.Thickness = 1.2
+
+            local img = Instance.new("ImageLabel")
+            img.Size = UDim2.new(0, 46, 0, 46)
+            img.Position = UDim2.new(0, 12, 0.5, -23)
+            img.BackgroundTransparency = 1
+            img.ScaleType = Enum.ScaleType.Fit
+            img.Parent = card
+            pcall(bindLogo, img)
+
+            local tag = Instance.new("TextLabel")
+            tag.Size = UDim2.new(0, 90, 0, 12)
+            tag.Position = UDim2.new(1, -98, 0, 7)
+            tag.BackgroundTransparency = 1
+            tag.Text = "BANANA OTTER"
+            tag.TextColor3 = Color3.fromRGB(110, 116, 130)
+            tag.Font = Enum.Font.GothamBold
+            tag.TextSize = 8
+            tag.TextXAlignment = Enum.TextXAlignment.Right
+            tag.Parent = card
+
+            local titleLbl = Instance.new("TextLabel")
+            titleLbl.Size = UDim2.new(1, -150, 0, 18)
+            titleLbl.Position = UDim2.new(0, 68, 0, 8)
+            titleLbl.BackgroundTransparency = 1
+            titleLbl.Text = title
+            titleLbl.TextColor3 = Color3.fromRGB(24, 26, 32)
+            titleLbl.Font = Enum.Font.GothamBold
+            titleLbl.TextSize = 13
+            titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+            titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            titleLbl.Parent = card
+
+            local bodyLbl = Instance.new("TextLabel")
+            bodyLbl.Size = UDim2.new(1, -80, 0, 32)
+            bodyLbl.Position = UDim2.new(0, 68, 0, 28)
+            bodyLbl.BackgroundTransparency = 1
+            bodyLbl.Text = body
+            bodyLbl.TextColor3 = Color3.fromRGB(64, 68, 78)
+            bodyLbl.Font = Enum.Font.Gotham
+            bodyLbl.TextSize = 11
+            bodyLbl.TextWrapped = true
+            bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
+            bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
+            bodyLbl.Parent = card
+
+            local progBg = Instance.new("Frame")
+            progBg.Size = UDim2.new(1, -20, 0, 2)
+            progBg.Position = UDim2.new(0, 10, 1, -5)
+            progBg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+            progBg.BackgroundTransparency = 0.88
+            progBg.BorderSizePixel = 0
+            progBg.Parent = card
+            local progFill = Instance.new("Frame")
+            progFill.Size = UDim2.new(1, 0, 1, 0)
+            progFill.BackgroundColor3 = col
+            progFill.BorderSizePixel = 0
+            progFill.Parent = progBg
+
+            local rec = { key = key, count = 1, alive = true, titleLbl = titleLbl }
+            local closed, token = false, 0
+
+            local function dismiss()
+                if closed then return end
+                closed = true
+                rec.alive = false
+                for k, r in ipairs(ActiveToasts) do
+                    if r == rec then table.remove(ActiveToasts, k) break end
+                end
+                TweenService:Create(card, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+                    Position = UDim2.new(0, 340, 0, 0),
+                }):Play()
+                task.delay(0.2, function()
+                    if wrap and wrap.Parent then
+                        local c = TweenService:Create(wrap, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                            Size = UDim2.new(0, 304, 0, 0),
+                        })
+                        c:Play()
+                        c.Completed:Wait()
+                        wrap:Destroy()
+                    end
+                end)
+            end
+
+            local function startTimer(d)
+                token = token + 1
+                local my = token
+                progFill.Size = UDim2.new(1, 0, 1, 0)
+                TweenService:Create(progFill, TweenInfo.new(d, Enum.EasingStyle.Linear), {
+                    Size = UDim2.new(0, 0, 1, 0),
+                }):Play()
+                task.delay(d, function()
+                    if my == token then dismiss() end
+                end)
+            end
+
+            rec.dismiss, rec.restart = dismiss, startTimer
+            table.insert(ActiveToasts, rec)
+
+            local dragging, startX, dragX = false, 0, 0
+            local function isPointer(input)
+                return input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1
+            end
+            card.InputBegan:Connect(function(input)
+                if isPointer(input) then dragging, startX, dragX = true, input.Position.X, 0 end
             end)
+            card.InputChanged:Connect(function(input)
+                if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+                    dragX = math.max(0, input.Position.X - startX)
+                    card.Position = UDim2.new(0, dragX, 0, 0)
+                end
+            end)
+            card.InputEnded:Connect(function(input)
+                if dragging and isPointer(input) then
+                    dragging = false
+                    if dragX > 50 or dragX < 6 then
+                        dismiss()
+                    else
+                        TweenService:Create(card, TweenInfo.new(0.2, Enum.EasingStyle.Quad), { Position = UDim2.new(0, 0, 0, 0) }):Play()
+                    end
+                end
+            end)
+
+            TweenService:Create(wrap, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Size = UDim2.new(0, 304, 0, 74),
+            }):Play()
+            TweenService:Create(card, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Position = UDim2.new(0, 0, 0, 0),
+            }):Play()
+            startTimer(dur)
         end
 
         -- Nút tròn bật/tắt (luôn hiện trên màn hình)
@@ -2318,11 +2608,15 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                         if top.Parent and top.Parent ~= workspace and top.Parent:IsA("Model") then top = top.Parent end
                     end
                     if not snap[top] then
-                        local keys = {}
+                        local keys, sigs = {}, {}
                         for _, d in ipairs(top:GetDescendants()) do
-                            if d:IsA("ProximityPrompt") and #keys < 4 then keys[#keys + 1] = d.ActionText .. "|" .. d.ObjectText end
+                            if d:IsA("ProximityPrompt") and #keys < 4 then
+                                keys[#keys + 1] = d.ActionText .. "|" .. d.ObjectText
+                                local o = H.resolvePromptObj(d)
+                                if o then sigs[#sigs + 1] = H.structSig(o) end
+                            end
                         end
-                        snap[top] = { path = top:GetFullName(), cls = top.ClassName, keys = keys }
+                        snap[top] = { path = top:GetFullName(), cls = top.ClassName, keys = keys, sigs = sigs }
                     end
                 end
             end
@@ -2359,6 +2653,11 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 if not learn.on or who ~= lp then return end
                 local key = prompt.ActionText .. "|" .. prompt.ObjectText
                 cfg.LearnedPrompts[key] = true
+                if not GENERIC_ACTIONS[prompt.ActionText:lower()] then cfg.LearnedActions[prompt.ActionText] = true end
+                pcall(function()
+                    local o = H.resolvePromptObj(prompt)
+                    if o then cfg.LearnedObjSigs[H.structSig(o)] = true end
+                end)
                 saveCfg()
                 learn.log[#learn.log + 1] = "Đã học nút: " .. key .. " | " .. prompt:GetFullName()
                 toast("Đã học nút lấy", key)
@@ -2379,7 +2678,12 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                                 local gone = (not obj.Parent) or (lp.Character and obj:IsDescendantOf(lp.Character))
                                 if gone then
                                     learn.log[#learn.log + 1] = ("Trứng đã lấy: %s | %s | nút: %s"):format(info.cls, info.path, table.concat(info.keys, " ; "))
-                                    for _, k in ipairs(info.keys) do cfg.LearnedPrompts[k] = true end
+                                    for _, k in ipairs(info.keys) do
+                                        cfg.LearnedPrompts[k] = true
+                                        local act = k:match("^(.-)|")
+                                        if act and not GENERIC_ACTIONS[act:lower()] then cfg.LearnedActions[act] = true end
+                                    end
+                                    for _, sg in ipairs(info.sigs or {}) do cfg.LearnedObjSigs[sg] = true end
                                 end
                             end
                             learn.got = true
@@ -3754,6 +4058,7 @@ end
 local currentTween = nil
 local currentGoalPos = nil
 local lastTeleportTry = 0
+local travel = { final = nil, scale = 1, rubber = 0, cool = 0, start = nil, goal = nil, t0 = 0, dur = 1 }
 
 function stopTween()
     currentGoalPos = nil
@@ -3916,34 +4221,82 @@ function moveTo(targetPos, seaNum)
     local dist = (root.Position - targetPos).Magnitude
     if dist < 4.5 then
         stopTween()
+        travel.final = nil
         root.CFrame = CFrame.new(targetPos)
         root.AssemblyLinearVelocity = Vector3.zero
         return
     end
 
-    if currentTween and currentGoalPos and (currentGoalPos - targetPos).Magnitude < 4.5 then
+    -- đang bay đúng đích này thì để yên, không khởi động lại từ đầu
+    if currentTween and travel.final and (travel.final - targetPos).Magnitude < 4.5 then
+        return
+    end
+
+    -- vừa bị server kéo về → đứng yên một chút cho server chấp nhận vị trí rồi bay tiếp
+    if os.clock() < travel.cool then
+        root.AssemblyLinearVelocity = Vector3.zero
         return
     end
 
     stopTween()
-    currentGoalPos = targetPos
+    travel.final = targetPos
 
-    local speed = math.max(getgenv().NghungConfig.TweenSpeed, 120)
-    local duration = math.clamp(dist / speed, 0.05, 14)
+    -- Đường xa: bay chậm lại một chút và chia thành từng chặng ngắn.
+    -- Nếu bị kéo về thì chỉ mất 1 chặng chứ không về lại chỗ xuất phát.
+    local base = math.max(getgenv().NghungConfig.TweenSpeed, 120)
+    if dist > 2000 then base = math.min(base, 170) end
+    local speed = math.max(base * travel.scale, 80)
+    local legMax = (travel.scale < 0.7) and 400 or 700
+    local goal, legLen = targetPos, dist
+    if dist > legMax + 30 then
+        legLen = legMax
+        goal = root.Position + (targetPos - root.Position).Unit * legMax
+    end
+    local duration = math.max(legLen / speed, 0.05)
 
-    currentTween = TweenService:Create(
+    currentGoalPos = goal
+    travel.start, travel.goal, travel.t0, travel.dur = root.Position, goal, os.clock(), duration
+
+    local tw = TweenService:Create(
         root,
         TweenInfo.new(duration, Enum.EasingStyle.Linear),
-        { CFrame = CFrame.new(targetPos) }
+        { CFrame = CFrame.new(goal) }
     )
-    currentTween.Completed:Connect(function()
-        if currentGoalPos == targetPos then
+    currentTween = tw
+    tw.Completed:Connect(function(st)
+        if currentTween == tw then
             currentTween = nil
             currentGoalPos = nil
+            if st == Enum.PlaybackState.Completed then
+                travel.rubber = 0
+                travel.scale = math.min(1, travel.scale + 0.08)
+            end
         end
     end)
-    currentTween:Play()
+    tw:Play()
 end
+
+-- Phát hiện bị server kéo ngược khi đang bay: giảm tốc, cắt chặng ngắn hơn, đợi rồi bay tiếp
+RunService.Heartbeat:Connect(function()
+    if not currentTween or not travel.goal or not travel.start then return end
+    local ch = player.Character
+    local r = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not r then return end
+    local el = math.clamp((os.clock() - travel.t0) / travel.dur, 0, 1)
+    local expected = travel.start:Lerp(travel.goal, el)
+    if el > 0.08 and (r.Position - expected).Magnitude > 140 then
+        stopTween()
+        travel.rubber = travel.rubber + 1
+        travel.scale = math.max(0.5, travel.scale * 0.75)
+        travel.cool = os.clock() + 0.6
+    end
+end)
+
+player.CharacterAdded:Connect(function()
+    stopTween()
+    travel.final = nil
+    travel.cool = os.clock() + 1.5
+end)
 
 RunService.Stepped:Connect(function()
     if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit then
