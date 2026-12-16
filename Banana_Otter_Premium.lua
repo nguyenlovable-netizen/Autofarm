@@ -2761,7 +2761,9 @@ getgenv().NghungConfig = {
     AutoRandomFruit = false,
     AttackCooldown = 0.15,
     ReachRadius = 70,
-    FarmHeight = 8,
+    FarmHeight = 20,
+    HeightV2 = false,
+    AutoChest = false,
     TweenSpeed = 240,
     WeaponType = "Melee",
     BringDistance = 260,
@@ -2770,7 +2772,6 @@ getgenv().NghungConfig = {
     FruitESP = false,
     AutoStoreFruit = false,
     AttackSpeed = 2,
-    NpcOverride = {}
 }
 
 local SaveFile = "BananaOtter_Config_v1.json"
@@ -2778,7 +2779,7 @@ local SAVE_KEYS = {
     "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob",
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
-    "AttackSpeed", "NpcOverride"
+    "AttackSpeed", "AutoChest", "HeightV2"
 }
 
 local function loadSavedConfig()
@@ -2805,6 +2806,11 @@ local function loadSavedConfig()
     end
 end
 loadSavedConfig()
+do
+    local cfg = getgenv().NghungConfig
+    cfg.AutoAcceptQuest, cfg.BringMob = true, true -- đã gộp vào Auto Farm
+    if not cfg.HeightV2 then cfg.FarmHeight, cfg.HeightV2 = 20, true end
+end
 
 local lastSavedJson = nil
 local function saveConfigNow()
@@ -2845,8 +2851,8 @@ local I18N = {
         fruit_stored_title = "Đã cất trái", fruit_stored_body = "%s đã vào kho.",
         sess_time = "Thời gian chạy", sess_exp = "EXP nhận được", sess_levels = "Cấp đã tăng", sess_fruits = "Trái đã nhặt",
         farm_auto = "Tự động farm cấp", farm_quest = "Tự nhận nhiệm vụ", farm_bring = "Gom quái",
+        farm_chest = "Tự nhặt rương", tab_tp = "Dịch chuyển", tp_pick = "Chọn đảo", tp_stop = "Dừng bay", tp_going = "  Đang bay tới ", pick_weapon = "Đánh bằng: ",
         combat_speed = "Tốc độ đánh: ", speed_1 = "Thường", speed_2 = "Nhanh", speed_3 = "Siêu nhanh",
-        npc_save = "Đứng cạnh NPC rồi bấm: Lưu vị trí NPC",
         fruit_find = "Tìm và nhặt trái", fruit_random = "Tự quay trái", fruit_now = "Quay trái ngay",
         combat_fast = "Đánh nhanh", combat_reach = "Tầm đánh", combat_height = "Độ cao khi farm",
         stats_auto = "Tự cộng điểm", stats_priority = "Ưu tiên cộng",
@@ -2881,8 +2887,8 @@ local I18N = {
         fruit_stored_title = "Fruit stored", fruit_stored_body = "%s is now in your inventory.",
         sess_time = "Uptime", sess_exp = "EXP gained", sess_levels = "Levels gained", sess_fruits = "Fruits collected",
         farm_auto = "Auto Farm Level", farm_quest = "Auto Accept Quest", farm_bring = "Bring Mob",
+        farm_chest = "Auto Farm Chest", tab_tp = "Teleport", tp_pick = "Choose island", tp_stop = "Stop", tp_going = "  Flying to ", pick_weapon = "Fight with: ",
         combat_speed = "Attack speed: ", speed_1 = "Normal", speed_2 = "Fast", speed_3 = "Super fast",
-        npc_save = "Stand by quest NPC, tap: Save position",
         fruit_find = "Find Fruit", fruit_random = "Auto Random Fruit", fruit_now = "Random Fruit Now",
         combat_fast = "Fast Attack", combat_reach = "Reach Radius", combat_height = "Farm Height",
         stats_auto = "Auto Stats", stats_priority = "Stat Priority",
@@ -3365,6 +3371,36 @@ local function markQuestAcceptRequested(questName)
     questState.Status = "UNKNOWN"
 end
 
+local questLabel = nil
+local function readQuestText(obj)
+    if not obj or not obj.Parent or not obj:IsA("TextLabel") then return nil end
+    local txt = obj.ContentText
+    -- string.lower không hạ được chữ "Đ" nên so phần phía sau
+    if not (string.find(txt, "ánh bại", 1, true) or string.find(txt, "efeat", 1, true)) then return nil end
+    local cur, req = string.match(txt, "(%d+)%s*/%s*(%d+)")
+    if not cur then return nil end
+    local node = obj
+    while node and node ~= playerGui do
+        if node:IsA("GuiObject") and not node.Visible then return nil end
+        if node:IsA("LayerCollector") and not node.Enabled then return nil end
+        node = node.Parent
+    end
+    return tonumber(cur), tonumber(req)
+end
+
+local function findQuestProgress()
+    local cur, req = readQuestText(questLabel)
+    if cur then return cur, req end
+    for _, obj in ipairs(playerGui:GetDescendants()) do
+        cur, req = readQuestText(obj)
+        if cur then
+            questLabel = obj
+            return cur, req
+        end
+    end
+    return nil
+end
+
 local function evaluateQuestComplete(expectedQuestName)
     local now = os.clock()
 
@@ -3374,25 +3410,17 @@ local function evaluateQuestComplete(expectedQuestName)
         questState.HiddenSince = keepHidden
     end
 
+    local seenCur, seenReq = findQuestProgress()
     local mainGui = playerGui:FindFirstChild("Main")
     local frame = mainGui and mainGui:FindFirstChild("Quest")
-
-    local shown = frame ~= nil and frame.Visible
-    if not frame then
-        -- giao diện đổi chỗ: dò theo chữ tiến độ nhiệm vụ
-        local state, c, r = scanQuestGui()
-        if state == "PROGRESS" then
-            shown = true
-            questState.Cur, questState.Req = c, r
-        end
-    end
+    local shown = seenCur ~= nil or (frame ~= nil and frame.Visible)
 
     if shown then
         questState.HiddenSince = nil
         questState.AwaitingAcceptConfirm = false
 
-        local cur, req
-        if frame then cur, req = extractQuestProgress(frame) end
+        local cur, req = seenCur, seenReq
+        if not cur and frame then cur, req = extractQuestProgress(frame) end
         if cur then
             questState.Cur, questState.Req = cur, req
         end
@@ -4232,10 +4260,46 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
     return false, nil
 end
 
+local PORTALS = {
+    [1] = { Vector3.new(-4607, 874, -1667), Vector3.new(-7894, 5547, -380), Vector3.new(3864, 6, -1926), Vector3.new(61163, 11, 1819) },
+    [2] = { Vector3.new(-6508, 89, -132), Vector3.new(923, 126, 32852), Vector3.new(2284, 15, 905), Vector3.new(-288, 306, 598) },
+    [3] = { Vector3.new(-12463, 375, -7549), Vector3.new(5749, 611, -276), Vector3.new(-5085, 316, -3156) },
+}
+local portalFailed, portalPending = {}, nil
+
+local function tryPortal(root, targetPos, seaNum)
+    local now = os.clock()
+    if portalPending then
+        if now - portalPending.at < 1.5 then return true end
+        if (root.Position - portalPending.pos).Magnitude > 800 then
+            portalFailed[portalPending.pos] = now + 60 -- chưa mở khoá thì bay bình thường
+        end
+        portalPending = nil
+    end
+    local best, bestDist = nil, (root.Position - targetPos).Magnitude - 1500
+    for _, pos in ipairs(PORTALS[seaNum] or {}) do
+        local d = (pos - targetPos).Magnitude
+        if d < bestDist and (portalFailed[pos] or 0) < now then
+            best, bestDist = pos, d
+        end
+    end
+    local commF = getCommF()
+    if not best or not commF then return false end
+    stopTween()
+    travel.final = nil
+    portalPending = { pos = best, at = now }
+    task.spawn(function()
+        pcall(function() commF:InvokeServer("requestEntrance", best) end)
+    end)
+    return true
+end
+
 function moveTo(targetPos, seaNum)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
+
+    if seaNum and tryPortal(root, targetPos, seaNum) then return end
 
     if seaNum then
         local handled, waypoint = handleSpecialIslandTravel(targetPos, seaNum)
@@ -4327,7 +4391,7 @@ player.CharacterAdded:Connect(function()
 end)
 
 RunService.Stepped:Connect(function()
-    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit then
+    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp then
         local char = player.Character
         if char then
             for _, part in ipairs(char:GetDescendants()) do
@@ -4963,7 +5027,7 @@ local farmTab = makeTab("Farm", "tab_farm")
 local fruitTab = makeTab("Fruit", "tab_fruit")
 local combatTab = makeTab("Combat", "tab_combat")
 local statsTab = makeTab("Stats", "tab_stats")
-local sessionTab = makeTab("Session", "tab_session")
+questState.TpTab = makeTab("Teleport", "tab_tp")
 local settingsTab = makeTab("Settings", "tab_settings")
 
 local function indexOf(list, value, default)
@@ -4979,11 +5043,9 @@ makeToggle(farmTab, "farm_auto", getgenv().NghungConfig.AutoFarm, function(v)
         holdPosition()
     end
 end)
-makeToggle(farmTab, "farm_quest", getgenv().NghungConfig.AutoAcceptQuest, function(v)
-    getgenv().NghungConfig.AutoAcceptQuest = v
-end)
-makeToggle(farmTab, "farm_bring", getgenv().NghungConfig.BringMob, function(v)
-    getgenv().NghungConfig.BringMob = v
+makeToggle(farmTab, "farm_chest", getgenv().NghungConfig.AutoChest, function(v)
+    getgenv().NghungConfig.AutoChest = v
+    if not v then holdPosition() end
 end)
 
 makeToggle(fruitTab, "fruit_find", getgenv().NghungConfig.FindFruit, function(v)
@@ -5029,30 +5091,108 @@ end)
 makeCycleBtn(combatTab, "combat_height", heightOptions, indexOf(heightOptions, getgenv().NghungConfig.FarmHeight, 2), function(val)
     getgenv().NghungConfig.FarmHeight = val
 end)
-makeCycleBtn(combatTab, "combat_weapon", weaponOptions, indexOf(weaponOptions, getgenv().NghungConfig.WeaponType, 1), function(val)
-    getgenv().NghungConfig.WeaponType = val
-end, function(v)
-    return T("weapon_" .. v)
-end)
 
-makeCycleBtn(combatTab, "combat_speed", { 1, 2, 3 }, getgenv().NghungConfig.AttackSpeed, function(val)
-    getgenv().NghungConfig.AttackSpeed = val
-end, function(v)
-    return T("speed_" .. v)
-end)
-makeActionBtn(farmTab, "npc_save", AccentPurple, function()
-    local char = player.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    local key = questState.CurrentKey
-    if root and key then
-        local p = root.Position
-        getgenv().NghungConfig.NpcOverride[key] = { p.X, p.Y, p.Z }
-        saveConfigNow()
-        notifyBanner("NPC", key .. " ✓", Accent, 3)
-    else
-        notifyBanner("NPC", "Bật Auto Farm trước / Enable Auto Farm first", Accent, 3)
+local function makeList(parent, titleKey, options, key, prefix)
+    local cfg = getgenv().NghungConfig
+    local open, items = false, {}
+    local function button()
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, -2, 0, 32)
+        b.BackgroundColor3 = GlassPanel
+        b.BackgroundTransparency = 0.44
+        b.TextColor3 = TextMain
+        b.Font = Enum.Font.GothamMedium
+        b.TextSize = 12
+        b.Parent = parent
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
+        return b
     end
-end)
+    local head = button()
+    local function refresh()
+        head.Text = T(titleKey) .. T(prefix .. tostring(cfg[key])) .. (open and "  ▲" or "  ▼")
+        for i, b in ipairs(items) do
+            local chosen = cfg[key] == options[i]
+            b.Visible = open
+            b.Text = (chosen and "● " or "○ ") .. T(prefix .. tostring(options[i]))
+            b.TextColor3 = chosen and Accent or TextSub
+        end
+    end
+    for i, v in ipairs(options) do
+        items[i] = button()
+        items[i].MouseButton1Click:Connect(function()
+            cfg[key] = v
+            open = false
+            refresh()
+            saveConfigNow()
+        end)
+    end
+    head.MouseButton1Click:Connect(function()
+        open = not open
+        refresh()
+    end)
+    onLang(refresh)
+end
+makeList(farmTab, "pick_weapon", { "Melee", "Sword", "Gun", "Fruit" }, "WeaponType", "weapon_")
+makeList(farmTab, "combat_speed", { 1, 2, 3 }, "AttackSpeed", "speed_")
+
+do
+    local tab = questState.TpTab
+    local open, items = false, {}
+    local function button()
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, -2, 0, 32)
+        b.BackgroundColor3 = GlassPanel
+        b.BackgroundTransparency = 0.44
+        b.TextColor3 = TextMain
+        b.Font = Enum.Font.GothamMedium
+        b.TextSize = 12
+        b.Parent = tab
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
+        return b
+    end
+    local stop, head = button(), button()
+    local function clear()
+        for _, b in ipairs(items) do b:Destroy() end
+        items = {}
+    end
+    local function refresh()
+        stop.Text = T("tp_stop")
+        head.Text = T("tp_pick") .. (open and "  ▲" or "  ▼")
+    end
+    stop.MouseButton1Click:Connect(function()
+        questState.Tp = nil
+        holdPosition()
+    end)
+    head.MouseButton1Click:Connect(function()
+        open = not open
+        clear()
+        refresh()
+        if not open then return end
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = origin and origin:FindFirstChild("Locations")
+        local islands, seen = {}, {}
+        for _, isl in ipairs(folder and folder:GetChildren() or {}) do
+            if isl:IsA("BasePart") and isl.Name ~= "Sea" and not seen[isl.Name] then
+                seen[isl.Name] = true
+                table.insert(islands, isl)
+            end
+        end
+        table.sort(islands, function(a, b) return a.Name < b.Name end)
+        for _, isl in ipairs(islands) do
+            local name, pos = isl.Name, isl.Position
+            local b = button()
+            b.Text = name
+            b.MouseButton1Click:Connect(function()
+                questState.Tp = { name = name, pos = pos + Vector3.new(0, 60, 0) }
+                open = false
+                clear()
+                refresh()
+            end)
+            table.insert(items, b)
+        end
+    end)
+    onLang(refresh)
+end
 
 makeToggle(statsTab, "stats_auto", getgenv().NghungConfig.AutoStats, function(v)
     getgenv().NghungConfig.AutoStats = v
@@ -5063,10 +5203,10 @@ end, function(v)
     return T("stat_" .. v)
 end)
 
-local sessTimeLbl = makeInfoRow(sessionTab, "sess_time", "00:00:00")
-local sessExpLbl = makeInfoRow(sessionTab, "sess_exp", "0")
-local sessLevelLbl = makeInfoRow(sessionTab, "sess_levels", "0")
-local sessFruitLbl = makeInfoRow(sessionTab, "sess_fruits", "0")
+local sessTimeLbl = makeInfoRow(settingsTab, "sess_time", "00:00:00")
+local sessExpLbl = {} -- không hiển thị
+local sessLevelLbl = {} -- không hiển thị
+local sessFruitLbl = {} -- không hiển thị
 
 local langNames = { vi = "Tiếng Việt", en = "English" }
 makeCycleBtn(settingsTab, "set_lang", { "vi", "en" }, getgenv().NghungConfig.Language == "en" and 2 or 1, function(val)
@@ -5188,6 +5328,72 @@ local activeMobList = {}
 local primaryMob = nil
 local farmCenter = nil
 local patrolIdx, patrolRestUntil = 1, 0
+local chest = { list = {}, skip = {}, scanAt = 0, target = nil, since = 0, island = 1, islandAt = 0 }
+
+local function chestStep(seaNum)
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local now = os.clock()
+    if now - chest.scanAt > 5 then
+        chest.scanAt = now
+        chest.list = {}
+        for _, o in ipairs(workspace:GetDescendants()) do
+            if o:IsA("BasePart") and string.match(o.Name, "^Chest%d") then
+                table.insert(chest.list, o)
+            end
+        end
+    end
+    local function usable(c)
+        return c and c:IsDescendantOf(workspace) and c.CanTouch and not c:GetAttribute("IsDisabled")
+            and (chest.skip[c] or 0) < now
+    end
+    if not usable(chest.target) then
+        chest.target = nil
+        local bestD = math.huge
+        for _, c in ipairs(chest.list) do
+            if usable(c) then
+                local d = (c.Position - root.Position).Magnitude
+                if d < bestD then chest.target, bestD = c, d end
+            end
+        end
+        chest.since = 0
+    end
+    local c = chest.target
+    if c then
+        if (root.Position - c.Position).Magnitude < 8 then
+            if chest.since == 0 then chest.since = now end
+            root.CFrame = c.CFrame
+            if firetouchinterest then
+                pcall(firetouchinterest, root, c, 0)
+                pcall(firetouchinterest, root, c, 1)
+            end
+            if now - chest.since > 1.5 then chest.skip[c] = now + 300 end
+        else
+            moveTo(c.Position, seaNum)
+        end
+        return
+    end
+    -- quanh đây hết rương: bay sang đảo kế tiếp để game tải rương ở đó
+    local origin = workspace:FindFirstChild("_WorldOrigin")
+    local folder = origin and origin:FindFirstChild("Locations")
+    local islands = folder and folder:GetChildren() or {}
+    if #islands == 0 then return end
+    table.sort(islands, function(a, b) return a.Name < b.Name end)
+    local isl = islands[(chest.island - 1) % #islands + 1]
+    if not isl:IsA("BasePart") then chest.island += 1 return end
+    local goal = isl.Position + Vector3.new(0, 60, 0)
+    if (root.Position - goal).Magnitude < 150 then
+        if chest.islandAt == 0 then chest.islandAt = now end
+        if now - chest.islandAt > 6 then
+            chest.island += 1
+            chest.islandAt = 0
+        end
+        holdPosition()
+    else
+        moveTo(goal, seaNum)
+    end
+end
 local farmQuestName = nil
 
 task.spawn(function()
@@ -5253,7 +5459,24 @@ task.spawn(function()
             lastFruitSpawnScan = 0
         end
 
-        if not getgenv().NghungConfig.AutoFarm then
+        if questState.Tp then
+            activeMobList = {}
+            primaryMob = nil
+            StatusBar.Text = T("tp_going") .. questState.Tp.name
+            local char = player.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            if root and (root.Position - questState.Tp.pos).Magnitude < 30 then
+                questState.Tp = nil
+                holdPosition()
+            else
+                moveTo(questState.Tp.pos, seaNum)
+            end
+        elseif getgenv().NghungConfig.AutoChest then
+            activeMobList = {}
+            primaryMob = nil
+            StatusBar.Text = T("farm_chest")
+            chestStep(seaNum)
+        elseif not getgenv().NghungConfig.AutoFarm then
             activeMobList = {}
             primaryMob = nil
             if getgenv().NghungConfig.FindFruit then
@@ -5273,8 +5496,6 @@ task.spawn(function()
             local q = questState.Locked or freshQuest
             if q then
                 questState.CurrentKey = q.QuestName
-                local o = getgenv().NghungConfig.NpcOverride[q.QuestName]
-                if o then q.NPCPos = Vector3.new(o[1], o[2], o[3]) end
             end
             if not q then
                 activeMobList = {}
