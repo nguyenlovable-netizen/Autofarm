@@ -3037,6 +3037,19 @@ for k, v in pairs({
     hid_fix_done = "Talked 5 times to %s",
 }) do I18N.en[k] = v end
 
+for k, v in pairs({
+    hid_dump = "Dò & lưu vật thể quanh đây (gửi cho dev)",
+    hid_dump_done = "Đã lưu %d mục vào BananaOtter_HQ_dump.txt (và clipboard)",
+    hid_lap = "Đã đi hết 1 vòng các đảo, tự dừng",
+    tool_water = "Đi trên mặt nước", tool_lava = "Xoá lava (không mất máu)",
+}) do I18N.vi[k] = v end
+for k, v in pairs({
+    hid_dump = "Scan & save nearby objects (send to dev)",
+    hid_dump_done = "Saved %d entries to BananaOtter_HQ_dump.txt (and clipboard)",
+    hid_lap = "Finished one lap of the islands, stopped",
+    tool_water = "Walk on water", tool_lava = "Remove lava (no damage)",
+}) do I18N.en[k] = v end
+
 local function T(key, ...)
     local lang = I18N[getgenv().NghungConfig.Language] or I18N.vi
     local str = lang[key] or I18N.en[key] or key
@@ -5359,6 +5372,11 @@ do
     end)
     HQ.StatusLbl = makeInfoRow(farmTab, "hid_status", T("hid_st_idle"))
     HQ.StatusLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    makeActionBtn(farmTab, "hid_dump", AccentPurple, function()
+        task.spawn(function() if HQ.Dump then HQ.Dump() end end)
+    end)
+    makeToggle(farmTab, "tool_water", false, function(v) questState.WalkWater = v end)
+    makeToggle(farmTab, "tool_lava", false, function(v) questState.NoLava = v end)
 end
 
 do
@@ -6440,7 +6458,7 @@ do
     ------------------------------------------------------------------ tương tác
     -- từ khoá nguy hiểm: shop, đổi Sea, thuyền, raid… tuyệt đối không bấm tự động
     local BAD = { "dealer", "shop", "buy", "raid", "sell", "trade", "fruit", "travel", "teleport",
-        "portal", "boat", "sail", "detective", "captain" }
+        "portal", "boat", "sail", "detective", "captain", "wanted", "poster", "bounty" }
     local function isBad(...)
         for i = 1, select("#", ...) do
             local l = lower((select(i, ...)))
@@ -6515,7 +6533,7 @@ do
     end
 
     ------------------------------------------------------------------ quét vật thể ẩn
-    local PRIORITY = { "grappl", "snow", "magnet", "red", "green", "blue", "lever", "switch", "button" }
+    local PRIORITY = { "grappl", "snowball", "snow", "magnet", "lever", "switch", "rope", "rune", "monolith", "cactus", "red", "green", "blue" }
     local COOLDOWN = 90
     local fired = setmetatable({}, { __mode = "k" })
 
@@ -6559,9 +6577,11 @@ do
                         local pri = #PRIORITY + 1
                         local key = lower(label .. " " .. txt)
                         for i, w in ipairs(PRIORITY) do
-                            if string.find(key, w, 1, true) then pri = i break end
+                            if string.find(key, "%f[%a]" .. w) then pri = i break end
                         end
+                        if pri <= #PRIORITY then -- chỉ lấy vật thể có tên đúng từ khoá, không bấm lung tung
                         out[#out + 1] = { inst = d, cn = cn, pos = pos, label = label, pri = pri, dist = (pos - root.Position).Magnitude }
+                        end
                     end
                 end
             end
@@ -6618,6 +6638,44 @@ do
         return #list
     end
 
+    -- ghi lại mọi prompt / click / tool / NPC / quái trong 150 stud để gửi cho dev viết logic từng nhiệm vụ
+    function HQ.Dump()
+        local root = hrp()
+        if not root then return end
+        local lines = { ("[HQ dump] PlaceId=%d pos=%d,%d,%d"):format(game.PlaceId, root.Position.X, root.Position.Y, root.Position.Z) }
+        local function add(kind, inst, pos, extra)
+            lines[#lines + 1] = ("%s | %s%s | d=%d"):format(kind, inst:GetFullName(), extra or "", (pos - root.Position).Magnitude)
+        end
+        for _, d in ipairs(workspace:GetDescendants()) do
+            local cn = d.ClassName
+            if cn == "ProximityPrompt" or cn == "ClickDetector" or cn == "Tool" then
+                local pos
+                if cn == "Tool" then
+                    local h = d:FindFirstChild("Handle")
+                    pos = h and h.Position
+                else
+                    pos = posOf(d)
+                end
+                if pos and (pos - root.Position).Magnitude <= 150 then
+                    local ex = (cn == "ProximityPrompt") and (" | action=" .. d.ActionText .. " | object=" .. d.ObjectText) or ""
+                    add(cn, d, pos, ex)
+                end
+            end
+        end
+        for _, folderName in ipairs({ "NPCs", "Enemies" }) do
+            local folder = workspace:FindFirstChild(folderName)
+            for _, m in ipairs(folder and folder:GetChildren() or {}) do
+                local r = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+                if r and (r.Position - root.Position).Magnitude <= 200 then add(folderName, m, r.Position) end
+            end
+        end
+        local txt = table.concat(lines, "\n")
+        if writefile then pcall(writefile, "BananaOtter_HQ_dump.txt", txt) end
+        if setclipboard then pcall(setclipboard, txt) end
+        print(txt)
+        notifyBanner(T("hid_found_title"), T("hid_dump_done", #lines - 1), Accent, 6)
+    end
+
     ------------------------------------------------------------------ boss thức tỉnh
     local function ensureHaki()
         local ch = player.Character
@@ -6644,6 +6702,8 @@ do
             questState.BossPick = nil
             holdPosition()
         end
+        if HQ.Retreat and questState.Tp and questState.Tp.hq then questState.Tp = nil end
+        HQ.Retreat = false
         HQ.Picked = nil
     end
 
@@ -6659,9 +6719,26 @@ do
                         notifyBanner(T("hid_boss_title"), T("hid_boss_body", name), Accent, 4)
                         status(T("hid_st_boss", name))
                     end
-                    if questState.BossPick == nil then questState.BossPick = name end
-                    if questState.Tp and questState.Tp.hq then questState.Tp = nil end
                     ensureHaki()
+                    local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                    local r = hrp()
+                    if hum and r and hum.MaxHealth > 0 then
+                        local ratio = hum.Health / hum.MaxHealth
+                        if not HQ.Retreat and ratio < 0.35 then -- máu thấp: bay lên cao chờ hồi rồi đánh tiếp
+                            HQ.Retreat = true
+                            HQ.SafePos = r.Position + Vector3.new(0, 350, 0)
+                            if questState.BossPick == HQ.Picked then questState.BossPick = nil end
+                        elseif HQ.Retreat and ratio > 0.9 then
+                            HQ.Retreat = false
+                            if questState.Tp and questState.Tp.hq then questState.Tp = nil end
+                        end
+                    end
+                    if HQ.Retreat then
+                        if not questState.Tp then questState.Tp = { name = "Safe", pos = HQ.SafePos, hq = true } end
+                    else
+                        if questState.BossPick == nil then questState.BossPick = name end
+                        if questState.Tp and questState.Tp.hq then questState.Tp = nil end
+                    end
                 elseif HQ.Picked then
                     local name = HQ.Picked
                     releaseBoss()
@@ -6836,8 +6913,17 @@ do
                     HQ.NextStop = nil
                     visitStop(ROUTE[idx], 20)
                     HQ.Idx = idx % #ROUTE + 1
+                    HQ.Visited = HQ.Visited or {}
+                    HQ.Visited[idx] = true
+                    local n = 0
+                    for _ in pairs(HQ.Visited) do n += 1 end
+                    if n >= #ROUTE then -- hết một vòng thì dừng, không lặp vô hạn
+                        HQ.Visited = nil
+                        HQ.SetFlags(false, false, false)
+                        notifyBanner(T("hid_found_title"), T("hid_lap"), Accent, 5)
+                    end
                 elseif HQ.Master then
-                    if os.clock() - (HQ.AskedAt or 0) > 20 then askSecretMaster() end
+                    if os.clock() - (HQ.AskedAt or 0) > 120 then askSecretMaster() end
                 elseif HQ.Scan then
                     if HQ.ScanStep() == 0 then status(T("hid_st_idle")) end
                 end
@@ -6851,6 +6937,51 @@ do
     end
   end)
   if not __okHQ then warn("[BananaOtter][HiddenQuest] " .. tostring(__errHQ)) end
+end
+
+-- ═══════════ ĐI TRÊN NƯỚC · XOÁ LAVA ═══════════
+do
+  local __okWL, __errWL = pcall(function()
+    local orig = setmetatable({}, { __mode = "k" })
+    local walked = false
+    local function waterParts()
+        local out = {}
+        local map = workspace:FindFirstChild("Map")
+        for _, c in ipairs(map and map:GetChildren() or {}) do
+            if c:IsA("BasePart") and string.find(string.lower(c.Name), "waterbase", 1, true) then
+                out[#out + 1] = c
+            end
+        end
+        return out
+    end
+    task.spawn(function()
+        local lastLava = 0
+        while task.wait(1.5) do
+            if questState.WalkWater then
+                walked = true
+                for _, p in ipairs(waterParts()) do
+                    if orig[p] == nil then orig[p] = p.CanCollide end
+                    p.CanCollide = true -- mặt nước thành nền đặc: đi/chạy trên nước, không chìm
+                end
+            elseif walked then
+                walked = false
+                for _, p in ipairs(waterParts()) do
+                    if orig[p] ~= nil then p.CanCollide = orig[p] end
+                end
+            end
+            if questState.NoLava and os.clock() - lastLava > 4 then
+                lastLava = os.clock()
+                local map = workspace:FindFirstChild("Map")
+                for _, d in ipairs(map and map:GetDescendants() or {}) do
+                    if d:IsA("BasePart") and d.CanTouch and string.find(string.lower(d.Name), "lava", 1, true) then
+                        pcall(function() d.CanTouch = false end) -- lava không còn chạm được → không trừ máu
+                    end
+                end
+            end
+        end
+    end)
+  end)
+  if not __okWL then warn("[BananaOtter][WaterLava] " .. tostring(__errWL)) end
 end
 
 local function huntStep(seaNum)
