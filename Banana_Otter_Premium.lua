@@ -2862,6 +2862,7 @@ getgenv().NghungConfig = {
     EspInterval = 0.5,    -- giây giữa 2 lần cập nhật ESP (càng lớn càng nhẹ)
     FixLag = false,
     FixLagHard = false,
+    WalkSpeed = 16,
 }
 
 local SaveFile = "BananaOtter_Config_v1.json"
@@ -2870,7 +2871,7 @@ local SAVE_KEYS = {
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
     "AttackSpeed", "AutoChest", "HeightV2", "UiSize", "TweenSpeed",
-    "PlayerESP", "IslandESP", "ChestESP", "EspRange", "EspInterval", "FixLag", "FixLagHard"
+    "PlayerESP", "IslandESP", "ChestESP", "EspRange", "EspInterval", "FixLag", "FixLagHard", "WalkSpeed"
 }
 
 local function loadSavedConfig()
@@ -2948,7 +2949,7 @@ local I18N = {
         combat_fast = "Đánh nhanh", combat_reach = "Tầm đánh", combat_height = "Độ cao khi farm",
         stats_auto = "Tự cộng điểm", stats_priority = "Ưu tiên cộng",
         stat_Melee = "Cận chiến", stat_Defense = "Phòng thủ", stat_Sword = "Kiếm", stat_Gun = "Súng", ["stat_Demon Fruit"] = "Trái ác quỷ",
-        set_lang = "Ngôn ngữ", set_flyspeed = "Tốc độ bay", hdr_farm = "— FARM CẤP —", hdr_stats = "— TỰ CỘNG ĐIỂM —", hdr_weapon = "— VŨ KHÍ & ĐÁNH —", hdr_fly = "— TỐC ĐỘ BAY —", hdr_tp = "— DỊCH CHUYỂN —", hdr_fruit_find = "— TÌM & NHẶT TRÁI —", hdr_fruit_roll = "— QUAY TRÁI NGẪU NHIÊN —", set_uisize = "Cỡ bảng menu", ui_size_1 = "Nhỏ", ui_size_2 = "Vừa", ui_size_3 = "Lớn", set_notify = "Thông báo", set_version = "Phiên bản", set_author = "Tác giả", set_unload = "Tắt script",
+        set_lang = "Ngôn ngữ", set_flyspeed = "Tốc độ bay", set_runspeed = "Tốc độ chạy", hdr_run = "— TỐC ĐỘ CHẠY —", hdr_farm = "— FARM CẤP —", hdr_stats = "— TỰ CỘNG ĐIỂM —", hdr_weapon = "— VŨ KHÍ & ĐÁNH —", hdr_fly = "— TỐC ĐỘ BAY —", hdr_tp = "— DỊCH CHUYỂN —", hdr_fruit_find = "— TÌM & NHẶT TRÁI —", hdr_fruit_roll = "— QUAY TRÁI NGẪU NHIÊN —", set_uisize = "Cỡ bảng menu", ui_size_1 = "Nhỏ", ui_size_2 = "Vừa", ui_size_3 = "Lớn", set_notify = "Thông báo", set_version = "Phiên bản", set_author = "Tác giả", set_unload = "Tắt script",
         lang_changed = "Đã chuyển sang Tiếng Việt.", notify_on = "Đã bật thông báo.", notify_off = "Đã tắt thông báo.",
         status_ready = "  Sẵn sàng",
         farm_on = "Đã bật farm cấp.", farm_off = "Đã tắt farm cấp.",
@@ -2985,7 +2986,7 @@ local I18N = {
         combat_fast = "Fast Attack", combat_reach = "Reach Radius", combat_height = "Farm Height",
         stats_auto = "Auto Stats", stats_priority = "Stat Priority",
         stat_Melee = "Melee", stat_Defense = "Defense", stat_Sword = "Sword", stat_Gun = "Gun", ["stat_Demon Fruit"] = "Demon Fruit",
-        set_lang = "Language", set_flyspeed = "Fly speed", hdr_farm = "— LEVEL FARM —", hdr_stats = "— AUTO STATS —", hdr_weapon = "— WEAPON & ATTACK —", hdr_fly = "— FLY SPEED —", hdr_tp = "— TELEPORT —", hdr_fruit_find = "— FIND & COLLECT —", hdr_fruit_roll = "— RANDOM FRUIT —", set_uisize = "Menu size", ui_size_1 = "Small", ui_size_2 = "Medium", ui_size_3 = "Large", set_notify = "Notifications", set_version = "Version", set_author = "Author", set_unload = "Unload Script",
+        set_lang = "Language", set_flyspeed = "Fly speed", set_runspeed = "Run speed", hdr_run = "— RUN SPEED —", hdr_farm = "— LEVEL FARM —", hdr_stats = "— AUTO STATS —", hdr_weapon = "— WEAPON & ATTACK —", hdr_fly = "— FLY SPEED —", hdr_tp = "— TELEPORT —", hdr_fruit_find = "— FIND & COLLECT —", hdr_fruit_roll = "— RANDOM FRUIT —", set_uisize = "Menu size", ui_size_1 = "Small", ui_size_2 = "Medium", ui_size_3 = "Large", set_notify = "Notifications", set_version = "Version", set_author = "Author", set_unload = "Unload Script",
         lang_changed = "Switched to English.", notify_on = "Notifications on.", notify_off = "Notifications off.",
         status_ready = "  Ready",
         farm_on = "Level farming is on.", farm_off = "Level farming is off.",
@@ -4032,11 +4033,11 @@ local function getQuestData(level, seaNum)
         elseif level < 175 then
             return { QuestName = "SkyQuest", QuestIndex = 1,
                      Enemies = { "Sky Bandit", "Cướp Bầu Trời" },
-                     NPCPos = Vector3.new(-1315, -1, 1633), NPCVerified = true, MobPos = Vector3.new(-5092, 281, -1019) }
+                     NPCPos = Vector3.new(-5024, 794, -640), NPCName = "Sky Adventurer", MobPos = Vector3.new(-5092, 281, -1019) }
         elseif level < 190 then
             return { QuestName = "SkyQuest", QuestIndex = 2,
                      Enemies = { "Dark Master", "Bậc Thầy Bóng Tối" },
-                     NPCPos = Vector3.new(-1315, -1, 1633), NPCVerified = true, MobPos = Vector3.new(-5293, 505, -351) }
+                     NPCPos = Vector3.new(-5024, 794, -640), NPCName = "Sky Adventurer", MobPos = Vector3.new(-5293, 505, -351) }
         elseif level < 210 then
             return { QuestName = "PrisonerQuest", QuestIndex = 1,
                      Enemies = { "Prisoner", "Tù Nhân" },
@@ -5432,6 +5433,20 @@ do
         getgenv().NghungConfig.TweenSpeed = val
         saveConfigNow()
     end, function(v) return tostring(v) end)
+    questState.Header(questState.TpTab, "hdr_run")
+    local runOptions = { 16, 24, 32, 45, 60, 80, 100, 130 }
+    makeCycleBtn(questState.TpTab, "set_runspeed", runOptions, indexOf(runOptions, getgenv().NghungConfig.WalkSpeed, 1), function(val)
+        getgenv().NghungConfig.WalkSpeed = val
+        saveConfigNow()
+    end, function(v) return v == 16 and "16 (mặc định)" or tostring(v) end)
+    if questState.RunConn then questState.RunConn:Disconnect() end
+    questState.RunConn = RunService.Heartbeat:Connect(function()
+        local ws = getgenv().NghungConfig.WalkSpeed
+        if not ws or ws <= 16 then return end
+        local ch = player.Character
+        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+        if hum and hum.WalkSpeed ~= ws then hum.WalkSpeed = ws end
+    end)
     questState.Header(questState.TpTab, "hdr_tp")
 end
 
@@ -6919,17 +6934,23 @@ do
             end
             out[#out + 1] = pos
         end
-        if learned[q.QuestName] then add(learned[q.QuestName]) end
         local folder = workspace:FindFirstChild("NPCs")
-        if q.NPCVerified then
-            -- toạ độ NPC đã xác minh từ geo dump: ưu tiên số 1, snap vào model NPC thật trong 40 studs để đứng đúng chỗ
-            local snap, snapD = nil, 40
+        if q.NPCName then
+            -- NPC có tên cố định: chỉ đứng đúng NPC đó, không dùng vị trí "đã học" cũ (có thể là NPC khác)
+            learned[q.QuestName] = nil
+            local want, best, bestD = string.lower(q.NPCName), nil, math.huge
             for _, m in ipairs(folder and folder:GetChildren() or {}) do
                 local p = modelPos(m)
-                if p and (p - q.NPCPos).Magnitude < snapD then snap, snapD = p, (p - q.NPCPos).Magnitude end
+                if p and string.find(string.lower(m.Name), want, 1, true) then
+                    local d = (p - q.NPCPos).Magnitude
+                    if d < bestD then best, bestD = p, d end
+                end
             end
-            add(snap or q.NPCPos)
+            if best then add(best) end
+            add(q.NPCPos) -- chưa load NPC (StreamingEnabled) thì bay tới khu vực này trước
+            return out, best ~= nil
         end
+        if learned[q.QuestName] then add(learned[q.QuestName]) end
         if folder then
             local kw = string.gsub(string.lower(q.QuestName), "quest.*$", "")
             kw = string.gsub(kw, "%d+$", "")
@@ -6958,16 +6979,17 @@ do
         local now = os.clock()
         local c = G.cache[key]
         if c and now - c.t < 4 then return c end
+        if q.NPCName then learned[q.QuestName] = nil end
         local mob, src = spawnCluster(q.Enemies, q.MobPos, learned[q.QuestName])
         if not mob then
             if learnedMob[key] then mob, src = learnedMob[key], "learned"
             else mob, src = q.MobPos, "static" end
         end
         q.MobRef = mob -- NPC thật nằm gần chỗ quái thật, không phải gần toạ độ cứng cũ
-        local cands = npcCandidates(q)
+        local cands, npcFound = npcCandidates(q)
         local idx = ((G.pick[q.QuestName] or 1) - 1) % #cands + 1
         local npc = cands[idx]
-        c = { t = now, key = key, npc = npc, npcCount = #cands, mob = mob, mobSrc = src }
+        c = { t = now, key = key, npc = npc, npcCount = #cands, mob = mob, mobSrc = src, npcFound = npcFound }
         G.cache[key] = c
         return c
     end
@@ -6995,7 +7017,7 @@ do
                 if questState.GeoDump then pcall(questState.GeoDump, q) end
             end)
         end
-        if questState.PendingLearn == q.QuestName and questState.PendingLearnPos then
+        if questState.PendingLearn == q.QuestName and questState.PendingLearnPos and not q.NPCName then
             learned[q.QuestName] = questState.PendingLearnPos
             G.fail[q.QuestName] = 0
             questState.PendingLearn, questState.PendingLearnPos = nil, nil
@@ -7145,7 +7167,7 @@ do
             for mob, count in pairs(info.Task or {}) do
                 if count == 1 and level >= (info.LevelReq or math.huge) and alive[mob] then
                     return { QuestName = q.QuestName, QuestIndex = index, Enemies = { mob },
-                             NPCPos = q.NPCPos, NPCVerified = q.NPCVerified, MobPos = q.MobPos, Boss = alive[mob] }
+                             NPCPos = q.NPCPos, NPCName = q.NPCName, MobPos = q.MobPos, Boss = alive[mob] }
                 end
             end
         end
@@ -7455,6 +7477,12 @@ do
                 if r and (r.Position - root.Position).Magnitude <= 200 then add(folderName, m, r.Position) end
             end
         end
+        for _, d in ipairs(playerGui:GetDescendants()) do
+            if (d:IsA("TextButton") or d:IsA("TextLabel")) and d.Visible and d.Text ~= "" and #d.Text < 200
+                and not d:IsDescendantOf(ScreenGui) then
+                lines[#lines + 1] = ("GUI_%s | %s | text=%s"):format(d.ClassName, d:GetFullName(), string.gsub(d.Text, "\n", " "))
+            end
+        end
         local txt = table.concat(lines, "\n")
         if writefile then pcall(writefile, "BananaOtter_HQ_dump.txt", txt) end
         if setclipboard then pcall(setclipboard, txt) end
@@ -7613,6 +7641,45 @@ do
         return best
     end
 
+    -- bấm lựa chọn trong hộp thoại NPC (vd. "Tell me a secret, please!" / "Rumor"). Khớp theo từ khoá, có tiếng Việt;
+    -- thêm từ khoá riêng: getgenv().BO_HQWords = { "từ khoá viết thường", ... }
+    HQ.OptionWords = { "tell me a secret", "helpful secret", "rumor", "rumour", "bí mật", "tin đồn", "lời đồn", "kể cho tôi" }
+    local function pressGui(btn)
+        local fired = false
+        if getconnections then
+            for _, sig in ipairs({ "MouseButton1Click", "Activated", "MouseButton1Down", "MouseButton1Up" }) do
+                local ok, conns = pcall(function() return getconnections(btn[sig]) end)
+                if ok and conns then
+                    for _, c in ipairs(conns) do
+                        if pcall(function() c:Fire() end) then fired = true end
+                    end
+                end
+            end
+        end
+        if not fired and firesignal then
+            if pcall(firesignal, btn.MouseButton1Click) then fired = true end
+            if pcall(firesignal, btn.Activated) then fired = true end
+        end
+        return fired
+    end
+    local function clickOption(extra)
+        local words = {}
+        for _, w in ipairs(HQ.OptionWords) do words[#words + 1] = w end
+        for _, w in ipairs(getgenv().BO_HQWords or {}) do words[#words + 1] = lower(w) end
+        for _, w in ipairs(extra or {}) do words[#words + 1] = lower(w) end
+        for _, d in ipairs(playerGui:GetDescendants()) do
+            if d:IsA("TextButton") and d.Visible and d.Text ~= "" and not d:IsDescendantOf(ScreenGui) then
+                local l = lower(string.gsub(d.Text, "<[^>]+>", ""))
+                for _, w in ipairs(words) do
+                    if string.find(l, w, 1, true) and not isBad(l) and pressGui(d) then
+                        return true, d.Text
+                    end
+                end
+            end
+        end
+        return false
+    end
+
     local function askSecretMaster()
         local npc, pos = findNpcModel({ "secret master" })
         local target = pos and (pos + Vector3.new(0, 4, 0)) or islandPos({ "middle" })
@@ -7623,9 +7690,16 @@ do
         npc = findNpcModel({ "secret master" }) or npc
         if not npc then status("Secret Master ✗") return false end
         local before = textSnapshot()
-        talkTo(npc, 3)
-        task.wait(0.8)
-        local hint = readHint(before)
+        local hint
+        for attempt = 1, 3 do
+            talkTo(npc, 1)
+            task.wait(0.9)
+            local clicked = clickOption()
+            if clicked then task.wait(1.2) end
+            hint = readHint(before)
+            if hint then break end
+            npc = findNpcModel({ "secret master" }) or npc
+        end
         if hint then
             HQ.Hint = hint
             notifyBanner(T("hid_hint_title"), string.sub(hint, 1, 140), Accent, 9)
@@ -7657,7 +7731,11 @@ do
             else
                 if #stop.npcs > 0 then
                     local n2 = findNpcModel(stop.npcs)
-                    if n2 and talkTo(n2, 1) > 0 then HQ.GraceUntil = os.clock() + 12 end
+                    if n2 and talkTo(n2, 1) > 0 then
+                        task.wait(0.6)
+                        clickOption({ "rumor", "tin đồn" })
+                        HQ.GraceUntil = os.clock() + 12
+                    end
                 end
                 if HQ.Scan then HQ.ScanStep() end
                 task.wait(0.5)
@@ -8308,7 +8386,17 @@ task.spawn(function()
 
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
-                    if root and (root.Position - geo.npc).Magnitude < 10 then
+                    local atNpc = root and (root.Position - geo.npc).Magnitude < 10
+                    local npcReady = (not q.NPCName) or geo.npcFound
+                    if atNpc and not npcReady then
+                        questState.NpcWaitSince = questState.NpcWaitSince or os.clock()
+                        holdPosition()
+                        questState.Geo.cache = {} -- thử tìm lại NPC mỗi nhịp (NPC load dần khi tới gần)
+                        if os.clock() - questState.NpcWaitSince > 12 then npcReady = true end
+                    elseif not atNpc then
+                        questState.NpcWaitSince = nil
+                    end
+                    if atNpc and npcReady then
                         holdPosition()
                         local commF = getCommF()
                         -- chờ server cập nhật vị trí, thử lại mỗi 3 giây tới khi bảng nhiệm vụ hiện
