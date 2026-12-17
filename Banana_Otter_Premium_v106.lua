@@ -4551,7 +4551,9 @@ function moveTo(targetPos, seaNum)
     end
 
     -- đang bay đúng đích này thì để yên, không khởi động lại từ đầu
-    if currentTween and travel.final and (travel.final - targetPos).Magnitude < 4.5 then
+    -- đường dài thì cho phép đích lệch ~14 studs mà không khởi động lại tween (tránh giật liên tục khi quái xê dịch)
+    local keepTol = (dist > 300) and 14 or 4.5
+    if currentTween and travel.final and (travel.final - targetPos).Magnitude < keepTol then
         return
     end
 
@@ -4622,7 +4624,7 @@ player.CharacterAdded:Connect(function()
 end)
 
 RunService.Stepped:Connect(function()
-    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp or questState.Hunting then
+    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp or questState.Hunting or currentTween ~= nil then
         local char = player.Character
         if char then
             for _, part in ipairs(char:GetDescendants()) do
@@ -6748,54 +6750,53 @@ do
         return false
     end
 
-    local function collect(want, loose)
+    local function collectLive(want, loose)
         local list = {}
-        local origin = workspace:FindFirstChild("_WorldOrigin")
-        local folder = origin and origin:FindFirstChild("EnemySpawns")
-        if folder then
-            for _, sp in ipairs(folder:GetChildren()) do
-                if nameHit(want, sp.Name, loose) then
-                    local pos = modelPos(sp)
-                    if pos then list[#list + 1] = pos end
-                end
-            end
-        end
-        if #list == 0 then -- không có điểm hồi sinh khớp tên → dùng quái đang sống ngoài map
-            local en = workspace:FindFirstChild("Enemies")
-            for _, m in ipairs(en and en:GetChildren() or {}) do
-                local hum = m:FindFirstChildOfClass("Humanoid")
-                if hum and hum.Health > 0 and nameHit(want, m.Name, loose) then
-                    local pos = modelPos(m)
-                    if pos then list[#list + 1] = pos end
-                end
+        local en = workspace:FindFirstChild("Enemies")
+        for _, m in ipairs(en and en:GetChildren() or {}) do
+            local hum = m:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 and nameHit(want, m.Name, loose) then
+                local pos = modelPos(m)
+                if pos and pos.Y > -500 then list[#list + 1] = pos end
             end
         end
         return list
     end
 
+    local function collectSpawns(want, loose)
+        local list = {}
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = origin and origin:FindFirstChild("EnemySpawns")
+        for _, sp in ipairs(folder and folder:GetChildren() or {}) do
+            if nameHit(want, sp.Name, loose) then
+                local pos = modelPos(sp)
+                if pos then list[#list + 1] = pos end
+            end
+        end
+        return list
+    end
+
+    -- thứ tự neo: quái đang sống thật → điểm hồi sinh (EnemySpawns); mỗi nguồn chọn cụm GẦN NPC/đảo nhiệm vụ nhất
     local function spawnCluster(patterns, refPos, npcPos)
         local want = {}
         for _, pat in ipairs(patterns) do want[cleanName(pat)] = true end
-        local list = collect(want, false)
-        if #list == 0 then list = collect(want, true) end
+        local list, src = collectLive(want, false), "live"
+        if #list == 0 then list, src = collectSpawns(want, false), "spawn" end
+        if #list == 0 then list, src = collectLive(want, true), "live" end
+        if #list == 0 then list, src = collectSpawns(want, true), "spawn" end
         if #list == 0 then return nil end
+        local ref = npcPos -- NPC đã học là chuẩn nhất
+        if not ref then
+            local ch = player.Character
+            local r = ch and ch:FindFirstChild("HumanoidRootPart")
+            local nearest = math.huge
+            for _, pos in ipairs(list) do nearest = math.min(nearest, (pos - refPos).Magnitude) end
+            ref = (nearest <= 2500) and refPos or (r and r.Position or refPos) -- toạ độ cứng lệch xa thì lấy theo người chơi
+        end
         local seed, best = nil, math.huge
         for _, pos in ipairs(list) do
-            local d = (pos - refPos).Magnitude
+            local d = (pos - ref).Magnitude
             if d < best then seed, best = pos, d end
-        end
-        if best > 2500 then -- toạ độ cứng lệch xa (đảo đã đổi chỗ) → lấy cụm gần NPC, không có NPC thì gần người chơi
-            local ref = npcPos
-            if not ref then
-                local ch = player.Character
-                local r = ch and ch:FindFirstChild("HumanoidRootPart")
-                ref = r and r.Position or refPos
-            end
-            best = math.huge
-            for _, pos in ipairs(list) do
-                local d = (pos - ref).Magnitude
-                if d < best then seed, best = pos, d end
-            end
         end
         local sum, n = Vector3.zero, 0
         for _, pos in ipairs(list) do
@@ -6804,7 +6805,7 @@ do
                 n += 1
             end
         end
-        return sum / n
+        return sum / n, src
     end
 
     -- không biết quái ở đâu: ghé NPC nhiệm vụ trước, rồi toạ độ cũ, rồi lần lượt các đảo gần đó (mỗi chỗ 12 giây để quái kịp hồi sinh)
@@ -6815,13 +6816,14 @@ do
         local f = o and o:FindFirstChild("Locations")
         local isl = {}
         for _, l in ipairs(f and f:GetChildren() or {}) do
-            if l:IsA("BasePart") and l.Name ~= "Sea" and math.abs(l.Position.Y - origin.Y) < 1500 then
+            if l:IsA("BasePart") and l.Name ~= "Sea" and math.abs(l.Position.Y - origin.Y) < 800 then
                 local flat = Vector3.new(l.Position.X, origin.Y, l.Position.Z) -- giữ độ cao của NPC, tránh bay sát mặt biển dưới đảo
-                if (flat - origin).Magnitude > 300 then isl[#isl + 1] = flat end
+                local dist = (flat - origin).Magnitude
+                if dist > 300 and dist <= 1500 then isl[#isl + 1] = flat end -- chỉ đảo kề bên, không bay ra biển xa
             end
         end
         table.sort(isl, function(a, b) return (a - origin).Magnitude < (b - origin).Magnitude end)
-        for i = 1, math.min(#isl, 7) do pts[#pts + 1] = isl[i] end
+        for i = 1, math.min(#isl, 3) do pts[#pts + 1] = isl[i] end
         if G.sweepOrigin ~= origin then
             G.sweepOrigin, G.sweepI, G.sweepAt = origin, 1, os.clock()
         end
@@ -6870,8 +6872,7 @@ do
         local now = os.clock()
         local c = G.cache[key]
         if c and now - c.t < 4 then return c end
-        local mob = spawnCluster(q.Enemies, q.MobPos, learned[q.QuestName])
-        local src = "spawn"
+        local mob, src = spawnCluster(q.Enemies, q.MobPos, learned[q.QuestName])
         if not mob then
             if learnedMob[key] then mob, src = learnedMob[key], "learned"
             else mob, src = q.MobPos, "static" end
@@ -6899,6 +6900,15 @@ do
 
     -- gọi khi nhiệm vụ đã nhận thành công: nhớ vị trí NPC thật
     function G.onAccepted(q)
+        -- lần đầu nhận nhiệm vụ ở mỗi Sea: tự xuất toàn bộ toạ độ (đảo, NPC, điểm quái, rương) ra file + clipboard
+        local dumped = getgenv().BO_GeoDumped
+        if not dumped then dumped = {} getgenv().BO_GeoDumped = dumped end
+        if not dumped[game.PlaceId] then
+            dumped[game.PlaceId] = true
+            task.delay(4, function() -- chờ quái và NPC quanh đó tải xong
+                if questState.GeoDump then pcall(questState.GeoDump, q) end
+            end)
+        end
         if questState.PendingLearn == q.QuestName and questState.PendingLearnPos then
             learned[q.QuestName] = questState.PendingLearnPos
             G.fail[q.QuestName] = 0
@@ -6907,7 +6917,7 @@ do
     end
 
     -- xuất toạ độ thật của game (điểm hồi sinh quái, NPC, đảo, rương) để cập nhật bảng toạ độ cứng
-    function questState.GeoDump()
+    function questState.GeoDump(q)
         local lines = {}
         local function add(t) lines[#lines + 1] = t end
         local function vec(p) return string.format("Vector3.new(%d, %d, %d)", math.floor(p.X + 0.5), math.floor(p.Y + 0.5), math.floor(p.Z + 0.5)) end
@@ -6954,10 +6964,10 @@ do
             if pos then add(string.format("NPC | %s | %s", m.Name, vec(pos))) end
         end
 
-        add("-- ISLAND")
+        add("-- ISLAND (dán thẳng vào bảng IslandsData)")
         local loc = origin and origin:FindFirstChild("Locations")
         for _, isl in ipairs(loc and loc:GetChildren() or {}) do
-            if isl:IsA("BasePart") then add(string.format("ISLAND | %s | %s", isl.Name, vec(isl.Position))) end
+            if isl:IsA("BasePart") then add(string.format('{ Name = "%s", Pos = %s },', isl.Name, vec(isl.Position))) end
         end
 
         add("-- CHEST")
@@ -6969,12 +6979,24 @@ do
             end
         end
 
-        add("-- QUEST đang nhận (bảng nhiệm vụ của script)")
+        add("-- QUEST đang nhận")
         local lv = player:FindFirstChild("Data") and player.Data:FindFirstChild("Level")
         if lv then add("-- Level " .. tostring(lv.Value)) end
+        if q then
+            local npc = learned[q.QuestName]
+            add(string.format("QUEST | %s | idx %s | NPC thật %s | NPC cũ %s | mob cũ %s", q.QuestName, tostring(q.QuestIndex),
+                npc and vec(npc) or "?", vec(q.NPCPos), vec(q.MobPos)))
+            local want = {}
+            for _, pat in ipairs(q.Enemies) do want[cleanName(pat)] = true end
+            local live = collectLive(want, false)
+            for i = 1, math.min(#live, 10) do add("QUEST_MOB_LIVE | " .. vec(live[i])) end
+        end
 
         local txt = table.concat(lines, "\n")
-        if writefile then pcall(writefile, "BananaOtter_Geo_dump.txt", txt) end
+        if writefile then
+            pcall(writefile, "BananaOtter_Geo_dump.txt", txt)
+            pcall(writefile, "BananaOtter_Geo_" .. tostring(game.PlaceId) .. ".txt", txt) -- mỗi Sea một file
+        end
         if setclipboard then pcall(setclipboard, txt) end
         print(txt)
         notifyBanner(T("geo_dump"), T("geo_dump_done", #lines), Accent, 6)
@@ -8229,7 +8251,7 @@ task.spawn(function()
                     if geoBad then mobAnchor, mobRange = geo.npc, 1800 end -- toạ độ mob lệch → dò mob quanh NPC nhiệm vụ
                     local target, mobList = findEnemies(q.Enemies, mobAnchor, mobRange)
                     -- toạ độ mob chưa chắc đúng (đảo đã đổi chỗ) → có mob cùng tên đang sống ở đâu thì bay thẳng tới đó
-                    if not target and root and (geoBad or geo.mobSrc ~= "spawn") then
+                    if not target and root and (geoBad or geo.mobSrc == "learned") then
                         target, mobList = findEnemies(q.Enemies, root.Position, math.huge)
                     end
                     if q.Boss and q.Boss.Parent and q.Boss:FindFirstChild("HumanoidRootPart") then
