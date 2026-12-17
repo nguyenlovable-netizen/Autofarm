@@ -4335,6 +4335,32 @@ local function getQuestData(level, seaNum)
     return nil
 end
 
+-- Lấy tên quái + NPC từ dữ liệu của chính game (ReplicatedStorage.Quests / GuideModule)
+do
+    local raw = getQuestData
+    getQuestData = function(level, seaNum)
+        local q = raw(level, seaNum)
+        if not q then return q end
+        pcall(function()
+            local info = require(ReplicatedStorage.Quests)[q.QuestName][q.QuestIndex]
+            for mob in pairs(info.Task) do
+                if not table.find(q.Enemies, mob) then table.insert(q.Enemies, 1, mob) end
+            end
+            for key, npc in pairs(require(ReplicatedStorage.GuideModule).Data.NPCList) do
+                if table.find(npc.Levels, info.LevelReq) then
+                    local pos
+                    if typeof(key) == "CFrame" then pos = key.Position
+                    elseif key:IsA("BasePart") then pos = key.Position
+                    else pos = key:GetPivot().Position end
+                    q.NPCPos, q.NPCName, q.Exact = pos, npc.NPCName or q.NPCName, true
+                    break
+                end
+            end
+        end)
+        return q
+    end
+end
+
 local currentTween = nil
 local currentGoalPos = nil
 local lastTeleportTry = 0
@@ -4655,15 +4681,20 @@ local function isRealAliveMob(mob)
 end
 
 local function matchMobName(mob, enemyPatterns)
-    local nameLower = string.lower(mob.Name)
+    -- so khớp ĐÚNG tên (bỏ [Lv. N], số đuôi) để "Bandit" không dính "Snow Bandit"
+    local function norm(n)
+        n = string.lower(n)
+        n = string.gsub(n, "%s*%[.-%]", "")
+        n = string.gsub(n, "%s*%(.-%)", "")
+        n = string.gsub(n, "%s*%d+$", "")
+        return (string.match(n, "^%s*(.-)%s*$"))
+    end
     local hum = mob:FindFirstChildOfClass("Humanoid")
-    local dispLower = (hum and typeof(hum.DisplayName) == "string") and string.lower(hum.DisplayName) or ""
-
+    local name = norm(mob.Name)
+    local disp = (hum and typeof(hum.DisplayName) == "string") and norm(hum.DisplayName) or ""
     for _, pat in ipairs(enemyPatterns) do
-        local p = string.lower(pat)
-        if string.find(nameLower, p, 1, true) or (dispLower ~= "" and string.find(dispLower, p, 1, true)) then
-            return true
-        end
+        local p = norm(pat)
+        if name == p or disp == p then return true end
     end
     return false
 end
@@ -6461,9 +6492,7 @@ do
         if getCurrentSea() ~= 1 then return "Bạn đã qua Sea 1" end
         if data("Level") < 700 then return "Cần cấp 700 / Need level 700" end
         local door = mapPart("Ice", "Door")
-        if questState.Bosses()["Ice Admiral"] then
-            fightBoss("Ice Admiral")
-        elseif door and door.CanCollide then
+        if door and door.CanCollide then
             questState.BossPick = nil
             call("DressrosaQuestProgress", "Detective")
             task.wait(0.5)
@@ -6472,6 +6501,8 @@ do
                 hum:EquipTool(key)
                 touch(door)
             end
+        elseif questState.Bosses()["Ice Admiral"] then
+            fightBoss("Ice Admiral")
         else
             call("DressrosaQuestProgress", "Dressrosa")
             call("TravelDressrosa")
@@ -6935,6 +6966,10 @@ do
             out[#out + 1] = pos
         end
         local folder = workspace:FindFirstChild("NPCs")
+        if q.Exact then
+            learned[q.QuestName] = nil
+            return { q.NPCPos }, true
+        end
         if q.NPCName then
             -- NPC có tên cố định: chỉ đứng đúng NPC đó, không dùng vị trí "đã học" cũ (có thể là NPC khác)
             learned[q.QuestName] = nil
@@ -7167,7 +7202,7 @@ do
             for mob, count in pairs(info.Task or {}) do
                 if count == 1 and level >= (info.LevelReq or math.huge) and alive[mob] then
                     return { QuestName = q.QuestName, QuestIndex = index, Enemies = { mob },
-                             NPCPos = q.NPCPos, NPCName = q.NPCName, MobPos = q.MobPos, Boss = alive[mob] }
+                             NPCPos = q.NPCPos, NPCName = q.NPCName, Exact = q.Exact, MobPos = q.MobPos, Boss = alive[mob] }
                 end
             end
         end
@@ -8366,6 +8401,35 @@ task.spawn(function()
                     and (questState.NeedSwitch == true
                         or qStatus == "NO"
                         or (qStatus == "UNKNOWN" and questState.AwaitingAcceptConfirm))
+
+                -- bảng nhiệm vụ đang ghi quái KHÁC -> huỷ, nhận lại đúng
+                if qStatus == "YES" and os.clock() - questState.AcceptRequestedAt > 3 then
+                    pcall(function()
+                        local frame = player.PlayerGui.Main.Quest
+                        local parts = {}
+                        for _, o in ipairs(frame:GetDescendants()) do
+                            if o:IsA("TextLabel") and o.Visible then table.insert(parts, o.Text) end
+                        end
+                        local title = string.lower(table.concat(parts, " "))
+                        local best = ""
+                        local function check(name)
+                            local n = string.lower(name)
+                            if #n > #best and string.find(title, n, 1, true) then best = n end
+                        end
+                        for _, list in pairs(require(ReplicatedStorage.Quests)) do
+                            for _, info in pairs(list) do
+                                for mob in pairs(info.Task or {}) do check(mob) end
+                            end
+                        end
+                        for _, name in ipairs(q.Enemies) do check(name) end
+                        if best ~= "" then
+                            for _, name in ipairs(q.Enemies) do
+                                if string.lower(name) == best then return end
+                            end
+                            questState.NeedSwitch = true
+                        end
+                    end)
+                end
 
                 -- xong đủ số mà bảng nhiệm vụ vẫn treo quá 4 giây -> huỷ và nhận lại
                 if qStatus == "YES" and isDone then
