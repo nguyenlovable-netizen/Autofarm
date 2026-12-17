@@ -4412,6 +4412,13 @@ local function findWhirlpool()
     return c.pos, c.part
 end
 
+-- tới điểm dịch chuyển thì dừng 1 giây rồi mới kích hoạt
+local function portalDwell(now)
+    if now - (questState.DwellLast or -100) > 1 then questState.DwellAt = now end
+    questState.DwellLast = now
+    return now - questState.DwellAt >= 1
+end
+
 local function handleSpecialIslandTravel(targetPos, seaNum)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -4428,6 +4435,7 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
                 return false, portalEntrance
             else
                 holdPosition()
+                if not portalDwell(now) then return true end
                 if commF and (now - lastTeleportTry) > 1.2 then
                     lastTeleportTry = now
                     pcall(function()
@@ -4444,6 +4452,7 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
                 return false, portalExit
             else
                 holdPosition()
+                if not portalDwell(now) then return true end
                 if commF and (now - lastTeleportTry) > 1.2 then
                     lastTeleportTry = now
                     pcall(function()
@@ -4465,11 +4474,12 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
                 return true
             end
             local whirlpoolPos, whirlpoolPart = findWhirlpool()
-            whirlpoolPos = whirlpoolPos or Vector3.new(3864, 5, -1926)
+            whirlpoolPos = whirlpoolPos or Vector3.new(4079, 2, -1815)
             if (myPos - whirlpoolPos).Magnitude > 25 then
                 return false, whirlpoolPos
             else
                 holdPosition()
+                if not portalDwell(now) then return true end
                 if whirlpoolPart and firetouchinterest then
                     pcall(function()
                         firetouchinterest(root, whirlpoolPart, 0)
@@ -4493,10 +4503,14 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
                 return false, fishmanExit
             else
                 holdPosition()
+                if not portalDwell(now) then return true end
                 if commF and (now - lastTeleportTry) > 1.2 then
                     lastTeleportTry = now
                     pcall(function()
-                        commF:InvokeServer("requestEntrance", Vector3.new(3864, 6, -1926))
+                        -- thử toạ độ xoáy nước mới trước, rồi tới toạ độ cũ
+                        questState.ExitN = (questState.ExitN or 0) + 1
+                        commF:InvokeServer("requestEntrance",
+                            questState.ExitN % 2 == 1 and Vector3.new(4079, 6, -1815) or Vector3.new(3864, 6, -1926))
                     end)
                 end
                 return true
@@ -4510,6 +4524,7 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
                 return false, shipEntrance
             else
                 holdPosition()
+                if not portalDwell(now) then return true end
                 if commF and (now - lastTeleportTry) > 1.2 then
                     lastTeleportTry = now
                     pcall(function()
@@ -4526,6 +4541,7 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
                 return false, shipExit
             else
                 holdPosition()
+                if not portalDwell(now) then return true end
                 if commF and (now - lastTeleportTry) > 1.2 then
                     lastTeleportTry = now
                     pcall(function()
@@ -4554,7 +4570,7 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
 end
 
 local PORTALS = {
-    [1] = { Vector3.new(-4607, 874, -1667), Vector3.new(-7894, 5547, -380), Vector3.new(3864, 6, -1926), Vector3.new(61163, 11, 1819) },
+    [1] = { Vector3.new(-4607, 874, -1667), Vector3.new(-7894, 5547, -380), Vector3.new(4079, 6, -1815), Vector3.new(61163, 11, 1819) },
     [2] = { Vector3.new(-6508, 89, -132), Vector3.new(923, 126, 32852), Vector3.new(2284, 15, 905), Vector3.new(-288, 306, 598) },
     [3] = { Vector3.new(-12463, 375, -7549), Vector3.new(5749, 611, -276), Vector3.new(-5085, 316, -3156) },
 }
@@ -4626,16 +4642,8 @@ function moveTo(targetPos, seaNum)
     if dist > 2000 then base = math.min(base, math.max(170, base * 0.75)) end
     local speed = math.max(base * travel.scale, 80)
 
-    -- đường bay: lên độ cao an toàn → bay ngang → hạ thẳng xuống đích (không cắm xuống biển/xuyên núi)
     local function buildPath(from, to)
-        local hd = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude
-        if hd < 160 then return { to } end
-        local cruise = math.max(250, from.Y, to.Y)
-        local path = {}
-        if from.Y < cruise - 20 then table.insert(path, Vector3.new(from.X, cruise, from.Z)) end
-        if to.Y < cruise - 20 then table.insert(path, Vector3.new(to.X, cruise, to.Z)) end
-        table.insert(path, to)
-        return path
+        return { to } -- bay thẳng, không leo cao
     end
 
     -- đang bay: chỉ đổi đích, giữ nguyên vận tốc hiện tại (không khởi động lại → không giật)
