@@ -6176,13 +6176,60 @@ do
     end
     -- NPC dạy võ (tìm theo một phần tên) và tên tool khi đã sở hữu võ
     local NPC_FOR = {
-        BuyBlackLeg = { "dark step", "black leg" }, BuyElectro = { "electro" },
+        BuyBlackLeg = { "dark step", "black leg" }, BuyElectro = { "mad scientist", "electro" },
         BuyFishmanKarate = { "water kung", "fishman" }, BlackbeardReward = { "dragon claw", "sabi" },
         BuySuperhuman = { "superhuman", "martial" }, BuyDeathStep = { "death step", "phoeyu" },
         BuySharkmanKarate = { "sharkman" }, BuyElectricClaw = { "electric claw", "previous hero" },
         BuyDragonTalon = { "dragon talon", "uzoth" }, BuyGodhuman = { "godhuman", "ancient monk" },
-        BuySanguineArt = { "sanguine" },
+        BuySanguineArt = { "shafi", "sanguine" },
     }
+    -- mua võ: gọi server, chưa được thì bay tới đúng thầy dạy rồi mua lại
+    local SPOT = {
+        [1] = { BuyBlackLeg = Vector3.new(-1141, 4, 3831), BuyElectro = Vector3.new(-5024, 794, -640),
+                BuyFishmanKarate = Vector3.new(61122, 18, 1569) },
+        [2] = { BuyBlackLeg = Vector3.new(-6064, 15, -4902), BuyElectro = Vector3.new(-6064, 15, -4902),
+                BuyFishmanKarate = Vector3.new(-6064, 15, -4902), BlackbeardReward = Vector3.new(-427, 73, 1836),
+                BuySuperhuman = Vector3.new(609, 401, -5372), BuyDeathStep = Vector3.new(5667, 26, -6486),
+                BuySharkmanKarate = Vector3.new(-3054, 235, -10142) },
+        [3] = { BuyElectricClaw = Vector3.new(-13234, 331, -7625), BuyGodhuman = Vector3.new(-13234, 331, -7625),
+                BuyDragonTalon = Vector3.new(5749, 611, -276), BuySanguineArt = Vector3.new(-16547, 55, -173) },
+    }
+    function questState.BuyStyle(remote, ...)
+        local args = table.pack(remote, ...)
+        local commF = getCommF()
+        if not commF then return nil end
+        local function invoke()
+            local ok, res = pcall(function() return commF:InvokeServer(table.unpack(args, 1, args.n)) end)
+            return ok and res or nil
+        end
+        local function owned()
+            local name, bp = ({
+                BuyBlackLeg = "Black Leg", BuyElectro = "Electro", BuyFishmanKarate = "Water Kung Fu",
+                BlackbeardReward = "Dragon Claw", BuySuperhuman = "Superhuman", BuyDeathStep = "Death Step",
+                BuySharkmanKarate = "Sharkman Karate", BuyElectricClaw = "Electric Claw",
+                BuyDragonTalon = "Dragon Talon", BuyGodhuman = "Godhuman", BuySanguineArt = "Sanguine Art",
+            })[remote], player:FindFirstChild("Backpack")
+            return name and ((player.Character and player.Character:FindFirstChild(name)) or (bp and bp:FindFirstChild(name)))
+        end
+        local res = invoke()
+        task.wait(1)
+        if owned() or not NPC_FOR[remote] then return res end
+        local pos, npcName = questState.FindNpc(NPC_FOR[remote])
+        if not pos then
+            local sea = getCurrentSea()
+            local spot = SPOT[sea] and SPOT[sea][remote]
+            if not spot and sea == 3 then spot = Vector3.new(-5085, 316, -3156) end -- Castle on the Sea
+            if spot and questState.GoTo(spot, remote) then
+                task.wait(2)
+                pos, npcName = questState.FindNpc(NPC_FOR[remote])
+            end
+        end
+        if pos and questState.GoTo(pos, npcName) then
+            task.wait(0.8)
+            res = invoke()
+        end
+        return res
+    end
     local OWN_TOOL = {
         BuyBlackLeg = "Black Leg", BuyElectro = "Electro", BuyFishmanKarate = "Water Kung Fu",
         BlackbeardReward = "Dragon Claw", BuySuperhuman = "Superhuman", BuyDeathStep = "Death Step",
@@ -6235,19 +6282,11 @@ do
             local function invoke()
                 return pcall(function() return commF:InvokeServer(table.unpack(args, 1, args.n)) end)
             end
-            local ok, res = invoke()
-            local failed = (not ok) or res == nil or res == 0 or res == false
-            -- server trả 0 thường vì đứng xa NPC: bay tới NPC dạy võ rồi mua lại
-            if failed and NPC_FOR[remote] then
-                local pos, npcName = questState.FindNpc(NPC_FOR[remote])
-                if pos then
-                    b.Text = "Đang bay tới " .. npcName .. "…"
-                    notifyBanner("Shop", "Bay tới " .. npcName .. " để mua", Accent, 3)
-                    if questState.GoTo(pos, npcName) then
-                        task.wait(0.5)
-                        ok, res = invoke()
-                    end
-                end
+            local ok, res
+            if NPC_FOR[remote] then
+                ok, res = true, questState.BuyStyle(table.unpack(args, 1, args.n))
+            else
+                ok, res = invoke()
             end
             task.wait(0.8)
             local msg
@@ -6452,7 +6491,7 @@ do
             { 150000, "BuyBlackLeg" }, { 500000, "BuyElectro" }, { 750000, "BuyFishmanKarate" } }) do
             local key = v[2] .. (v[3] or "")
             if not status[key] and beli >= v[1] then
-                local res = call(table.unpack(v, 2))
+                local res = v[3] and call(table.unpack(v, 2)) or questState.BuyStyle(v[2])
                 status[key] = true
                 notifyBanner("Auto Buy", key .. ": " .. tostring(res), Accent, 3)
                 return false
@@ -6473,38 +6512,83 @@ do
         local q = call("ProQuestProgress")
         if type(q) ~= "table" then return "Game không trả tiến độ Saber" end
         if q.KilledShanks then return "Đã hạ Saber Expert" end
-        for i, pressed in ipairs(q.Plates or {}) do
-            if not pressed then
+        local function humanoid()
+            return player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+        end
+        local function hold(name)
+            local t, h = findTool(name), humanoid()
+            if t and h then h:EquipTool(t) task.wait(0.3) end
+            return t
+        end
+        local function at(pos, label)
+            questState.BossPick = nil
+            say("Saber", label)
+            return go(pos, label)
+        end
+
+        -- 1) 5 nút ở Jungle
+        for i = 1, 5 do
+            if q.Plates and not q.Plates[i] then
                 local plate = mapPart("Jungle", "QuestPlates", "Plate" .. i, "Button")
-                if not plate then return "Không thấy nút ở Jungle (game đã đổi bản đồ)" end
+                if not plate then
+                    if not at(Vector3.new(-1598, 37, 153), "B1: tới Jungle") then return false end
+                    task.wait(2)
+                    plate = mapPart("Jungle", "QuestPlates", "Plate" .. i, "Button")
+                    if not plate then return "Đã tới Jungle nhưng không thấy nút " .. i end
+                end
+                say("Saber", "B1: bấm nút " .. i .. "/5")
                 touch(plate)
                 return false
             end
         end
-        if not q.UsedTorch then
-            call("ProQuestProgress", "GetTorch")
-            task.wait(0.5)
-            call("ProQuestProgress", "DestroyTorch")
-        elseif not q.UsedCup then
-            call("ProQuestProgress", "GetCup")
-            task.wait(0.5)
-            local cup, hum = findTool("Cup"), player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-            if cup and hum then
-                hum:EquipTool(cup)
+
+        if not q.UsedTorch then -- 2) đuốc -> đốt rèm ở Desert
+            if not findTool("Torch") then
+                if not at(Vector3.new(-1610, 12, 164), "B2: lấy đuốc") then return false end
+                call("ProQuestProgress", "GetTorch")
+                task.wait(1)
+            end
+            hold("Torch")
+            if at(Vector3.new(1114, 5, 4350), "B2: đốt rèm ở Desert") then
+                call("ProQuestProgress", "DestroyTorch")
+            end
+        elseif not q.UsedCup then -- 3) cốc -> hứng nước -> đưa Sick Man
+            if not findTool("Cup") then
+                if not at(Vector3.new(1114, 5, 4350), "B3: lấy cốc") then return false end
+                call("ProQuestProgress", "GetCup")
+                task.wait(1)
+            end
+            local cup = hold("Cup")
+            if cup and at(Vector3.new(1395, 37, -1322), "B3: hứng nước, đưa Sick Man") then
                 call("ProQuestProgress", "FillCup", cup)
-                task.wait(0.5)
+                task.wait(1)
                 call("ProQuestProgress", "SickMan")
             end
-        elseif not q.TalkedSon then
-            call("ProQuestProgress", "RichSon")
-        elseif not q.KilledMob then
-            call("ProQuestProgress", "RichSon")
+        elseif not q.TalkedSon then -- 4) Rich Man
+            if at(Vector3.new(-910, 14, 4078), "B4: nói chuyện Rich Man") then
+                call("ProQuestProgress", "RichSon")
+            end
+        elseif not q.KilledMob then -- 5) Mob Leader
+            say("Saber", "B5: hạ Mob Leader")
+            if not questState.Bosses()["Mob Leader"] then
+                if go(Vector3.new(-2848, 7, 5342), "Mob Leader") then task.wait(2) end
+            end
             fightBoss("Mob Leader")
-        elseif not q.UsedRelic then
-            questState.BossPick = nil
-            call("ProQuestProgress", "RichSon")
-            call("ProQuestProgress", "PlaceRelic")
-        else
+        elseif not q.UsedRelic then -- 6) lấy Relic -> mở cửa ở Jungle
+            if not findTool("Relic") then
+                if not at(Vector3.new(-910, 14, 4078), "B6: nhận Relic") then return false end
+                call("ProQuestProgress", "RichSon")
+                task.wait(1)
+            end
+            hold("Relic")
+            if at(Vector3.new(-1405, 30, 4), "B6: đặt Relic mở cửa") then
+                call("ProQuestProgress", "PlaceRelic")
+            end
+        else -- 7) Saber Expert
+            say("Saber", "B7: hạ Saber Expert")
+            if not questState.Bosses()["Saber Expert"] then
+                if go(Vector3.new(-1461, 30, -51), "Saber Expert") then task.wait(2) end
+            end
             fightBoss("Saber Expert")
         end
         return false
@@ -6514,6 +6598,11 @@ do
         if getCurrentSea() ~= 1 then return "Bạn đã qua Sea 1" end
         if data("Level") < 700 then return "Cần cấp 700 / Need level 700" end
         local door = mapPart("Ice", "Door")
+        if not door then -- đảo tuyết chưa tải: bay tới rồi tìm lại
+            if not go(Vector3.new(1389, 87, -1298), "Frozen Village") then return false end
+            task.wait(2)
+            door = mapPart("Ice", "Door")
+        end
         if door and door.CanCollide then
             questState.BossPick = nil
             call("DressrosaQuestProgress", "Detective")
@@ -6614,7 +6703,7 @@ do
                             return ("Thiếu Fragment mua %s (%s/%s): cần đi Raid / Cursed Ship"):format(need[1], num(haveF), num(fr))
                         end
                         local res
-                        if isClaw then res = call(need[2], "DragonClaw", "2") else res = call(need[2]) end
+                        if isClaw then res = questState.BuyStyle(need[2], "DragonClaw", "2") else res = questState.BuyStyle(need[2]) end
                         task.wait(1.5)
                         if not findTool(need[1]) then
                             farmOn(false)
@@ -6679,7 +6768,7 @@ do
             end
 
             -- 5) đủ hết: mua
-            local res = call(st.remote)
+            local res = questState.BuyStyle(st.remote)
             task.wait(1.5)
             if findTool(st.name) then return "Đã mua " .. st.name end
             return ("Chưa mua được %s (server: %s). Kiểm tra chìa khoá boss / điều kiện võ"):format(st.name, tostring(res))
