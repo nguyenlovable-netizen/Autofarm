@@ -6346,11 +6346,22 @@ do
                 BuySharkmanKarate = "Sharkman Karate", BuyElectricClaw = "Electric Claw",
                 BuyDragonTalon = "Dragon Talon", BuyGodhuman = "Godhuman", BuySanguineArt = "Sanguine Art",
             })[remote], player:FindFirstChild("Backpack")
-            return name and ((player.Character and player.Character:FindFirstChild(name)) or (bp and bp:FindFirstChild(name)))
+            local alt = ({ ["Black Leg"] = "Dark Step", Electro = "Electric", ["Dragon Claw"] = "Dragon Breath" })[name]
+            for _, n in ipairs({ name or "", alt or "" }) do
+                local t = (player.Character and player.Character:FindFirstChild(n)) or (bp and bp:FindFirstChild(n))
+                if t then return t end
+            end
+            return nil
         end
         local res = invoke()
         task.wait(1)
         if owned() or not NPC_FOR[remote] then return res end
+        if remote == "BuyElectro" and questState.ElectricBolt then
+            questState.ElectricBolt() -- Update 30: cần Lightning Bolt trước
+            res = invoke()
+            task.wait(1)
+            if owned() then return res end
+        end
         local pos, npcName = questState.FindNpc(NPC_FOR[remote])
         if not pos then
             local sea = getCurrentSea()
@@ -6448,7 +6459,7 @@ do
         drop(shop, "Melee · Sea 1", function()
             return {
                 item("Black Leg — $150,000", 150000, 0, "BuyBlackLeg"),
-                item("Electro — $500,000", 500000, 0, "BuyElectro"),
+                item("Electro — $500,000 (+ Lightning Bolt)", 500000, 0, "BuyElectro"),
                 item("Fishman Karate — $750,000", 750000, 0, "BuyFishmanKarate"),
             }
         end)
@@ -6538,9 +6549,17 @@ do
         local c = player.Character
         return c and c:FindFirstChild("HumanoidRootPart")
     end
+    local ALIAS = {
+        ["Black Leg"] = "Dark Step", ["Dark Step"] = "Black Leg", Electro = "Electric", Electric = "Electro",
+        ["Dragon Claw"] = "Dragon Breath", ["Dragon Breath"] = "Dragon Claw",
+    }
     local function findTool(name)
         local bp = player:FindFirstChild("Backpack")
-        return (player.Character and player.Character:FindFirstChild(name)) or (bp and bp:FindFirstChild(name))
+        for _, n in ipairs({ name, ALIAS[name] }) do
+            local t = (player.Character and player.Character:FindFirstChild(n)) or (bp and bp:FindFirstChild(n))
+            if t then return t end
+        end
+        return nil
     end
     local function mapPart(...)
         local node = workspace:FindFirstChild("Map")
@@ -6865,13 +6884,18 @@ do
             { "Black Leg", "BuyBlackLeg", 300 }, { "Electro", "BuyElectro", 300 },
             { "Water Kung Fu", "BuyFishmanKarate", 300 }, { "Dragon Claw", "BlackbeardReward", 300 } } },
         { name = "Death Step", remote = "BuyDeathStep", sea = 2, beli = 2500000, frag = 5000, need = {
-            { "Black Leg", "BuyBlackLeg", 400 } } },
+            { "Black Leg", "BuyBlackLeg", 400 } },
+            keys = { ["Library Key"] = { boss = "Awakened Ice Admiral" } } },
         { name = "Sharkman Karate", remote = "BuySharkmanKarate", sea = 2, beli = 2500000, frag = 5000, need = {
-            { "Water Kung Fu", "BuyFishmanKarate", 400 } } },
+            { "Water Kung Fu", "BuyFishmanKarate", 400 } },
+            keys = { ["Water Key"] = { boss = "Tide Keeper" } } },
         { name = "Electric Claw", remote = "BuyElectricClaw", sea = 3, beli = 3000000, frag = 5000, need = {
             { "Electro", "BuyElectro", 400 } } },
         { name = "Dragon Talon", remote = "BuyDragonTalon", sea = 3, beli = 3000000, frag = 5000, need = {
-            { "Dragon Claw", "BlackbeardReward", 400 } } },
+            { "Dragon Claw", "BlackbeardReward", 400 } },
+            keys = { ["Fire Essence"] = { bones = true } } },
+        { name = "Sanguine Art", remote = "BuySanguineArt", sea = 3, beli = 5000000, frag = 5000, need = {},
+            mats = { ["Dark Fragment"] = 2, ["Demonic Wisp"] = 20, ["Vampire Fang"] = 20 } },
         { name = "Godhuman", remote = "BuyGodhuman", sea = 3, beli = 5000000, frag = 5000, need = {
             { "Superhuman", "BuySuperhuman", 400 }, { "Death Step", "BuyDeathStep", 400 },
             { "Sharkman Karate", "BuySharkmanKarate", 400 }, { "Electric Claw", "BuyElectricClaw", 400 },
@@ -6933,6 +6957,33 @@ do
                 end
             end
 
+            -- 1b) chìa khoá / vật phẩm đặc biệt (Library Key, Water Key, Fire Essence)
+            if st.keys then
+                local inv = {}
+                for _, it in ipairs(call("getInventory") or {}) do inv[it.Name] = it.Count end
+                for name, info in pairs(st.keys) do
+                    if (inv[name] or 0) < 1 and not findTool(name) then
+                        farmOn(false)
+                        questState.Material = nil
+                        if info.boss then
+                            if questState.Bosses()[info.boss] then
+                                questState.BossPick = info.boss
+                                say(st.name, ("Săn %s lấy %s"):format(info.boss, name))
+                                return false
+                            end
+                            return ("Cần %s (rơi từ %s). Server này chưa có boss, dùng nút Hop tìm boss"):format(name, info.boss)
+                        elseif info.bones then
+                            if (inv["Bones"] or 0) >= 50 then
+                                call("Bones", "Buy", 1, 1)
+                                task.wait(1.5)
+                                return false
+                            end
+                            return ("Cần %s: đổi 50 Bones ở Death King (Sea 3, Haunted Castle). Đang có %d Bones"):format(name, inv["Bones"] or 0)
+                        end
+                    end
+                end
+            end
+
             -- 2) nguyên liệu (Godhuman): thiếu cái nào đi săn cái đó ở sea này, sea khác thì báo
             if st.mats then
                 local have = {}
@@ -6951,7 +7002,13 @@ do
                             say(st.name, ("Farm %s: %d/%d"):format(name, got, count))
                             return false
                         end
-                        table.insert(elsewhere, ("%s %d/%d (%s)"):format(name, got, count, seasWithMaterial(name)))
+                        if name == "Dark Fragment" and questState.Bosses()["Darkbeard"] then
+                            farmOn(false)
+                            questState.Material, questState.BossPick = nil, "Darkbeard"
+                            say(st.name, ("Săn Darkbeard lấy Dark Fragment: %d/%d"):format(got, count))
+                            return false
+                        end
+                        table.insert(elsewhere, ("%s %d/%d (%s)"):format(name, got, count, name == "Dark Fragment" and "Darkbeard, Sea 2" or seasWithMaterial(name)))
                     end
                 end
                 if #elsewhere > 0 then
@@ -7366,12 +7423,7 @@ do
         -- lần đầu nhận nhiệm vụ ở mỗi Sea: tự xuất toàn bộ toạ độ (đảo, NPC, điểm quái, rương) ra file + clipboard
         local dumped = getgenv().BO_GeoDumped
         if not dumped then dumped = {} getgenv().BO_GeoDumped = dumped end
-        if not dumped[game.PlaceId] then
-            dumped[game.PlaceId] = true
-            task.delay(4, function() -- chờ quái và NPC quanh đó tải xong
-                if questState.GeoDump then pcall(questState.GeoDump, q) end
-            end)
-        end
+        -- (đã tắt tự xuất toạ độ: chỉ xuất khi bạn bấm nút "Xuất toạ độ game")
         if questState.PendingLearn == q.QuestName and questState.PendingLearnPos and not q.NPCName then
             learned[q.QuestName] = questState.PendingLearnPos
             G.fail[q.QuestName] = 0
@@ -7462,7 +7514,6 @@ do
         end
         if setclipboard then pcall(setclipboard, txt) end
         print(txt)
-        notifyBanner(T("geo_dump"), T("geo_dump_done", #lines), Accent, 6)
     end
 end
 
@@ -7472,7 +7523,7 @@ local farmCenter = nil
 local patrolIdx, patrolRestUntil = 1, 0
 do
     local extra = { "Saber Expert", "The Saw", "Greybeard", "Mob Leader", "Don Swan", "Cursed Captain", "Darkbeard", "Order",
-        "Soul Reaper", "rip_indra", "Dough King", "Cake Prince", "Longma" }
+        "Soul Reaper", "rip_indra", "Dough King", "Cake Prince", "Longma", "Awakened Ice Admiral", "Tide Keeper" }
     local quests
     local function questModule()
         if quests == nil then
@@ -7839,7 +7890,6 @@ do
         if writefile then pcall(writefile, "BananaOtter_HQ_dump.txt", txt) end
         if setclipboard then pcall(setclipboard, txt) end
         print(txt)
-        notifyBanner(T("hid_found_title"), T("hid_dump_done", #lines - 1), Accent, 6)
     end
 
     ------------------------------------------------------------------ boss thức tỉnh
@@ -8030,6 +8080,124 @@ do
             end
         end
         return false
+    end
+
+    -- Electric (Update 30): Mad Scientist đòi 1 Lightning Bolt, lấy bằng cách đập mây sét đang nhấp nháy ở Skylands
+    local cloudCache = { at = -100, list = {} }
+    local function findStormCloud()
+        local root = hrp()
+        if not root then return nil end
+        if os.clock() - cloudCache.at > 4 then
+            cloudCache.at = os.clock()
+            cloudCache.list = {}
+            pcall(function()
+                for _, o in ipairs(workspace:GetDescendants()) do
+                    local n = lower(o.Name)
+                    if (o:IsA("BasePart") or o:IsA("Model")) and string.find(n, "cloud", 1, true)
+                        and not o:FindFirstAncestor("Enemies") and not o:FindFirstAncestor("Characters") then
+                        local flashing = string.find(n, "storm", 1, true) or string.find(n, "lightning", 1, true)
+                            or string.find(n, "flash", 1, true) or string.find(n, "bolt", 1, true)
+                        if not flashing then
+                            for _, d in ipairs(o:GetDescendants()) do
+                                local dn = lower(d.Name)
+                                if string.find(dn, "lightning", 1, true) or string.find(dn, "bolt", 1, true)
+                                    or string.find(dn, "flash", 1, true) then flashing = true break end
+                            end
+                        end
+                        if flashing then
+                            local part = o:IsA("BasePart") and o or o.PrimaryPart or o:FindFirstChildWhichIsA("BasePart", true)
+                            if part then table.insert(cloudCache.list, part) end
+                        end
+                    end
+                end
+            end)
+        end
+        local best, bd
+        for _, part in ipairs(cloudCache.list) do
+            if part.Parent then
+                local d = (part.Position - root.Position).Magnitude
+                if not bd or d < bd then best, bd = part, d end
+            end
+        end
+        return best
+    end
+
+    function questState.ElectricBolt()
+        if questState.BoltBusy then return end
+        questState.BoltBusy = true
+        local ok, err = pcall(function()
+            local function bolts()
+                local n = 0
+                local ok2, inv = pcall(function() return getCommF():InvokeServer("getInventory") end)
+                if ok2 and type(inv) == "table" then
+                    for _, it in ipairs(inv) do
+                        if it.Name == "Lightning Bolt" then n = it.Count or 1 end
+                    end
+                end
+                return n
+            end
+            local function talk()
+                local pos = questState.FindNpc({ "mad scientist" }) or Vector3.new(-5024, 794, -640)
+                if not questState.GoTo(pos, "Mad Scientist") then return false end
+                task.wait(0.8)
+                local npc = findNpcModel({ "mad scientist" })
+                if not npc then return false end
+                for _, d in ipairs(npc:GetDescendants()) do
+                    if d.ClassName == "ProximityPrompt" then firePrompt(d)
+                    elseif d.ClassName == "ClickDetector" and fireclickdetector then pcall(fireclickdetector, d) end
+                end
+                task.wait(1)
+                clickOption({ "get you one", "i'll get you one", "lightning", "tia sét", "sẽ lấy" })
+                task.wait(0.8)
+                return true
+            end
+
+            if bolts() < 1 then
+                notifyBanner("Electric", "Nhận việc Lightning Bolt từ Mad Scientist", Accent, 4)
+                talk()
+                local t0, nothing = os.clock(), 0
+                while bolts() < 1 and os.clock() - t0 < 240 and not unloaded do
+                    local cloud = findStormCloud()
+                    if not cloud then
+                        nothing += 1
+                        if nothing == 1 then
+                            notifyBanner("Electric", "Đang tìm mây sét nhấp nháy quanh Skylands", Accent, 4)
+                        end
+                        -- bay vòng quanh Skylands phía dưới để mây tải ra
+                        local ang = nothing * 0.9
+                        questState.GoTo(Vector3.new(-4900 + math.cos(ang) * 700, 760, -700 + math.sin(ang) * 700), "Skylands")
+                    else
+                        local root = hrp()
+                        questState.GoTo(cloud.Position + Vector3.new(0, 2, 7), "Storm Cloud")
+                        for _ = 1, 20 do
+                            if bolts() > 0 or not cloud.Parent or not root then break end
+                            pcall(function()
+                                local tool = equipWeapon(getgenv().NghungConfig.WeaponType)
+                                if tool then
+                                    tool:Activate()
+                                    local click = tool:FindFirstChild("LeftClickRemote")
+                                    if click then click:FireServer((cloud.Position - root.Position).Unit, 1) end
+                                end
+                                if firetouchinterest then
+                                    firetouchinterest(root, cloud, 0)
+                                    firetouchinterest(root, cloud, 1)
+                                end
+                            end)
+                            task.wait(0.35)
+                        end
+                    end
+                    task.wait(0.3)
+                end
+            end
+            if bolts() >= 1 then
+                notifyBanner("Electric", "Đã có Lightning Bolt, đưa cho Mad Scientist", Accent, 4)
+                talk()
+            else
+                notifyBanner("Electric", "Chưa lấy được Lightning Bolt. Đứng gần mây sét ở Skylands bấm 'Dò vật thể' rồi gửi mình", Accent, 8)
+            end
+        end)
+        questState.BoltBusy = false
+        if not ok then warn("[BananaOtter][Electric] " .. tostring(err)) end
     end
 
     local function askSecretMaster()
@@ -8870,7 +9038,7 @@ task.spawn(function()
                         activeMobList = {}
                         farmCenter = nil
                         local centerPos = mobAnchor
-                        local patrolR, patrolH = 110, getgenv().NghungConfig.FarmHeight + 12
+                        local patrolR, patrolH = 110, getgenv().NghungConfig.FarmHeight
                         if geoBad then
                             patrolR = 200
                             local sp = questState.Geo.sweepPos(geo.npc, q.MobPos)
