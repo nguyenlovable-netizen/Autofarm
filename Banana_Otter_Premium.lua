@@ -2839,6 +2839,7 @@ getgenv().NghungConfig = {
     StatAmount = 3,
     FastAttack = true,
     AutoClick = false,
+    HopBoss = "",
     BringMob = true,
     FindFruit = false,
     AutoRandomFruit = false,
@@ -2868,7 +2869,7 @@ getgenv().NghungConfig = {
 
 local SaveFile = "BananaOtter_Config_v1.json"
 local SAVE_KEYS = {
-    "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick",
+    "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick", "HopBoss",
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
     "AttackSpeed", "AutoChest", "HeightV2", "UiSize", "TweenSpeed",
@@ -3103,11 +3104,13 @@ local function applyLanguage()
 end
 
 local function getCurrentSea()
-    local id = game.PlaceId
-    if id == 2753915549 then return 1, "Sea 1"
-    elseif id == 4442272183 then return 2, "Sea 2"
-    elseif id == 7449423635 then return 3, "Sea 3" end
-    return 1, "Sea 1"
+    local map = tostring(workspace:GetAttribute("MAP") or "")
+    local n = tonumber(string.match(map, "^Sea(%d)$"))
+    if not n then
+        n = ({ [2753915549] = 1, [85211729168715] = 1, [4442272183] = 2, [79091703265657] = 2,
+               [7449423635] = 3, [100117331123089] = 3 })[game.PlaceId] or 1
+    end
+    return n, "Sea " .. n
 end
 
 local function getLevel()
@@ -3867,7 +3870,7 @@ local function tryRandomFruit()
     local success, got, res, ok = attempt()
     if not success then
         -- thường là đứng xa NPC "Cousin": bay tới rồi quay lại
-        local pos, npcName = questState.FindNpc({ "cousin" })
+        local pos, npcName = questState.FindNpc({ "gacha", "cousin" })
         if pos then
             if questState.GoTo(pos, npcName) then
                 success, got, res, ok = attempt()
@@ -5427,7 +5430,7 @@ do
     local HQ = questState.Hidden
     local setChain, setMaster, setBoss, setScan
     local function sea1Only(v)
-        if v and game.PlaceId ~= 2753915549 then
+        if v and (getCurrentSea()) ~= 1 then
             HQ.SeaNotice()
             return false
         end
@@ -6476,6 +6479,78 @@ do
         return false
     end
 
+    -- Hop tìm boss: nhảy server tới khi có đúng boss đã chọn
+    do
+        local cfg = getgenv().NghungConfig
+        local list = ({
+            { "Saber Expert", "Mob Leader", "The Saw", "Greybeard" },
+            { "Don Swan", "Cursed Captain", "Darkbeard", "Order" },
+            { "rip_indra", "Dough King", "Cake Prince", "Soul Reaper", "Longma" },
+        })[(getCurrentSea())]
+        local idx = table.find(list, cfg.HopBoss) or 1
+        local running, toggle = false, nil
+
+        local function hop()
+            local http, ts = game:GetService("HttpService"), game:GetService("TeleportService")
+            local ok, data = pcall(function()
+                return http:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/" .. game.PlaceId
+                    .. "/servers/Public?sortOrder=Desc&excludeFullGames=true&limit=100"))
+            end)
+            if not ok or type(data) ~= "table" or not data.data then return false end
+            local seen = {}
+            pcall(function() seen = http:JSONDecode(readfile("BananaOtter_hop.json")) end)
+            if #seen > 60 then seen = {} end
+            local pool = {}
+            for _, sv in ipairs(data.data) do
+                if sv.id ~= game.JobId and sv.playing < sv.maxPlayers and not table.find(seen, sv.id) then
+                    table.insert(pool, sv.id)
+                end
+            end
+            if #pool == 0 then return false end
+            local id = pool[math.random(#pool)]
+            table.insert(seen, id)
+            pcall(function() writefile("BananaOtter_hop.json", http:JSONEncode(seen)) end)
+            return (pcall(function() ts:TeleportToPlaceInstance(game.PlaceId, id, player) end))
+        end
+
+        local function stop()
+            running, cfg.HopBoss = false, ""
+            toggle.Text = "Bắt đầu Hop tìm boss"
+            pcall(saveConfigNow)
+        end
+
+        local function start()
+            running, cfg.HopBoss = true, list[idx]
+            toggle.Text = "Đang Hop tìm " .. list[idx] .. " (bấm để dừng)"
+            pcall(saveConfigNow)
+            task.spawn(function()
+                local want = list[idx]
+                task.wait(10) -- chờ server tải boss
+                while running and cfg.HopBoss == want and not unloaded do
+                    if questState.Bosses()[want] then
+                        stop()
+                        questState.Material, questState.BossPick = nil, want
+                        notifyBanner("Hop", "Đã thấy " .. want .. ", đang tới đánh", Accent, 8)
+                        return
+                    end
+                    notifyBanner("Hop", "Không có " .. want .. ", đang đổi server", Accent, 4)
+                    if not hop() then notifyBanner("Hop", "Chưa lấy được server, thử lại", Accent, 4) end
+                    task.wait(12)
+                end
+            end)
+        end
+
+        btn(questState.HuntTab, "Boss cần Hop: " .. list[idx], function(b)
+            if running then stop() end
+            idx = idx % #list + 1
+            b.Text = "Boss cần Hop: " .. list[idx]
+        end)
+        toggle = btn(questState.HuntTab, "Bắt đầu Hop tìm boss", function()
+            if running then stop() else start() end
+        end)
+        if cfg.HopBoss ~= "" and table.find(list, cfg.HopBoss) then start() end
+    end
+
     btn(questState.HuntTab, "Auto Farm Nearest: OFF", function(b)
         local r = myRoot()
         questState.Nearest = (not questState.Nearest and r) and r.Position or nil
@@ -7351,7 +7426,7 @@ do
     local SEA1_ID = 2753915549
     local Plrs = game:GetService("Players")
 
-    local function onSea1() return game.PlaceId == SEA1_ID end
+    local function onSea1() return (getCurrentSea()) == 1 end
     local function lower(s) return string.lower(tostring(s or "")) end
     local function hrp()
         local c = player.Character
@@ -7371,9 +7446,6 @@ do
         if HQ.LastSeaNotice and now - HQ.LastSeaNotice < 3 then return end
         HQ.LastSeaNotice = now
         local msg = "Sea này chưa hỗ trợ nhiệm vụ ẩn mới! Vui lòng quay về Sea 1 để sử dụng."
-        pcall(function()
-            StarterGui:SetCore("SendNotification", { Title = "Banana Otter", Text = msg, Duration = 8 })
-        end)
         notifyBanner("Banana Otter", msg, Color3.fromRGB(255, 112, 125), 8, true)
         status(T("hid_st_sea"))
     end
@@ -8682,12 +8754,34 @@ task.spawn(function()
                                 patrolIdx = 1
                             end
                         end
+                        do -- tâm và bán kính theo các điểm hồi sinh của đúng loại quái
+                            local origin = workspace:FindFirstChild("_WorldOrigin")
+                            local folder = origin and origin:FindFirstChild("EnemySpawns")
+                            local spots, sum = {}, Vector3.new()
+                            for _, sp in ipairs(folder and folder:GetChildren() or {}) do
+                                local n = string.lower((sp.Name:gsub("%s*%[.-%]", ""):gsub("%s*%d+$", "")))
+                                for _, e in ipairs(q.Enemies) do
+                                    if n == string.lower(e) and sp:IsA("BasePart")
+                                        and (sp.Position - centerPos).Magnitude < 600 then
+                                        table.insert(spots, sp.Position)
+                                        sum += sp.Position
+                                        break
+                                    end
+                                end
+                            end
+                            if #spots > 0 then
+                                centerPos, patrolR = sum / #spots, 60
+                                for _, p in ipairs(spots) do
+                                    patrolR = math.max(patrolR, (p - centerPos).Magnitude + 25)
+                                end
+                            end
+                        end
                         if root and (root.Position - centerPos).Magnitude > patrolR + 120 then
                             StatusBar.Text = T("status_goto", q.Enemies[1], stateTag, fruitListText)
                             moveTo(centerPos + Vector3.new(patrolR, patrolH, patrolR), seaNum)
                         else
                             -- đi tuần 4 góc hình vuông, nghỉ 0.75s ở mỗi góc
-                            local corners = { {1, 1}, {-1, 1}, {-1, -1}, {1, -1} }
+                            local corners = { {0, 1}, {-0.87, -0.5}, {0.87, -0.5} } -- tam giác
                             local function corner(i)
                                 return centerPos + Vector3.new(corners[i][1] * patrolR, patrolH, corners[i][2] * patrolR)
                             end
@@ -8695,7 +8789,7 @@ task.spawn(function()
                                 if root and (root.Position - corner(patrolIdx)).Magnitude < 6 then
                                     holdPosition()
                                     patrolRestUntil = os.clock() + 0.75
-                                    patrolIdx = patrolIdx % 4 + 1
+                                    patrolIdx = patrolIdx % 3 + 1
                                 else
                                     moveTo(corner(patrolIdx), seaNum)
                                 end
