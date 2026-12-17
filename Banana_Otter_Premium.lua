@@ -2855,6 +2855,13 @@ getgenv().NghungConfig = {
     AutoStoreFruit = false,
     AttackSpeed = 2,
     UiSize = 2,
+    PlayerESP = false,
+    IslandESP = false,
+    ChestESP = false,
+    EspRange = 3000,      -- 0 = không giới hạn khoảng cách
+    EspInterval = 0.5,    -- giây giữa 2 lần cập nhật ESP (càng lớn càng nhẹ)
+    FixLag = false,
+    FixLagHard = false,
 }
 
 local SaveFile = "BananaOtter_Config_v1.json"
@@ -2862,7 +2869,8 @@ local SAVE_KEYS = {
     "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob",
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
-    "AttackSpeed", "AutoChest", "HeightV2", "UiSize", "TweenSpeed"
+    "AttackSpeed", "AutoChest", "HeightV2", "UiSize", "TweenSpeed",
+    "PlayerESP", "IslandESP", "ChestESP", "EspRange", "EspInterval", "FixLag", "FixLagHard"
 }
 
 local function loadSavedConfig()
@@ -3042,12 +3050,29 @@ for k, v in pairs({
     hid_dump_done = "Đã lưu %d mục vào BananaOtter_HQ_dump.txt (và clipboard)",
     hid_lap = "Đã đi hết 1 vòng các đảo, tự dừng",
     tool_water = "Đi trên mặt nước", tool_lava = "Xoá lava (không mất máu)",
+    geo_dump = "Xuất toạ độ game (gửi cho dev)", geo_dump_done = "Đã lưu %d dòng vào BananaOtter_Geo_dump.txt (và clipboard)",
 }) do I18N.vi[k] = v end
 for k, v in pairs({
     hid_dump = "Scan & save nearby objects (send to dev)",
     hid_dump_done = "Saved %d entries to BananaOtter_HQ_dump.txt (and clipboard)",
     hid_lap = "Finished one lap of the islands, stopped",
     tool_water = "Walk on water", tool_lava = "Remove lava (no damage)",
+    geo_dump = "Export game coordinates (send to dev)", geo_dump_done = "Saved %d lines to BananaOtter_Geo_dump.txt (and clipboard)",
+}) do I18N.en[k] = v end
+
+for k, v in pairs({
+    tab_esp = "ESP", hdr_esp = "— ESP —", hdr_lag = "— FIX LAG —",
+    esp_player = "ESP người chơi", esp_island = "ESP đảo", esp_chest = "ESP rương",
+    esp_range = "Tầm ESP (người chơi, rương)", esp_speed = "Tốc độ cập nhật ESP",
+    lag_fix = "Fix lag (giảm đồ hoạ, tắt hiệu ứng)", lag_hard = "Fix lag mạnh (bỏ texture)",
+    farm_fb_tag = " • dò theo NPC",
+}) do I18N.vi[k] = v end
+for k, v in pairs({
+    tab_esp = "ESP", hdr_esp = "— ESP —", hdr_lag = "— FIX LAG —",
+    esp_player = "Player ESP", esp_island = "Island ESP", esp_chest = "Chest ESP",
+    esp_range = "ESP range (players, chests)", esp_speed = "ESP update speed",
+    lag_fix = "Fix lag (lower graphics, no effects)", lag_hard = "Hard fix lag (remove textures)",
+    farm_fb_tag = " • searching via NPC",
 }) do I18N.en[k] = v end
 
 local function T(key, ...)
@@ -4005,7 +4030,7 @@ local function getQuestData(level, seaNum)
         elseif level < 175 then
             return { QuestName = "SkyQuest", QuestIndex = 1,
                      Enemies = { "Sky Bandit", "Cướp Bầu Trời" },
-                     NPCPos = Vector3.new(-4839, 718, -2619), MobPos = Vector3.new(-4953, 296, -2899) }
+                     NPCPos = Vector3.new(-4839, 718, -2619), MobPos = Vector3.new(-4955, 365, -2908) }
         elseif level < 190 then
             return { QuestName = "SkyQuest", QuestIndex = 2,
                      Enemies = { "Dark Master", "Bậc Thầy Bóng Tối" },
@@ -4143,11 +4168,11 @@ local function getQuestData(level, seaNum)
         elseif level < 1375 then
             return { QuestName = "FrostQuest", QuestIndex = 1,
                      Enemies = { "Arctic Warrior", "Chiến Binh Bắc Cực" },
-                     NPCPos = Vector3.new(5667, 26, -6486), MobPos = Vector3.new(5966, 77, -6179) }
+                     NPCPos = Vector3.new(5667, 26, -6486), MobPos = Vector3.new(5935, 77, -6472) }
         elseif level < 1425 then
             return { QuestName = "FrostQuest", QuestIndex = 2,
                      Enemies = { "Snow Lurker", "Kẻ Rình Rập Tuyết" },
-                     NPCPos = Vector3.new(5667, 26, -6486), MobPos = Vector3.new(5407, 69, -6880) }
+                     NPCPos = Vector3.new(5667, 26, -6486), MobPos = Vector3.new(5628, 58, -6618) }
         elseif level < 1450 then
             return { QuestName = "ForgottenQuest", QuestIndex = 1,
                      Enemies = { "Sea Soldier", "Lính Biển" },
@@ -4495,9 +4520,19 @@ function moveTo(targetPos, seaNum)
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
 
-    if seaNum and tryPortal(root, targetPos, seaNum) then return end
+    -- đang ở tít trên cao (không gian, Y > 3500) mà đích nằm thấp: cổng thoát hay bị kẹt/đổi chỗ sau update
+    -- → sau 6 giây thì bỏ cổng, bay thẳng xuống đích
+    local inSpace = root.Position.Y > 3500 and targetPos.Y < 3000
+    if inSpace then
+        travel.spaceSince = travel.spaceSince or os.clock()
+    else
+        travel.spaceSince = nil
+    end
+    local skipPortal = inSpace and (os.clock() - travel.spaceSince) > 6
 
-    if seaNum then
+    if seaNum and not skipPortal and tryPortal(root, targetPos, seaNum) then return end
+
+    if seaNum and not skipPortal then
         local handled, waypoint = handleSpecialIslandTravel(targetPos, seaNum)
         if handled then
             return
@@ -4516,7 +4551,9 @@ function moveTo(targetPos, seaNum)
     end
 
     -- đang bay đúng đích này thì để yên, không khởi động lại từ đầu
-    if currentTween and travel.final and (travel.final - targetPos).Magnitude < 4.5 then
+    -- đường dài thì cho phép đích lệch ~14 studs mà không khởi động lại tween (tránh giật liên tục khi quái xê dịch)
+    local keepTol = (dist > 300) and 14 or 4.5
+    if currentTween and travel.final and (travel.final - targetPos).Magnitude < keepTol then
         return
     end
 
@@ -4587,7 +4624,7 @@ player.CharacterAdded:Connect(function()
 end)
 
 RunService.Stepped:Connect(function()
-    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp or questState.Hunting then
+    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp or questState.Hunting or currentTween ~= nil then
         local char = player.Character
         if char then
             for _, part in ipairs(char:GetDescendants()) do
@@ -4641,7 +4678,7 @@ local function isBossMob(mob, enemyPatterns)
     return false
 end
 
-local function findEnemies(enemyPatterns, areaAnchorPos)
+local function findEnemies(enemyPatterns, areaAnchorPos, maxRange)
     local enemies = workspace:FindFirstChild("Enemies")
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -4654,7 +4691,7 @@ local function findEnemies(enemyPatterns, areaAnchorPos)
     for _, mob in ipairs(enemies:GetChildren()) do
         if isRealAliveMob(mob) and matchMobName(mob, enemyPatterns) and not isBossMob(mob, enemyPatterns) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
-            if (mRoot.Position - referencePos).Magnitude <= 900 then
+            if (mRoot.Position - referencePos).Magnitude <= (maxRange or 900) then
                 table.insert(list, mob)
                 local d = (root.Position - mRoot.Position).Magnitude
                 if d < closestDist then
@@ -4878,7 +4915,7 @@ local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, -96, 1, 0)
 Title.Position = UDim2.new(0, 24, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "Banana Otter by Nghung Dev - v1.0.2 [Premium]"
+Title.Text = "Banana Otter by Nghung Dev - v1.0.3 [Premium]"
 Title.TextColor3 = TextMain
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 13
@@ -4973,6 +5010,9 @@ local function unloadScript()
     saveConfigNow()
     unloaded = true
     for fruit in pairs(EspBoards) do clearEsp(fruit) end
+    if questState.EspCleanup then pcall(questState.EspCleanup) end
+    questState.WalkWater = false
+    questState.NoLava = false
     getgenv().NghungConfig.AutoFarm = false
     getgenv().NghungConfig.AutoStats = false
     getgenv().NghungConfig.FindFruit = false
@@ -5289,6 +5329,7 @@ local combatTab = makeTab("Combat", "tab_combat")
 questState.HuntTab = makeTab("Hunt", "tab_hunt")
 questState.TpTab = makeTab("Teleport", "tab_tp")
 local fruitTab = makeTab("Fruit", "tab_fruit")
+questState.EspTab = makeTab("ESP", "tab_esp") -- lưu trong questState để không vượt giới hạn 200 biến local
 questState.ShopTab = makeTab("Shop", "tab_shop")
 questState.ItemTab = makeTab("Items", "tab_item")
 local settingsTab = makeTab("Settings", "tab_settings")
@@ -5377,6 +5418,9 @@ do
     end)
     makeToggle(farmTab, "tool_water", false, function(v) questState.WalkWater = v end)
     makeToggle(farmTab, "tool_lava", false, function(v) questState.NoLava = v end)
+    makeActionBtn(farmTab, "geo_dump", AccentPurple, function()
+        task.spawn(function() if questState.GeoDump then questState.GeoDump() end end)
+    end)
 end
 
 do
@@ -5389,6 +5433,370 @@ do
     questState.Header(questState.TpTab, "hdr_tp")
 end
 
+-- ═══════════ ESP (tab riêng) · FIX LAG ═══════════
+do
+    local cfg = getgenv().NghungConfig
+    local Lighting = game:GetService("Lighting")
+    local MAX_BOARDS = 40
+    local espTab = questState.EspTab
+    local espFolder = Instance.new("Folder")
+    espFolder.Name = "BO_EspBoards"
+    espFolder.Parent = ScreenGui
+    local playerBoards, islandBoards, chestBoards = {}, {}, {}
+    local chestList, chestScanAt = {}, 0
+
+    local function newBoard(color, width, offsetY)
+        local gui = Instance.new("BillboardGui")
+        gui.Name = "BO_Esp"
+        gui.AlwaysOnTop = true
+        gui.Size = UDim2.new(0, width or 150, 0, 32)
+        gui.StudsOffset = Vector3.new(0, offsetY or 3, 0)
+        gui.LightInfluence = 0
+        gui.ResetOnSpawn = false
+        gui.Parent = espFolder
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, 0, 1, 0)
+        label.BackgroundTransparency = 1
+        label.TextColor3 = color
+        label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        label.TextStrokeTransparency = 0.4
+        label.Font = Enum.Font.GothamBold
+        label.TextSize = 12
+        label.TextWrapped = true
+        label.Parent = gui
+        return { gui = gui, label = label, text = "" }
+    end
+
+    local function setText(b, text)
+        if b.text ~= text then
+            b.text = text
+            b.label.Text = text
+        end
+    end
+
+    local function clearBoards(map)
+        for k, b in pairs(map) do
+            pcall(function() b.gui:Destroy() end)
+            map[k] = nil
+        end
+    end
+
+    local function updatePlayers(root)
+        if not cfg.PlayerESP then
+            if next(playerBoards) then clearBoards(playerBoards) end
+            return
+        end
+        local range = cfg.EspRange or 0
+        local seen, count = {}, 0
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= player then
+                local ch = plr.Character
+                local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+                local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+                if hrp and hum and hum.Health > 0 then
+                    local dist = root and (hrp.Position - root.Position).Magnitude or 0
+                    if (range <= 0 or dist <= range) and count < MAX_BOARDS then
+                        count += 1
+                        seen[plr] = true
+                        local b = playerBoards[plr]
+                        if not b or not b.gui.Parent then
+                            b = newBoard(Color3.fromRGB(255, 90, 90), 170, 3.5)
+                            playerBoards[plr] = b
+                        end
+                        if b.gui.Adornee ~= hrp then b.gui.Adornee = hrp end
+                        local data = plr:FindFirstChild("Data")
+                        local lv = data and data:FindFirstChild("Level")
+                        local hp = math.floor(hum.Health / math.max(hum.MaxHealth, 1) * 100)
+                        local nm = (plr.DisplayName ~= "" and plr.DisplayName) or plr.Name
+                        setText(b, string.format("%s%s\n%d m • %d%%", nm,
+                            lv and (" [Lv." .. tostring(lv.Value) .. "]") or "",
+                            math.floor(dist / 5) * 5, hp))
+                    end
+                end
+            end
+        end
+        for plr, b in pairs(playerBoards) do
+            if not seen[plr] then
+                pcall(function() b.gui:Destroy() end)
+                playerBoards[plr] = nil
+            end
+        end
+    end
+
+    local function updateIslands(root)
+        if not cfg.IslandESP then
+            if next(islandBoards) then clearBoards(islandBoards) end
+            return
+        end
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = origin and origin:FindFirstChild("Locations")
+        if not folder then return end
+        local seen, count = {}, 0
+        for _, isl in ipairs(folder:GetChildren()) do
+            if isl:IsA("BasePart") and isl.Name ~= "Sea" and count < MAX_BOARDS then
+                count += 1
+                seen[isl] = true
+                local b = islandBoards[isl]
+                if not b or not b.gui.Parent then
+                    b = newBoard(Color3.fromRGB(90, 200, 255), 200, 0)
+                    b.gui.Adornee = isl
+                    b.gui.StudsOffset = Vector3.new(0, 80, 0)
+                    islandBoards[isl] = b
+                end
+                local dist = root and (isl.Position - root.Position).Magnitude or 0
+                setText(b, string.format("%s\n%d m", isl.Name, math.floor(dist / 10) * 10))
+            end
+        end
+        for isl, b in pairs(islandBoards) do
+            if not seen[isl] then
+                pcall(function() b.gui:Destroy() end)
+                islandBoards[isl] = nil
+            end
+        end
+    end
+
+    local function updateChests(root)
+        if not cfg.ChestESP then
+            if next(chestBoards) then clearBoards(chestBoards) end
+            return
+        end
+        local now = os.clock()
+        if now - chestScanAt > 4 then
+            chestScanAt = now
+            chestList = {}
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if o:IsA("BasePart") and string.match(o.Name, "^Chest%d") then
+                    chestList[#chestList + 1] = o
+                end
+            end
+        end
+        local range = cfg.EspRange or 0
+        local cand = {}
+        for _, c in ipairs(chestList) do
+            if c.Parent and c:IsDescendantOf(workspace) and c.CanTouch and not c:GetAttribute("IsDisabled") then
+                local dist = root and (c.Position - root.Position).Magnitude or 0
+                if range <= 0 or dist <= range then cand[#cand + 1] = { c = c, d = dist } end
+            end
+        end
+        table.sort(cand, function(a, b) return a.d < b.d end)
+        local en = cfg.Language == "en"
+        local label = en and { "Silver chest", "Gold chest", "Diamond chest" } or { "Rương bạc", "Rương vàng", "Rương kim cương" }
+        local colors = { Color3.fromRGB(215, 215, 225), Color3.fromRGB(255, 215, 60), Color3.fromRGB(170, 120, 255) }
+        local seen = {}
+        for i = 1, math.min(#cand, MAX_BOARDS) do
+            local c = cand[i].c
+            seen[c] = true
+            local tier = math.clamp(tonumber(string.match(c.Name, "^Chest(%d)")) or 1, 1, 3)
+            local b = chestBoards[c]
+            if not b or not b.gui.Parent then
+                b = newBoard(colors[tier], 150, 2)
+                b.gui.Adornee = c
+                chestBoards[c] = b
+            end
+            setText(b, string.format("%s\n%d m", label[tier], math.floor(cand[i].d / 5) * 5))
+        end
+        for c, b in pairs(chestBoards) do
+            if not seen[c] then
+                pcall(function() b.gui:Destroy() end)
+                chestBoards[c] = nil
+            end
+        end
+    end
+
+    task.spawn(function()
+        while not unloaded do
+            task.wait(math.max(cfg.EspInterval or 0.5, 0.2))
+            if cfg.PlayerESP or cfg.IslandESP or cfg.ChestESP or next(playerBoards) or next(islandBoards) or next(chestBoards) then
+                local ch = player.Character
+                local root = ch and ch:FindFirstChild("HumanoidRootPart")
+                pcall(updatePlayers, root)
+                pcall(updateIslands, root)
+                pcall(updateChests, root)
+            end
+        end
+    end)
+
+    -- ───────── FIX LAG ─────────
+    local PARTICLES = { ParticleEmitter = true, Trail = true, Beam = true, Smoke = true, Fire = true, Sparkles = true }
+    local EFFECTS = { BloomEffect = true, BlurEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true }
+    local lag = { on = false, hard = false, saved = {}, off = setmetatable({}, { __mode = "k" }), parts = setmetatable({}, { __mode = "k" }) }
+
+    local function lightenOne(d)
+        if PARTICLES[d.ClassName] then
+            if lag.off[d] == nil then lag.off[d] = d.Enabled end
+            d.Enabled = false
+        end
+    end
+
+    local function applyFixLag(on)
+        if on and not lag.on then
+            lag.on = true
+            local sv = lag.saved
+            pcall(function() sv.Quality = settings().Rendering.QualityLevel end)
+            pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+            pcall(function() sv.Shadows = Lighting.GlobalShadows; Lighting.GlobalShadows = false end)
+            pcall(function()
+                local t = workspace.Terrain
+                sv.Wave, sv.Refl, sv.Speed = t.WaterWaveSize, t.WaterReflectance, t.WaterWaveSpeed
+                t.WaterWaveSize, t.WaterReflectance, t.WaterWaveSpeed = 0, 0, 0
+            end)
+            sv.Fx = {}
+            for _, e in ipairs(Lighting:GetChildren()) do
+                if EFFECTS[e.ClassName] then
+                    sv.Fx[e] = e.Enabled
+                    pcall(function() e.Enabled = false end)
+                end
+            end
+            task.spawn(function()
+                local n = 0
+                for _, d in ipairs(workspace:GetDescendants()) do
+                    if not lag.on then break end
+                    pcall(lightenOne, d)
+                    n += 1
+                    if n % 600 == 0 then task.wait() end
+                end
+            end)
+            lag.conn = workspace.DescendantAdded:Connect(function(d)
+                if lag.on then pcall(lightenOne, d) end
+            end)
+        elseif not on and lag.on then
+            lag.on = false
+            if lag.conn then lag.conn:Disconnect() lag.conn = nil end
+            local sv = lag.saved
+            pcall(function() if sv.Quality then settings().Rendering.QualityLevel = sv.Quality end end)
+            pcall(function() if sv.Shadows ~= nil then Lighting.GlobalShadows = sv.Shadows end end)
+            pcall(function()
+                local t = workspace.Terrain
+                if sv.Wave then t.WaterWaveSize, t.WaterReflectance, t.WaterWaveSpeed = sv.Wave, sv.Refl, sv.Speed end
+            end)
+            for e, en in pairs(sv.Fx or {}) do pcall(function() e.Enabled = en end) end
+            for d, en in pairs(lag.off) do
+                if d.Parent then pcall(function() d.Enabled = en end) end
+                lag.off[d] = nil
+            end
+        end
+    end
+
+    local function hardOne(d)
+        if d:IsA("BasePart") then
+            if lag.parts[d] == nil then lag.parts[d] = { d.Material, d.Reflectance, d.CastShadow } end
+            d.Material = Enum.Material.SmoothPlastic
+            d.Reflectance = 0
+            d.CastShadow = false
+        elseif d:IsA("Decal") or d:IsA("Texture") then
+            if lag.parts[d] == nil then lag.parts[d] = { d.Transparency } end
+            d.Transparency = 1
+        end
+    end
+
+    local function isCharacterPart(d)
+        local m = d:FindFirstAncestorOfClass("Model")
+        return m ~= nil and m:FindFirstChildOfClass("Humanoid") ~= nil
+    end
+
+    local function applyHard(on)
+        if on and not lag.hard then
+            lag.hard = true
+            task.spawn(function()
+                local n = 0
+                for _, d in ipairs(workspace:GetDescendants()) do
+                    if not lag.hard then break end
+                    if (d:IsA("BasePart") or d:IsA("Decal") or d:IsA("Texture")) and not isCharacterPart(d) then
+                        pcall(hardOne, d)
+                    end
+                    n += 1
+                    if n % 400 == 0 then task.wait() end
+                end
+            end)
+            lag.hconn = workspace.DescendantAdded:Connect(function(d)
+                if lag.hard and (d:IsA("BasePart") or d:IsA("Decal") or d:IsA("Texture")) then
+                    task.defer(function()
+                        if lag.hard and d.Parent and not isCharacterPart(d) then pcall(hardOne, d) end
+                    end)
+                end
+            end)
+        elseif not on and lag.hard then
+            lag.hard = false
+            if lag.hconn then lag.hconn:Disconnect() lag.hconn = nil end
+            task.spawn(function()
+                local n = 0
+                for d, rec in pairs(lag.parts) do
+                    if d.Parent then
+                        pcall(function()
+                            if #rec == 3 then
+                                d.Material, d.Reflectance, d.CastShadow = rec[1], rec[2], rec[3]
+                            else
+                                d.Transparency = rec[1]
+                            end
+                        end)
+                    end
+                    lag.parts[d] = nil
+                    n += 1
+                    if n % 400 == 0 then task.wait() end
+                end
+            end)
+        end
+    end
+
+    questState.EspCleanup = function()
+        clearBoards(playerBoards)
+        clearBoards(islandBoards)
+        clearBoards(chestBoards)
+        applyHard(false)
+        applyFixLag(false)
+    end
+
+    -- ───────── giao diện tab ESP ─────────
+    local rangeOpts = { 1000, 2000, 3000, 5000, 0 }
+    local speedOpts = { 0.3, 0.5, 1, 2 }
+    questState.Header(espTab, "hdr_esp")
+    makeToggle(espTab, "esp_player", cfg.PlayerESP, function(v)
+        cfg.PlayerESP = v
+        if not v then clearBoards(playerBoards) end
+    end)
+    makeToggle(espTab, "fruit_esp", cfg.FruitESP, function(v)
+        cfg.FruitESP = v
+        updateFruitEsp()
+    end)
+    makeToggle(espTab, "esp_chest", cfg.ChestESP, function(v)
+        cfg.ChestESP = v
+        if not v then clearBoards(chestBoards) end
+    end)
+    makeToggle(espTab, "esp_island", cfg.IslandESP, function(v)
+        cfg.IslandESP = v
+        if not v then clearBoards(islandBoards) end
+    end)
+    makeCycleBtn(espTab, "esp_range", rangeOpts, indexOf(rangeOpts, cfg.EspRange, 3), function(val)
+        cfg.EspRange = val
+    end, function(v) return v == 0 and "∞" or (tostring(v) .. " m") end)
+    makeCycleBtn(espTab, "esp_speed", speedOpts, indexOf(speedOpts, cfg.EspInterval, 2), function(val)
+        cfg.EspInterval = val
+    end, function(v) return string.format("%.1fs", v) end)
+
+    questState.Header(espTab, "hdr_lag")
+    local setLight, setHard
+    setLight = makeToggle(espTab, "lag_fix", cfg.FixLag, function(v)
+        cfg.FixLag = v
+        applyFixLag(v)
+        if not v and cfg.FixLagHard then
+            cfg.FixLagHard = false
+            applyHard(false)
+            setHard(false)
+        end
+    end)
+    setHard = makeToggle(espTab, "lag_hard", cfg.FixLagHard, function(v)
+        cfg.FixLagHard = v
+        applyHard(v)
+        if v and not cfg.FixLag then
+            cfg.FixLag = true
+            applyFixLag(true)
+            setLight(true)
+        end
+    end)
+    if cfg.FixLag then applyFixLag(true) end
+    if cfg.FixLagHard then applyHard(true) end
+end
+
 questState.Header(fruitTab, "hdr_fruit_find")
 makeToggle(fruitTab, "fruit_find", getgenv().NghungConfig.FindFruit, function(v)
     getgenv().NghungConfig.FindFruit = v
@@ -5398,10 +5806,6 @@ makeToggle(fruitTab, "fruit_find", getgenv().NghungConfig.FindFruit, function(v)
             holdPosition()
         end
     end
-end)
-makeToggle(fruitTab, "fruit_esp", getgenv().NghungConfig.FruitESP, function(v)
-    getgenv().NghungConfig.FruitESP = v
-    updateFruitEsp()
 end)
 makeToggle(fruitTab, "fruit_store", getgenv().NghungConfig.AutoStoreFruit, function(v)
     getgenv().NghungConfig.AutoStoreFruit = v
@@ -6253,7 +6657,7 @@ task.spawn(function()
 end)
 
 task.spawn(function()
-    while task.wait(0.3) and not unloaded do
+    while task.wait(math.max(getgenv().NghungConfig.EspInterval or 0.5, 0.2)) and not unloaded do
         pcall(updateFruitEsp)
     end
 end)
@@ -6304,6 +6708,300 @@ task.spawn(function()
         end
     end
 end)
+
+-- ═══════════ DÒ TOẠ ĐỘ THẬT CỦA NPC / MOB (chống lệch toạ độ cứng của đảo) ═══════════
+-- Thứ tự tin cậy:
+--   NPC : vị trí đã học (nhận nhiệm vụ thành công) → NPC thật trong workspace.NPCs gần toạ độ cứng → toạ độ cứng
+--   Mob : điểm hồi sinh thật (_WorldOrigin.EnemySpawns) → toạ độ cứng
+-- Nếu toạ độ mob cứng sai (tới nơi mà không thấy mob) thì "geoBad": bay tới NPC nhiệm vụ rồi dò mob quanh đó.
+questState.Geo = { bad = {}, cache = {}, pick = {}, fail = {} }
+getgenv().BO_LearnedNPC = getgenv().BO_LearnedNPC or {}
+do
+    local G = questState.Geo
+    local learned = getgenv().BO_LearnedNPC
+
+    local function cleanName(n)
+        n = string.lower(n)
+        n = string.gsub(n, "%s*%[.-%]%s*", "")
+        n = string.gsub(n, "%s*%(.-%)%s*", "")
+        n = string.gsub(n, "%s*%d+$", "")
+        n = string.gsub(n, "^%s+", "")
+        n = string.gsub(n, "%s+$", "")
+        return n
+    end
+
+    local function modelPos(m)
+        if m:IsA("BasePart") then return m.Position end
+        local part = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+        return part and part.Position or nil
+    end
+
+    getgenv().BO_LearnedMob = getgenv().BO_LearnedMob or {}
+    local learnedMob = getgenv().BO_LearnedMob
+
+    -- khớp tên: chính xác trước; nếu không có điểm nào khớp thì khớp "chứa nguyên từ"
+    local function nameHit(want, raw, loose)
+        local n = cleanName(raw)
+        if not loose then return want[n] == true end
+        if #n < 4 then return false end
+        for w in pairs(want) do
+            if #w >= 4 and string.find(" " .. n .. " ", " " .. w .. " ", 1, true) then return true end
+        end
+        return false
+    end
+
+    local function collectLive(want, loose)
+        local list = {}
+        local en = workspace:FindFirstChild("Enemies")
+        for _, m in ipairs(en and en:GetChildren() or {}) do
+            local hum = m:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 and nameHit(want, m.Name, loose) then
+                local pos = modelPos(m)
+                if pos and pos.Y > -500 then list[#list + 1] = pos end
+            end
+        end
+        return list
+    end
+
+    local function collectSpawns(want, loose)
+        local list = {}
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = origin and origin:FindFirstChild("EnemySpawns")
+        for _, sp in ipairs(folder and folder:GetChildren() or {}) do
+            if nameHit(want, sp.Name, loose) then
+                local pos = modelPos(sp)
+                if pos then list[#list + 1] = pos end
+            end
+        end
+        return list
+    end
+
+    -- thứ tự neo: quái đang sống thật → điểm hồi sinh (EnemySpawns); mỗi nguồn chọn cụm GẦN NPC/đảo nhiệm vụ nhất
+    local function spawnCluster(patterns, refPos, npcPos)
+        local want = {}
+        for _, pat in ipairs(patterns) do want[cleanName(pat)] = true end
+        local list, src = collectLive(want, false), "live"
+        if #list == 0 then list, src = collectSpawns(want, false), "spawn" end
+        if #list == 0 then list, src = collectLive(want, true), "live" end
+        if #list == 0 then list, src = collectSpawns(want, true), "spawn" end
+        if #list == 0 then return nil end
+        local ref = npcPos -- NPC đã học là chuẩn nhất
+        if not ref then
+            local ch = player.Character
+            local r = ch and ch:FindFirstChild("HumanoidRootPart")
+            local nearest = math.huge
+            for _, pos in ipairs(list) do nearest = math.min(nearest, (pos - refPos).Magnitude) end
+            ref = (nearest <= 2500) and refPos or (r and r.Position or refPos) -- toạ độ cứng lệch xa thì lấy theo người chơi
+        end
+        local seed, best = nil, math.huge
+        for _, pos in ipairs(list) do
+            local d = (pos - ref).Magnitude
+            if d < best then seed, best = pos, d end
+        end
+        local sum, n = Vector3.zero, 0
+        for _, pos in ipairs(list) do
+            if (pos - seed).Magnitude <= 350 then
+                sum += pos
+                n += 1
+            end
+        end
+        return sum / n, src
+    end
+
+    -- không biết quái ở đâu: ghé NPC nhiệm vụ trước, rồi toạ độ cũ, rồi lần lượt các đảo gần đó (mỗi chỗ 12 giây để quái kịp hồi sinh)
+    function G.sweepPos(origin, extra)
+        local pts = { origin }
+        if extra then pts[#pts + 1] = extra end
+        local o = workspace:FindFirstChild("_WorldOrigin")
+        local f = o and o:FindFirstChild("Locations")
+        local isl = {}
+        for _, l in ipairs(f and f:GetChildren() or {}) do
+            if l:IsA("BasePart") and l.Name ~= "Sea" and math.abs(l.Position.Y - origin.Y) < 800 then
+                local flat = Vector3.new(l.Position.X, origin.Y, l.Position.Z) -- giữ độ cao của NPC, tránh bay sát mặt biển dưới đảo
+                local dist = (flat - origin).Magnitude
+                if dist > 300 and dist <= 1500 then isl[#isl + 1] = flat end -- chỉ đảo kề bên, không bay ra biển xa
+            end
+        end
+        table.sort(isl, function(a, b) return (a - origin).Magnitude < (b - origin).Magnitude end)
+        for i = 1, math.min(#isl, 3) do pts[#pts + 1] = isl[i] end
+        if G.sweepOrigin ~= origin then
+            G.sweepOrigin, G.sweepI, G.sweepAt = origin, 1, os.clock()
+        end
+        if os.clock() - G.sweepAt > 12 then
+            G.sweepAt = os.clock()
+            G.sweepI = G.sweepI % #pts + 1
+        end
+        return pts[math.min(G.sweepI, #pts)]
+    end
+
+    local function npcCandidates(q)
+        local out = {}
+        local function add(pos)
+            for _, o in ipairs(out) do
+                if (o - pos).Magnitude < 8 then return end
+            end
+            out[#out + 1] = pos
+        end
+        if learned[q.QuestName] then add(learned[q.QuestName]) end
+        local folder = workspace:FindFirstChild("NPCs")
+        if folder then
+            local kw = string.gsub(string.lower(q.QuestName), "quest.*$", "")
+            kw = string.gsub(kw, "%d+$", "")
+            local scored = {}
+            for _, m in ipairs(folder:GetChildren()) do
+                local pos = modelPos(m)
+                if pos then
+                    local d = (pos - (q.MobRef or q.NPCPos)).Magnitude
+                    local byName = (#kw >= 3 and string.find(string.lower(m.Name), kw, 1, true)) and 1 or 0
+                    scored[#scored + 1] = { pos = pos, d = d, nm = byName }
+                end
+            end
+            table.sort(scored, function(a, b)
+                if a.nm ~= b.nm then return a.nm > b.nm end
+                return a.d < b.d
+            end)
+            for i = 1, math.min(#scored, 8) do add(scored[i].pos) end
+        end
+        add(q.NPCPos)
+        return out
+    end
+
+    -- trả về { key, npc, npcCount, mob, mobSrc }
+    function G.resolve(q)
+        local key = q.QuestName .. tostring(q.QuestIndex)
+        local now = os.clock()
+        local c = G.cache[key]
+        if c and now - c.t < 4 then return c end
+        local mob, src = spawnCluster(q.Enemies, q.MobPos, learned[q.QuestName])
+        if not mob then
+            if learnedMob[key] then mob, src = learnedMob[key], "learned"
+            else mob, src = q.MobPos, "static" end
+        end
+        q.MobRef = mob -- NPC thật nằm gần chỗ quái thật, không phải gần toạ độ cứng cũ
+        local cands = npcCandidates(q)
+        local idx = ((G.pick[q.QuestName] or 1) - 1) % #cands + 1
+        local npc = cands[idx]
+        c = { t = now, key = key, npc = npc, npcCount = #cands, mob = mob, mobSrc = src }
+        G.cache[key] = c
+        return c
+    end
+
+    -- gọi sau mỗi lần StartQuest: thử lần lượt NPC khác nếu nhận mãi không được
+    function G.onAcceptTry(q, geo)
+        questState.PendingLearn, questState.PendingLearnPos = q.QuestName, geo.npc
+        local n = (G.fail[q.QuestName] or 0) + 1
+        G.fail[q.QuestName] = n
+        if n >= 2 and geo.npcCount > 1 then
+            G.fail[q.QuestName] = 0
+            G.pick[q.QuestName] = (G.pick[q.QuestName] or 1) + 1
+            G.cache = {}
+        end
+    end
+
+    -- gọi khi nhiệm vụ đã nhận thành công: nhớ vị trí NPC thật
+    function G.onAccepted(q)
+        -- lần đầu nhận nhiệm vụ ở mỗi Sea: tự xuất toàn bộ toạ độ (đảo, NPC, điểm quái, rương) ra file + clipboard
+        local dumped = getgenv().BO_GeoDumped
+        if not dumped then dumped = {} getgenv().BO_GeoDumped = dumped end
+        if not dumped[game.PlaceId] then
+            dumped[game.PlaceId] = true
+            task.delay(4, function() -- chờ quái và NPC quanh đó tải xong
+                if questState.GeoDump then pcall(questState.GeoDump, q) end
+            end)
+        end
+        if questState.PendingLearn == q.QuestName and questState.PendingLearnPos then
+            learned[q.QuestName] = questState.PendingLearnPos
+            G.fail[q.QuestName] = 0
+            questState.PendingLearn, questState.PendingLearnPos = nil, nil
+        end
+    end
+
+    -- xuất toạ độ thật của game (điểm hồi sinh quái, NPC, đảo, rương) để cập nhật bảng toạ độ cứng
+    function questState.GeoDump(q)
+        local lines = {}
+        local function add(t) lines[#lines + 1] = t end
+        local function vec(p) return string.format("Vector3.new(%d, %d, %d)", math.floor(p.X + 0.5), math.floor(p.Y + 0.5), math.floor(p.Z + 0.5)) end
+        local ch = player.Character
+        local r = ch and ch:FindFirstChild("HumanoidRootPart")
+        add("-- Banana Otter geo dump | PlaceId " .. tostring(game.PlaceId) .. " | " .. tostring(game.JobId))
+        if r then add("-- PLAYER " .. vec(r.Position)) end
+
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local sp = origin and origin:FindFirstChild("EnemySpawns")
+        local groups, order = {}, {}
+        for _, x in ipairs(sp and sp:GetChildren() or {}) do
+            local pos = modelPos(x)
+            if pos then
+                local n = cleanName(x.Name)
+                if not groups[n] then groups[n] = {} order[#order + 1] = n end
+                table.insert(groups[n], pos)
+            end
+        end
+        table.sort(order)
+        add("-- MOB SPAWN CLUSTERS (tên | tâm cụm | số điểm)")
+        for _, n in ipairs(order) do
+            local list = groups[n]
+            while #list > 0 do
+                local seed = list[1]
+                local sum, cnt, rest = Vector3.zero, 0, {}
+                for _, pos in ipairs(list) do
+                    if (pos - seed).Magnitude <= 350 then
+                        sum += pos
+                        cnt += 1
+                    else
+                        rest[#rest + 1] = pos
+                    end
+                end
+                add(string.format("MOB | %s | %s | %d", n, vec(sum / cnt), cnt))
+                list = rest
+            end
+        end
+
+        add("-- NPC")
+        local npcs = workspace:FindFirstChild("NPCs")
+        for _, m in ipairs(npcs and npcs:GetChildren() or {}) do
+            local pos = modelPos(m)
+            if pos then add(string.format("NPC | %s | %s", m.Name, vec(pos))) end
+        end
+
+        add("-- ISLAND (dán thẳng vào bảng IslandsData)")
+        local loc = origin and origin:FindFirstChild("Locations")
+        for _, isl in ipairs(loc and loc:GetChildren() or {}) do
+            if isl:IsA("BasePart") then add(string.format('{ Name = "%s", Pos = %s },', isl.Name, vec(isl.Position))) end
+        end
+
+        add("-- CHEST")
+        local cn = 0
+        for _, o in ipairs(workspace:GetDescendants()) do
+            if o:IsA("BasePart") and string.match(o.Name, "^Chest%d") then
+                cn += 1
+                if cn <= 60 then add(string.format("CHEST | %s | %s", o.Name, vec(o.Position))) end
+            end
+        end
+
+        add("-- QUEST đang nhận")
+        local lv = player:FindFirstChild("Data") and player.Data:FindFirstChild("Level")
+        if lv then add("-- Level " .. tostring(lv.Value)) end
+        if q then
+            local npc = learned[q.QuestName]
+            add(string.format("QUEST | %s | idx %s | NPC thật %s | NPC cũ %s | mob cũ %s", q.QuestName, tostring(q.QuestIndex),
+                npc and vec(npc) or "?", vec(q.NPCPos), vec(q.MobPos)))
+            local want = {}
+            for _, pat in ipairs(q.Enemies) do want[cleanName(pat)] = true end
+            local live = collectLive(want, false)
+            for i = 1, math.min(#live, 10) do add("QUEST_MOB_LIVE | " .. vec(live[i])) end
+        end
+
+        local txt = table.concat(lines, "\n")
+        if writefile then
+            pcall(writefile, "BananaOtter_Geo_dump.txt", txt)
+            pcall(writefile, "BananaOtter_Geo_" .. tostring(game.PlaceId) .. ".txt", txt) -- mỗi Sea một file
+        end
+        if setclipboard then pcall(setclipboard, txt) end
+        print(txt)
+        notifyBanner(T("geo_dump"), T("geo_dump_done", #lines), Accent, 6)
+    end
+end
 
 local activeMobList = {}
 local primaryMob = nil
@@ -6602,6 +7300,7 @@ do
             if not goTo(e.pos + Vector3.new(0, 3, 0), e.label) then return false end
         end
         fired[d] = os.clock()
+        HQ.GraceUntil = os.clock() + 15 -- vừa bấm/triệu hồi: đứng chờ boss xuất hiện, đừng bay đi ngay
         if e.cn == "ProximityPrompt" then
             for _ = 1, 2 do
                 firePrompt(d)
@@ -6633,6 +7332,7 @@ do
         local list = gather(HQ.Radius)
         for i = 1, math.min(#list, 8) do
             if HQ.Picked or HQ.Pending or not active() then break end
+            if i > 1 and os.clock() < (HQ.GraceUntil or 0) then break end
             useEntry(list[i])
         end
         return #list
@@ -6686,11 +7386,39 @@ do
     end
     local function cleanName(n) return (string.gsub(n, "%s*%[.*", "")) end
 
+    -- tên quái thường (lấy từ bảng nhiệm vụ cả 3 Sea): quái nào KHÔNG nằm trong đây mà to máu thì coi là boss triệu hồi
+    local regular
+    local function isRegularName(raw)
+        if not regular then
+            regular = {}
+            for _, sea in ipairs({ 1, 2, 3 }) do
+                for level = 1, 2800, 5 do
+                    local ok, d = pcall(getQuestData, level, sea)
+                    if ok and d then
+                        for _, nm in ipairs(d.Enemies) do regular[lower(nm)] = true end
+                    end
+                end
+            end
+        end
+        return regular[lower(cleanName(raw))] == true
+    end
+
     local function findHiddenBoss()
         local en = workspace:FindFirstChild("Enemies")
         for _, m in ipairs(en and en:GetChildren() or {}) do
             local hum = m:FindFirstChildOfClass("Humanoid")
             if hum and hum.Health > 0 and m:FindFirstChild("HumanoidRootPart") and HQ.IsBoss(m.Name) then
+                return m
+            end
+        end
+        -- dự phòng: boss vừa triệu hồi nhưng tên không chứa "awakened"
+        local root = hrp()
+        local grace = os.clock() < (HQ.GraceUntil or 0)
+        for _, m in ipairs(en and en:GetChildren() or {}) do
+            local hum = m:FindFirstChildOfClass("Humanoid")
+            local r = m:FindFirstChild("HumanoidRootPart")
+            if hum and r and hum.Health > 0 and hum.MaxHealth >= 3000 and not isRegularName(m.Name)
+                and (grace or (root and (r.Position - root.Position).Magnitude <= 700)) then
                 return m
             end
         end
@@ -6705,6 +7433,7 @@ do
         if HQ.Retreat and questState.Tp and questState.Tp.hq then questState.Tp = nil end
         HQ.Retreat = false
         HQ.Picked = nil
+        HQ.PickedModel = nil
     end
 
     task.spawn(function()
@@ -6719,16 +7448,18 @@ do
                         notifyBanner(T("hid_boss_title"), T("hid_boss_body", name), Accent, 4)
                         status(T("hid_st_boss", name))
                     end
+                    HQ.PickedModel = boss
                     ensureHaki()
                     local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
                     local r = hrp()
                     if hum and r and hum.MaxHealth > 0 then
                         local ratio = hum.Health / hum.MaxHealth
-                        if not HQ.Retreat and ratio < 0.35 then -- máu thấp: bay lên cao chờ hồi rồi đánh tiếp
+                        if not HQ.Retreat and ratio < 0.3 then -- máu thấp: bay lên cao chờ hồi rồi đánh tiếp
                             HQ.Retreat = true
+                            HQ.RetreatAt = os.clock()
                             HQ.SafePos = r.Position + Vector3.new(0, 350, 0)
                             if questState.BossPick == HQ.Picked then questState.BossPick = nil end
-                        elseif HQ.Retreat and ratio > 0.9 then
+                        elseif HQ.Retreat and (ratio > 0.7 or os.clock() - (HQ.RetreatAt or 0) > 15) then -- không bỏ boss quá 15 giây
                             HQ.Retreat = false
                             if questState.Tp and questState.Tp.hq then questState.Tp = nil end
                         end
@@ -6736,7 +7467,7 @@ do
                     if HQ.Retreat then
                         if not questState.Tp then questState.Tp = { name = "Safe", pos = HQ.SafePos, hq = true } end
                     else
-                        if questState.BossPick == nil then questState.BossPick = name end
+                        questState.BossPick, questState.Material = name, nil -- luôn ghi đè: tránh kẹt tên boss cũ khiến không đánh
                         if questState.Tp and questState.Tp.hq then questState.Tp = nil end
                     end
                 elseif HQ.Picked then
@@ -6833,12 +7564,18 @@ do
         if not goTo(target, stop.label) then return end
         local t0 = os.clock()
         while os.clock() - t0 < dwell and active() and not HQ.Picked and not HQ.Pending do
-            if #stop.npcs > 0 then
-                local n2 = findNpcModel(stop.npcs)
-                if n2 then talkTo(n2, 1) end
+            if os.clock() < (HQ.GraceUntil or 0) then
+                status("Đang chờ boss xuất hiện...")
+                t0 = t0 + 0.5
+                task.wait(0.5)
+            else
+                if #stop.npcs > 0 then
+                    local n2 = findNpcModel(stop.npcs)
+                    if n2 and talkTo(n2, 1) > 0 then HQ.GraceUntil = os.clock() + 12 end
+                end
+                if HQ.Scan then HQ.ScanStep() end
+                task.wait(0.5)
             end
-            if HQ.Scan then HQ.ScanStep() end
-            task.wait(0.5)
         end
     end
 
@@ -6905,6 +7642,11 @@ do
                 continue
             end
             if HQ.Picked then continue end -- đang đánh boss: đứng yên cho huntStep lo
+            if os.clock() < (HQ.GraceUntil or 0) then -- vừa triệu hồi / nhận nhiệm vụ: chờ boss, không bay sang điểm khác
+                holdPosition()
+                status("Đang chờ boss xuất hiện...")
+                continue
+            end
 
             local ok, err = pcall(function()
                 if HQ.Chain then
@@ -6939,49 +7681,262 @@ do
   if not __okHQ then warn("[BananaOtter][HiddenQuest] " .. tostring(__errHQ)) end
 end
 
--- ═══════════ ĐI TRÊN NƯỚC · XOÁ LAVA ═══════════
+-- ═══════════ ĐI TRÊN NƯỚC ═══════════
+-- 3 lớp, lớp nào có dữ liệu thì dùng:
+--   1) Nâng tấm Map["WaterBase-Plane"] lên (Size.Y = 112, CanCollide = true) → đứng được ngay trên mặt nước.
+--   2) Đọc độ cao nước từ Terrain (Water voxel) hoặc từ chính tấm nền, rồi đặt 1 tấm nền vô hình ngay dưới chân.
+--   3) Nước không phải Terrain: nhớ độ cao lúc nhân vật bơi rồi đỡ chân ở độ cao đó.
 do
   local __okWL, __errWL = pcall(function()
-    local orig = setmetatable({}, { __mode = "k" })
-    local walked = false
-    local function waterParts()
-        local out = {}
+    local Terrain = workspace.Terrain
+    local platform, lockedY = nil, nil
+    local surfaceY, acc = nil, 1
+    local planeRec = nil
+
+    local function findPlane()
         local map = workspace:FindFirstChild("Map")
-        for _, c in ipairs(map and map:GetChildren() or {}) do
-            if c:IsA("BasePart") and string.find(string.lower(c.Name), "waterbase", 1, true) then
-                out[#out + 1] = c
+        local p = map and map:FindFirstChild("WaterBase-Plane")
+        if p and p:IsA("BasePart") then return p end
+        return nil
+    end
+
+    local function applyPlane()
+        local p = findPlane()
+        if not p then return nil end
+        if not planeRec or planeRec.part ~= p then
+            planeRec = { part = p, sizeY = p.Size.Y, collide = p.CanCollide }
+        end
+        if p.Size.Y < 112 then p.Size = Vector3.new(p.Size.X, 112, p.Size.Z) end
+        if not p.CanCollide then p.CanCollide = true end
+        return p
+    end
+
+    local function restorePlane()
+        if planeRec then
+            local rec = planeRec
+            planeRec = nil
+            if rec.part and rec.part.Parent then
+                pcall(function()
+                    rec.part.Size = Vector3.new(rec.part.Size.X, rec.sizeY, rec.part.Size.Z)
+                    rec.part.CanCollide = rec.collide
+                end)
             end
         end
-        return out
     end
-    task.spawn(function()
-        local lastLava = 0
-        while task.wait(1.5) do
-            if questState.WalkWater then
-                walked = true
-                for _, p in ipairs(waterParts()) do
-                    if orig[p] == nil then orig[p] = p.CanCollide end
-                    p.CanCollide = true -- mặt nước thành nền đặc: đi/chạy trên nước, không chìm
-                end
-            elseif walked then
-                walked = false
-                for _, p in ipairs(waterParts()) do
-                    if orig[p] ~= nil then p.CanCollide = orig[p] end
+
+    local function getPlatform()
+        if platform and platform.Parent then return platform end
+        local p = Instance.new("Part")
+        p.Name = "BO_WaterWalk"
+        p.Anchored = true
+        p.CanCollide = true
+        p.CanTouch = false
+        p.CanQuery = false
+        p.CastShadow = false
+        p.Transparency = 0.35 -- nhìn thấy được: mặt nước thành tấm xanh đặc để biết tính năng đang chạy
+        p.Color = Color3.fromRGB(0, 140, 255)
+        p.Material = Enum.Material.SmoothPlastic
+        p.Size = Vector3.new(90, 1, 90)
+        p.CFrame = CFrame.new(0, -5000, 0)
+        p.Parent = workspace
+        platform = p
+        return p
+    end
+
+    local function dropPlatform()
+        if platform then pcall(function() platform:Destroy() end) end
+        platform, lockedY, surfaceY = nil, nil, nil
+    end
+
+    -- bắn tia xuống có tính cả nước Terrain (IgnoreWater = false): cách chắc nhất để biết mặt nước ở đâu
+    local function rayWaterY(char, pos)
+        local ok, res = pcall(function()
+            local rp = RaycastParams.new()
+            rp.IgnoreWater = false
+            rp.FilterType = Enum.RaycastFilterType.Exclude
+            rp.FilterDescendantsInstances = platform and { char, platform } or { char }
+            local r = workspace:Raycast(pos + Vector3.new(0, 40, 0), Vector3.new(0, -400, 0), rp)
+            if r and r.Material == Enum.Material.Water then return r.Position.Y end
+            return nil
+        end)
+        if ok then return res end
+        return nil
+    end
+
+    local lastMethod = nil
+    local function report(m)
+        if m ~= lastMethod then
+            lastMethod = m
+            print("[BananaOtter][WaterWalk] nguồn độ cao nước: " .. tostring(m))
+            pcall(function() notifyBanner("Water walk", "Nguồn: " .. tostring(m), Accent, 2.5) end)
+        end
+    end
+
+    -- độ cao mặt nước (Terrain) quanh nhân vật; nil nếu không có nước
+    local function waterSurfaceY(pos)
+        local ok, res = pcall(function()
+            local a = Vector3.new(pos.X - 2, pos.Y - 48, pos.Z - 2)
+            local b = Vector3.new(pos.X + 2, pos.Y + 16, pos.Z + 2)
+            local region = Region3.new(a, b):ExpandToGrid(4)
+            local mats, occ = Terrain:ReadVoxels(region, 4)
+            local size = mats.Size
+            local bottom = region.CFrame.Position.Y - region.Size.Y / 2
+            for y = size.Y, 1, -1 do
+                for x = 1, size.X do
+                    for z = 1, size.Z do
+                        local o = occ[x][y][z]
+                        if mats[x][y][z] == Enum.Material.Water and o > 0.05 then
+                            return bottom + (y - 1) * 4 + o * 4
+                        end
+                    end
                 end
             end
-            if questState.NoLava and os.clock() - lastLava > 4 then
-                lastLava = os.clock()
-                local map = workspace:FindFirstChild("Map")
-                for _, d in ipairs(map and map:GetDescendants() or {}) do
-                    if d:IsA("BasePart") and d.CanTouch and string.find(string.lower(d.Name), "lava", 1, true) then
-                        pcall(function() d.CanTouch = false end) -- lava không còn chạm được → không trừ máu
-                    end
+            return nil
+        end)
+        if ok then return res end
+        return nil
+    end
+
+    RunService.Heartbeat:Connect(function(dt)
+        if not questState.WalkWater then
+            if platform then dropPlatform() end
+            if planeRec then restorePlane() end
+            return
+        end
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not root or not hum or hum.Health <= 0 then return end
+        local pos = root.Position
+
+        acc += dt
+        if acc >= 0.15 then
+            acc = 0
+            local plane = applyPlane() -- game có thể reset lại kích thước nên áp lại liên tục
+            local y = rayWaterY(char, pos)
+            if y then
+                lockedY = nil
+                report("raycast")
+            else
+                y = waterSurfaceY(pos)
+                if y then report("terrain") end
+            end
+            if y then
+                lockedY = nil
+            elseif plane then
+                report("WaterBase-Plane")
+                y = plane.Position.Y + plane.Size.Y / 2
+                lockedY = nil
+            elseif lockedY then
+                -- nước không phải Terrain: giữ độ cao đã khoá lúc đang bơi
+                if math.abs(pos.Y - lockedY) > 10 then lockedY = nil else y = lockedY end
+            end
+            if not y and (hum:GetState() == Enum.HumanoidStateType.Swimming or hum.FloorMaterial == Enum.Material.Water) then
+                local legs = (hum.HipHeight > 0) and hum.HipHeight or 2
+                lockedY = pos.Y - legs - root.Size.Y / 2 + 1
+                y = lockedY
+            end
+            if not y then report("không tìm thấy nước") end
+            surfaceY = y
+        end
+
+        -- chỉ đỡ chân khi đang sát/dưới mặt nước (bay cao phía trên thì thôi)
+        if surfaceY and pos.Y <= surfaceY + 7 then
+            getPlatform().CFrame = CFrame.new(pos.X, surfaceY - 0.5, pos.Z)
+        elseif platform then
+            platform.CFrame = CFrame.new(0, -5000, 0)
+        end
+    end)
+  end)
+  if not __okWL then warn("[BananaOtter][WaterWalk] " .. tostring(__errWL)) end
+end
+
+-- ═══════════ XOÁ LAVA (KHÔNG MẤT MÁU) ═══════════
+-- Giữ nguyên va chạm (vẫn đứng được trên lava) nhưng tắt CanTouch để lava không "chạm" được nhân vật.
+-- Quét cả workspace (không chỉ Map) và nhận cả part nằm trong Model/Folder tên lava, vì Sea 1 đã được làm lại ở Update 30.
+do
+  local __okLV, __errLV = pcall(function()
+    local orig = setmetatable({}, { __mode = "k" })
+    local seen = setmetatable({}, { __mode = "k" })
+    local active = false
+    local WORDS = { "lava", "magma", "molten", "volcan" }
+    local function nameHas(n)
+        n = string.lower(n)
+        for _, w in ipairs(WORDS) do
+            if string.find(n, w, 1, true) then return true end
+        end
+        return false
+    end
+    local function skipRoot(d)
+        for _, nm in ipairs({ "Enemies", "Characters", "NPCs" }) do
+            local f = workspace:FindFirstChild(nm)
+            if f and d:IsDescendantOf(f) then return true end
+        end
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr.Character and d:IsDescendantOf(plr.Character) then return true end
+        end
+        return false
+    end
+    local function isLava(d)
+        if not d:IsA("BasePart") then return false end
+        if skipRoot(d) then return false end
+        if d.Material == Enum.Material.CrackedLava or nameHas(d.Name) then return true end
+        local p = d.Parent
+        for _ = 1, 3 do
+            if not p or p == workspace then break end
+            if nameHas(p.Name) then return not p:FindFirstChildOfClass("Humanoid") end
+            p = p.Parent
+        end
+        return false
+    end
+    local function patch(d)
+        if seen[d] then return end
+        seen[d] = true
+        if isLava(d) then
+            if orig[d] == nil then orig[d] = d.CanTouch end
+            d.CanTouch = false
+            d.CanQuery = false
+            for _, c in ipairs(d:GetChildren()) do
+                if c:IsA("TouchTransmitter") then pcall(function() c:Destroy() end) end
+            end
+        end
+    end
+    local function scan()
+        local n = 0
+        for _, d in ipairs(workspace:GetDescendants()) do
+            if not questState.NoLava then return end
+            pcall(patch, d)
+            n += 1
+            if n % 500 == 0 then task.wait() end
+        end
+    end
+    workspace.DescendantAdded:Connect(function(d)
+        if questState.NoLava then task.defer(pcall, patch, d) end
+    end)
+    local lastScan = 0
+    task.spawn(function()
+        while task.wait(3) do
+            if questState.NoLava then
+                if not active then
+                    active = true
+                    lastScan = 0
+                    seen = setmetatable({}, { __mode = "k" })
+                end
+                if os.clock() - lastScan > 15 then
+                    scan()
+                    lastScan = os.clock()
+                end
+            elseif active then
+                active = false
+                for d, v in pairs(orig) do
+                    if d.Parent then pcall(function() d.CanTouch = v end) end
+                    orig[d] = nil
                 end
             end
         end
     end)
   end)
-  if not __okWL then warn("[BananaOtter][WaterLava] " .. tostring(__errWL)) end
+  if not __okLV then warn("[BananaOtter][Lava] " .. tostring(__errLV)) end
 end
 
 local function huntStep(seaNum)
@@ -6993,6 +7948,10 @@ local function huntStep(seaNum)
     if questState.AutoBoss or questState.BossPick then
         local alive = questState.Bosses()
         boss = questState.BossPick and alive[questState.BossPick]
+        if not boss and questState.BossPick and questState.Hidden and questState.Hidden.PickedModel
+            and isRealAliveMob(questState.Hidden.PickedModel) then
+            boss = questState.Hidden.PickedModel -- boss nhiệm vụ ẩn tên lạ không có trong danh sách boss
+        end
         if not boss and questState.AutoBoss then
             local _, first = next(alive)
             boss = first
@@ -7231,6 +8190,8 @@ task.spawn(function()
                 StatusBar.Text = T("status_nosupport", seaName, level, fruitListText)
             else
                 local qStatus, isDone, curCount, reqCount = evaluateQuestComplete(q.QuestName)
+                local geo = questState.Geo.resolve(q)
+                if qStatus == "YES" then questState.Geo.onAccepted(q) end
 
                 if qStatus == "NO" and questState.Locked and os.clock() - questState.AcceptRequestedAt > 10 then
                     questState.Locked = nil
@@ -7257,11 +8218,11 @@ task.spawn(function()
                     activeMobList = {}
                     primaryMob = nil
                     StatusBar.Text = T("status_quest", level, q.QuestName, fruitListText)
-                    moveTo(q.NPCPos + Vector3.new(0, 3, 0), seaNum)
+                    moveTo(geo.npc + Vector3.new(0, 3, 0), seaNum)
 
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
-                    if root and (root.Position - q.NPCPos).Magnitude < 10 then
+                    if root and (root.Position - geo.npc).Magnitude < 10 then
                         holdPosition()
                         local commF = getCommF()
                         -- chờ server cập nhật vị trí, thử lại mỗi 3 giây tới khi bảng nhiệm vụ hiện
@@ -7277,6 +8238,7 @@ task.spawn(function()
                             pcall(function()
                                 commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
+                            questState.Geo.onAcceptTry(q, geo)
                             questState.NeedSwitch = false
                             questState.Locked = q
                         end
@@ -7284,7 +8246,14 @@ task.spawn(function()
                 else
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
-                    local target, mobList = findEnemies(q.Enemies, q.MobPos)
+                    local geoBad = questState.Geo.bad[geo.key] or geo.mobSrc == "static" -- không có điểm hồi sinh thật → dò quanh NPC nhiệm vụ
+                    local mobAnchor, mobRange = geo.mob, 900
+                    if geoBad then mobAnchor, mobRange = geo.npc, 1800 end -- toạ độ mob lệch → dò mob quanh NPC nhiệm vụ
+                    local target, mobList = findEnemies(q.Enemies, mobAnchor, mobRange)
+                    -- toạ độ mob chưa chắc đúng (đảo đã đổi chỗ) → có mob cùng tên đang sống ở đâu thì bay thẳng tới đó
+                    if not target and root and (geoBad or geo.mobSrc == "learned") then
+                        target, mobList = findEnemies(q.Enemies, root.Position, math.huge)
+                    end
                     if q.Boss and q.Boss.Parent and q.Boss:FindFirstChild("HumanoidRootPart") then
                         target, mobList = q.Boss, { q.Boss }
                     end
@@ -7299,6 +8268,7 @@ task.spawn(function()
                     end
 
                     if target and isRealAliveMob(target) then
+                        questState.MobMissSince = nil
                         primaryMob = target
                         activeMobList = mobList
                         local realTargetPos = target.HumanoidRootPart.Position
@@ -7307,6 +8277,8 @@ task.spawn(function()
                             or (farmCenter - realTargetPos).Magnitude > getgenv().NghungConfig.BringDistance then
                             farmQuestName = q.QuestName .. q.QuestIndex
                             farmCenter = realTargetPos
+                            getgenv().BO_LearnedMob[farmQuestName] = realTargetPos -- nhớ chỗ quái thật cho lần sau
+                            questState.Geo.cache = {}
                         end
                         bringMobs(mobList, farmCenter)
                         moveTo(farmCenter + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
@@ -7316,8 +8288,25 @@ task.spawn(function()
                         primaryMob = nil
                         activeMobList = {}
                         farmCenter = nil
-                        local centerPos = q.MobPos
+                        local centerPos = mobAnchor
                         local patrolR, patrolH = 70, getgenv().NghungConfig.FarmHeight + 12
+                        if geoBad then
+                            patrolR = 200
+                            local sp = questState.Geo.sweepPos(geo.npc, q.MobPos)
+                            if sp then centerPos, patrolR = sp, 150 end
+                            stateTag = stateTag .. T("farm_fb_tag")
+                        elseif geo.mobSrc == "static" and root and (root.Position - centerPos).Magnitude <= patrolR + 150 then
+                            -- đã tới đúng chỗ toạ độ cứng mà 8 giây không thấy mob → coi như toạ độ lệch
+                            if questState.MobMissKey ~= geo.key then
+                                questState.MobMissKey, questState.MobMissSince = geo.key, nil
+                            end
+                            questState.MobMissSince = questState.MobMissSince or os.clock()
+                            if os.clock() - questState.MobMissSince > 8 then
+                                questState.Geo.bad[geo.key] = true
+                                questState.MobMissSince = nil
+                                patrolIdx = 1
+                            end
+                        end
                         if root and (root.Position - centerPos).Magnitude > patrolR + 120 then
                             StatusBar.Text = T("status_goto", q.Enemies[1], stateTag, fruitListText)
                             moveTo(centerPos + Vector3.new(patrolR, patrolH, patrolR), seaNum)
@@ -7349,4 +8338,4 @@ task.delay(0.6, function()
     notifyBanner(T("loaded_title"), T("loaded_body", player.Name), Accent, 3.5)
 end)
 
-print("[Banana Otter by Nghung Dev - v1.0.2 [Premium]] loaded")
+print("[Banana Otter by Nghung Dev - v1.0.3 [Premium]] loaded")
