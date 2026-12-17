@@ -2955,6 +2955,7 @@ local I18N = {
         fruit_on = "Đang quét trái trong server.", fruit_off = "Đã tắt tìm trái.",
         rand_on = "Đã bật, cứ 12 giây quay một lần.", rand_off = "Đã tắt tự quay trái.",
         rf_ok_title = "Quay trái thành công", rf_fail_title = "Quay trái thất bại",
+        codes_all = "Nhập toàn bộ code", hdr_codes = "— CODE GAME —", codes_title = "Nhập code", codes_run = "Đang nhập code %d/%d: %s", codes_done = "Đã gửi %d code: %d được chấp nhận, %d bị từ chối", codes_noremote = "Không tìm thấy remote Redeem.", codes_busy = "Đang nhập code, đợi chút.",
         rf_noremote = "Không tìm thấy CommF_.", rf_error = "Không gọi được server, thử lại sau.",
         rf_nores = "Không đủ Beli hoặc đang hồi chiêu.", rf_wait = "Chưa tới lượt quay tiếp theo.",
         rf_beli = "Không đủ Beli.", rf_level = "Chưa đủ cấp để quay.", rf_got = "Nhận được: %s",
@@ -2991,6 +2992,7 @@ local I18N = {
         fruit_on = "Scanning the server for fruits.", fruit_off = "Fruit search is off.",
         rand_on = "On, one roll every 12 seconds.", rand_off = "Auto random fruit is off.",
         rf_ok_title = "Random fruit success", rf_fail_title = "Random fruit failed",
+        codes_all = "Redeem all codes", hdr_codes = "— GAME CODES —", codes_title = "Redeem codes", codes_run = "Redeeming code %d/%d: %s", codes_done = "Sent %d codes: %d accepted, %d rejected", codes_noremote = "Redeem remote not found.", codes_busy = "Already redeeming, please wait.",
         rf_noremote = "CommF_ remote not found.", rf_error = "Server call failed, try again later.",
         rf_nores = "Not enough Beli, or still on cooldown.", rf_wait = "Next roll isn't ready yet.",
         rf_beli = "Not enough Beli.", rf_level = "Level too low to roll.", rf_got = "You got: %s",
@@ -3994,7 +3996,7 @@ local function getQuestData(level, seaNum)
         elseif level < 15 then
             return { QuestName = "JungleQuest", QuestIndex = 1,
                      Enemies = { "Monkey", "Khỉ" },
-                     NPCPos = Vector3.new(-1598, 37, 153), MobPos = Vector3.new(-1490, 40, 40) }
+                     NPCPos = Vector3.new(-1598, 37, 153), MobPos = Vector3.new(-1754, 30, 3) }
         elseif level < 30 then
             return { QuestName = "JungleQuest", QuestIndex = 2,
                      Enemies = { "Gorilla", "Khỉ Đột" },
@@ -4014,7 +4016,7 @@ local function getQuestData(level, seaNum)
         elseif level < 90 then
             return { QuestName = "DesertQuest", QuestIndex = 2,
                      Enemies = { "Desert Officer", "Sĩ Quan Sa Mạc" },
-                     NPCPos = Vector3.new(894, 6, 4392), MobPos = Vector3.new(1572, 10, 4373) }
+                     NPCPos = Vector3.new(894, 6, 4392), MobPos = Vector3.new(1573, 14, 4159) }
         elseif level < 100 then
             return { QuestName = "SnowQuest", QuestIndex = 1,
                      Enemies = { "Snow Bandit", "Cướp Tuyết" },
@@ -4022,27 +4024,27 @@ local function getQuestData(level, seaNum)
         elseif level < 120 then
             return { QuestName = "SnowQuest", QuestIndex = 2,
                      Enemies = { "Snowman", "Người Tuyết" },
-                     NPCPos = Vector3.new(1389, 87, -1298), MobPos = Vector3.new(1201, 145, -1442) }
+                     NPCPos = Vector3.new(1389, 87, -1298), MobPos = Vector3.new(1198, 98, -1603) }
         elseif level < 150 then
             return { QuestName = "MarineQuest2", QuestIndex = 1,
                      Enemies = { "Chief Petty Officer", "Hạ Sĩ Quan" },
-                     NPCPos = Vector3.new(-5039, 29, 4324), MobPos = Vector3.new(-4881, 23, 4273) }
+                     NPCPos = Vector3.new(-5039, 29, 4324), MobPos = Vector3.new(-4782, 13, 4345) }
         elseif level < 175 then
             return { QuestName = "SkyQuest", QuestIndex = 1,
                      Enemies = { "Sky Bandit", "Cướp Bầu Trời" },
-                     NPCPos = Vector3.new(-4839, 718, -2619), MobPos = Vector3.new(-4955, 365, -2908) }
+                     NPCPos = Vector3.new(-1315, -1, 1633), NPCVerified = true, MobPos = Vector3.new(-5092, 281, -1019) }
         elseif level < 190 then
             return { QuestName = "SkyQuest", QuestIndex = 2,
                      Enemies = { "Dark Master", "Bậc Thầy Bóng Tối" },
-                     NPCPos = Vector3.new(-4839, 718, -2619), MobPos = Vector3.new(-5259, 391, -2229) }
+                     NPCPos = Vector3.new(-1315, -1, 1633), NPCVerified = true, MobPos = Vector3.new(-5293, 505, -351) }
         elseif level < 210 then
             return { QuestName = "PrisonerQuest", QuestIndex = 1,
                      Enemies = { "Prisoner", "Tù Nhân" },
-                     NPCPos = Vector3.new(5308, 2, 475), MobPos = Vector3.new(5098, 2, 474) }
+                     NPCPos = Vector3.new(5308, 2, 475), MobPos = Vector3.new(5325, 7, 443) }
         elseif level < 250 then
             return { QuestName = "PrisonerQuest", QuestIndex = 2,
                      Enemies = { "Dangerous Prisoner", "Tù Nhân Nguy Hiểm" },
-                     NPCPos = Vector3.new(5308, 2, 475), MobPos = Vector3.new(5654, 15, 866) }
+                     NPCPos = Vector3.new(5308, 2, 475), MobPos = Vector3.new(5224, 9, 998) }
         elseif level < 275 then
             return { QuestName = "ColosseumQuest", QuestIndex = 1,
                      Enemies = { "Toga Warrior", "Chiến Binh Toga" },
@@ -4050,11 +4052,11 @@ local function getQuestData(level, seaNum)
         elseif level < 300 then
             return { QuestName = "ColosseumQuest", QuestIndex = 2,
                      Enemies = { "Gladiator", "Đấu Sĩ" },
-                     NPCPos = Vector3.new(-1580, 7, -2986), MobPos = Vector3.new(-1292, 56, -3339) }
+                     NPCPos = Vector3.new(-1580, 7, -2986), MobPos = Vector3.new(-1175, 12, -3214) }
         elseif level < 325 then
             return { QuestName = "MagmaQuest", QuestIndex = 1,
                      Enemies = { "Military Soldier", "Binh Lính Quân Đội" },
-                     NPCPos = Vector3.new(-5313, 12, 8515), MobPos = Vector3.new(-5411, 11, 8454) }
+                     NPCPos = Vector3.new(-5313, 12, 8515), MobPos = Vector3.new(-5579, 17, 8355) }
         elseif level < 375 then
             return { QuestName = "MagmaQuest", QuestIndex = 2,
                      Enemies = { "Military Spy", "Điệp Viên Quân Đội" },
@@ -4062,27 +4064,27 @@ local function getQuestData(level, seaNum)
         elseif level < 400 then
             return { QuestName = "FishmanQuest", QuestIndex = 1,
                      Enemies = { "Fishman Warrior", "Chiến Binh Người Cá" },
-                     NPCPos = Vector3.new(61122, 18, 1569), MobPos = Vector3.new(60878, 18, 1543) }
+                     NPCPos = Vector3.new(61122, 18, 1569), MobPos = Vector3.new(60821, 24, 1398) }
         elseif level < 450 then
             return { QuestName = "FishmanQuest", QuestIndex = 2,
                      Enemies = { "Fishman Commando", "Đặc Công Người Cá" },
-                     NPCPos = Vector3.new(61122, 18, 1569), MobPos = Vector3.new(61922, 18, 1493) }
+                     NPCPos = Vector3.new(61122, 18, 1569), MobPos = Vector3.new(61928, 25, 1331) }
         elseif level < 475 then
             return { QuestName = "SkyExp1Quest", QuestIndex = 1,
                      Enemies = { "God's Guard", "Cận Vệ Của Chúa" },
-                     NPCPos = Vector3.new(-4721, 843, -1949), MobPos = Vector3.new(-4710, 845, -1927) }
+                     NPCPos = Vector3.new(-4721, 843, -1949), MobPos = Vector3.new(-4241, 1089, -404) }
         elseif level < 525 then
             return { QuestName = "SkyExp1Quest", QuestIndex = 2,
                      Enemies = { "Shanda" },
-                     NPCPos = Vector3.new(-7859, 5544, -381), MobPos = Vector3.new(-7678, 5566, -497) }
+                     NPCPos = Vector3.new(-7859, 5544, -381), MobPos = Vector3.new(-5959, 5469, 1831) }
         elseif level < 550 then
             return { QuestName = "SkyExp2Quest", QuestIndex = 1,
                      Enemies = { "Royal Squad", "Đội Hoàng Gia" },
-                     NPCPos = Vector3.new(-7906, 5635, -1411), MobPos = Vector3.new(-7624, 5637, -1465) }
+                     NPCPos = Vector3.new(-7906, 5635, -1411), MobPos = Vector3.new(-6798, 5552, 1214) }
         elseif level < 625 then
             return { QuestName = "SkyExp2Quest", QuestIndex = 2,
                      Enemies = { "Royal Soldier", "Lính Hoàng Gia" },
-                     NPCPos = Vector3.new(-7906, 5635, -1411), MobPos = Vector3.new(-7836, 5645, -1790) }
+                     NPCPos = Vector3.new(-7906, 5635, -1411), MobPos = Vector3.new(-7064, 5541, 939) }
         elseif level < 650 then
             return { QuestName = "FountainQuest", QuestIndex = 1,
                      Enemies = { "Galley Pirate", "Hải Tặc Galley" },
@@ -4090,7 +4092,7 @@ local function getQuestData(level, seaNum)
         else
             return { QuestName = "FountainQuest", QuestIndex = 2,
                      Enemies = { "Galley Captain", "Thuyền Trưởng Galley" },
-                     NPCPos = Vector3.new(5259, 37, 4050), MobPos = Vector3.new(5677, 92, 4966) }
+                     NPCPos = Vector3.new(5259, 37, 4050), MobPos = Vector3.new(5747, 78, 4775) }
         end
     elseif seaNum == 2 then
         if level < 725 then
@@ -5827,6 +5829,81 @@ makeActionBtn(fruitTab, "fruit_now", AccentPurple, function(btn)
     end)
 end)
 
+-- ═══════════ NHẬP TOÀN BỘ CODE GAME ═══════════
+-- Danh sách gom từ nhiều trang (cập nhật 17/12/2026). Code hết hạn/đã dùng server sẽ từ chối, không hại gì.
+questState.Codes = {
+    -- đang chạy
+    "SUB2GAMERROBOT_EXP1", "SUB2GAMERROBOT_RESET1", "KITT_RESET", "Sub2UncleKizaru", "EASTEREXP",
+    "LIGHTNINGABUSE", "1LOSTADMIN", "VENOMREWORK", "CHRISTMASSOON", "66BVISITS",
+    "Sub2CaptainMaui", "Sub2Fer999", "Enyu_is_Pro", "Starcodeheo", "Magicbus", "JCWK", "kittgaming",
+    "Bluxxy", "BUXXY", "Axiore", "TheGreatAce", "Sub2NoobMaster123", "TantaiGaming", "StrawHatMaine",
+    "Sub2Daigrock", "Sub2OfficialNoobie", "Bignews", "fudd10_v2", "Fudd10", "CHANDLER", "KITT",
+    -- cũ / có trang ghi hết hạn (thử nốt cho đủ)
+    "15B_BESTBROTHERS", "1BILLION", "2BILLION", "1MLIKES_RESET", "24NOADMIN", "ADMINFIGHT", "ADMINHACKED",
+    "ADMIN_STRENGTH", "ADMIN_TROLL", "ADMIN", "BANDOL", "BANEXPLOIT", "BOSS", "CHANDLER2", "CODE_SERVICIO",
+    "DEVSCOOKING", "DRAGONABUSE", "EASTER", "E_SERVICIO", "GAMERROBOT", "GAMER_ROBOT_1M", "GIFTING_HOURS",
+    "NOMOREHACK", "NOOB2PRO", "NOOB_REFUND", "SEATROLLING", "SECRET_ADMIN", "STAFFBATTLE", "TRIPLEABUSE",
+    "UPD15", "UPD16", "UPD17", "UPD18", "UPD19", "UPD20", "XMAS", "XMAS2023", "XMAS2024", "YOUTUBE", "krazydares",
+}
+
+function questState.RedeemAll()
+    if questState.RedeemBusy then
+        notifyBanner(T("codes_title"), T("codes_busy"), Accent, 3)
+        return
+    end
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local redeem = remotes and remotes:FindFirstChild("Redeem")
+    if not redeem then
+        notifyBanner(T("codes_title"), T("codes_noremote"), Color3.fromRGB(255, 112, 125), 5)
+        return
+    end
+    questState.RedeemBusy = true
+    task.spawn(function()
+        local list, seen = {}, {}
+        for _, c in ipairs(questState.Codes) do
+            local k = string.lower(c)
+            if not seen[k] then seen[k] = true list[#list + 1] = c end
+        end
+        local accepted, rejected = 0, 0
+        local function try(code)
+            local ok, res = pcall(function()
+                if redeem:IsA("RemoteFunction") then return redeem:InvokeServer(code) end
+                redeem:FireServer(code)
+                return true
+            end)
+            if not ok then return false end
+            if type(res) == "string" then
+                local low = string.lower(res)
+                if string.find(low, "invalid", 1, true) or string.find(low, "expired", 1, true)
+                    or string.find(low, "already", 1, true) or string.find(low, "used", 1, true)
+                    or string.find(low, "not ", 1, true) or string.find(low, "error", 1, true) then
+                    return false
+                end
+            elseif res == false or res == nil then
+                return res == nil -- FireServer / không trả giá trị: coi như đã gửi
+            end
+            return true
+        end
+        for i, code in ipairs(list) do
+            StatusBar.Text = "  " .. T("codes_run", i, #list, code)
+            local good = try(code)
+            local up = string.upper(code)
+            if not good and up ~= code then good = try(up) end -- phòng server phân biệt hoa/thường
+            if good then accepted += 1 else rejected += 1 end
+            task.wait(0.6)
+        end
+        questState.RedeemBusy = false
+        local msg = T("codes_done", #list, accepted, rejected)
+        StatusBar.Text = "  " .. msg
+        notifyBanner(T("codes_title"), msg, Accent, 6)
+    end)
+end
+
+questState.Header(fruitTab, "hdr_codes")
+makeActionBtn(fruitTab, "codes_all", AccentPurple, function()
+    questState.RedeemAll()
+end)
+
 local reachOptions = { 50, 70, 90, 110 }
 local heightOptions = { 6.5, 8, 10, 13, 16, 20, 25, 30, 35, 40 }
 local weaponOptions = { "Melee", "Sword", "Gun", "Fruit" }
@@ -6844,6 +6921,15 @@ do
         end
         if learned[q.QuestName] then add(learned[q.QuestName]) end
         local folder = workspace:FindFirstChild("NPCs")
+        if q.NPCVerified then
+            -- toạ độ NPC đã xác minh từ geo dump: ưu tiên số 1, snap vào model NPC thật trong 40 studs để đứng đúng chỗ
+            local snap, snapD = nil, 40
+            for _, m in ipairs(folder and folder:GetChildren() or {}) do
+                local p = modelPos(m)
+                if p and (p - q.NPCPos).Magnitude < snapD then snap, snapD = p, (p - q.NPCPos).Magnitude end
+            end
+            add(snap or q.NPCPos)
+        end
         if folder then
             local kw = string.gsub(string.lower(q.QuestName), "quest.*$", "")
             kw = string.gsub(kw, "%d+$", "")
@@ -7059,7 +7145,7 @@ do
             for mob, count in pairs(info.Task or {}) do
                 if count == 1 and level >= (info.LevelReq or math.huge) and alive[mob] then
                     return { QuestName = q.QuestName, QuestIndex = index, Enemies = { mob },
-                             NPCPos = q.NPCPos, MobPos = q.MobPos, Boss = alive[mob] }
+                             NPCPos = q.NPCPos, NPCVerified = q.NPCVerified, MobPos = q.MobPos, Boss = alive[mob] }
                 end
             end
         end
