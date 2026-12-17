@@ -2838,6 +2838,7 @@ getgenv().NghungConfig = {
     StatPriority = "Melee",
     StatAmount = 3,
     FastAttack = true,
+    AutoClick = false,
     BringMob = true,
     FindFruit = false,
     AutoRandomFruit = false,
@@ -2867,7 +2868,7 @@ getgenv().NghungConfig = {
 
 local SaveFile = "BananaOtter_Config_v1.json"
 local SAVE_KEYS = {
-    "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob",
+    "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick",
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
     "AttackSpeed", "AutoChest", "HeightV2", "UiSize", "TweenSpeed",
@@ -4767,7 +4768,7 @@ local function bringMobs(mobList, fixedCenter)
 end
 
 local lastAttackAt = 0
-local function doFastAttack(mobList, primaryTarget)
+local function doFastAttack(mobList, primaryTarget, held)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not char or not root then return end
@@ -4788,8 +4789,25 @@ local function doFastAttack(mobList, primaryTarget)
         return mob:FindFirstChild("HumanoidRootPart")
     end
 
-    local tool = equipWeapon(getgenv().NghungConfig.WeaponType)
+    local tool = held or equipWeapon(getgenv().NghungConfig.WeaponType)
     if not tool then return end
+
+    -- tự bật Haki vũ trang nếu đang tắt
+    if not char:FindFirstChild("HasBuso") and nowT - (getgenv().BO_BusoAt or 0) > 3 then
+        getgenv().BO_BusoAt = nowT
+        task.spawn(function()
+            pcall(function() getCommF():InvokeServer("Buso") end)
+        end)
+    end
+
+    -- vũ khí/trái có LeftClickRemote không nhận đòn qua RegisterHit -> gửi M1 riêng
+    local click = tool:FindFirstChild("LeftClickRemote")
+    if click and primaryTarget and isRealAliveMob(primaryTarget) then
+        local dir = primaryTarget.HumanoidRootPart.Position - root.Position
+        if dir.Magnitude > 0 then
+            pcall(function() click:FireServer(dir.Unit, 1) end)
+        end
+    end
 
     pcall(function()
         tool:Activate()
@@ -5998,6 +6016,10 @@ end
 questState.Header(combatTab, "hdr_weapon")
 makeList(combatTab, "pick_weapon", { "Melee", "Sword", "Gun", "Fruit" }, "WeaponType", "weapon_")
 makeList(combatTab, "combat_speed", { 1, 2, 3 }, "AttackSpeed", "speed_")
+makeToggle(combatTab, "Auto Click (không cần farm)", getgenv().NghungConfig.AutoClick, function(v)
+    getgenv().NghungConfig.AutoClick = v
+    pcall(saveConfigNow)
+end)
 makeToggle(combatTab, "combat_fast", getgenv().NghungConfig.FastAttack, function(v)
     getgenv().NghungConfig.FastAttack = v
 end)
@@ -8274,6 +8296,32 @@ task.spawn(function()
     while task.wait(0.05) do
         if (getgenv().NghungConfig.AutoFarm or questState.Hunting) and getgenv().NghungConfig.FastAttack and #activeMobList > 0 then
             doFastAttack(activeMobList, primaryMob)
+        end
+    end
+end)
+
+-- Auto Click: cầm gì đánh nấy vào quái xung quanh
+task.spawn(function()
+    local kinds = { Melee = true, Sword = true, Gun = true, ["Blox Fruit"] = true }
+    while task.wait(0.05) do
+        local cfg = getgenv().NghungConfig
+        local busy = (cfg.AutoFarm or questState.Hunting) and cfg.FastAttack and #activeMobList > 0
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if cfg.AutoClick and not busy and root and tool and kinds[tool.ToolTip] then
+            local list, best, bestD = {}, nil, cfg.ReachRadius
+            local folder = workspace:FindFirstChild("Enemies")
+            for _, mob in ipairs(folder and folder:GetChildren() or {}) do
+                if isRealAliveMob(mob) then
+                    local d = (mob.HumanoidRootPart.Position - root.Position).Magnitude
+                    if d <= cfg.ReachRadius then
+                        table.insert(list, mob)
+                        if d <= bestD then best, bestD = mob, d end
+                    end
+                end
+            end
+            pcall(doFastAttack, list, best, tool)
         end
     end
 end)
