@@ -4390,6 +4390,28 @@ function holdPosition()
     end
 end
 
+-- Xoáy nước vào Underwater City: tìm trong map hiện tại (Sea 1 đã được làm lại nên toạ độ cũ có thể lệch)
+local whirlpoolCache = { pos = nil, part = nil, at = -100 }
+local function findWhirlpool()
+    local c = whirlpoolCache
+    if c.part and c.part.Parent then return c.part.Position, c.part end
+    if os.clock() - c.at < 20 then return c.pos end
+    c.at = os.clock()
+    pcall(function()
+        for _, o in ipairs(workspace:GetDescendants()) do
+            if string.find(string.lower(o.Name), "whirlpool", 1, true) then
+                local part = o:IsA("BasePart") and o
+                    or (o:IsA("Model") and (o.PrimaryPart or o:FindFirstChildWhichIsA("BasePart", true)))
+                if part and part.Position.X < 40000 then
+                    c.part, c.pos = part, part.Position
+                    break
+                end
+            end
+        end
+    end)
+    return c.pos, c.part
+end
+
 local function handleSpecialIslandTravel(targetPos, seaNum)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -4433,11 +4455,28 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
         end
 
         if targetPos.X > 50000 and myPos.X < 40000 then
-            local whirlpoolPos = Vector3.new(3864, 5, -1926)
-            if (myPos - whirlpoolPos).Magnitude > 15 then
+            questState.WaterOk = now + 3 -- đang đi vào xoáy nước: được phép xuống nước
+            -- thử vào thẳng bằng lệnh của game trước, không được thì bay tới đúng xoáy nước hiện tại
+            if commF and (now - (questState.DirectTry or -100)) > 8 then
+                questState.DirectTry = now
+                task.spawn(function()
+                    pcall(function() commF:InvokeServer("requestEntrance", Vector3.new(61163, 11, 1819)) end)
+                end)
+                return true
+            end
+            local whirlpoolPos, whirlpoolPart = findWhirlpool()
+            whirlpoolPos = whirlpoolPos or Vector3.new(3864, 5, -1926)
+            if (myPos - whirlpoolPos).Magnitude > 25 then
                 return false, whirlpoolPos
             else
                 holdPosition()
+                if whirlpoolPart and firetouchinterest then
+                    pcall(function()
+                        firetouchinterest(root, whirlpoolPart, 0)
+                        task.wait()
+                        firetouchinterest(root, whirlpoolPart, 1)
+                    end)
+                end
                 if commF and (now - lastTeleportTry) > 1.2 then
                     lastTeleportTry = now
                     pcall(function()
@@ -4583,72 +4622,159 @@ function moveTo(targetPos, seaNum)
         return
     end
 
-    -- đang bay đúng đích này thì để yên, không khởi động lại từ đầu
-    -- đường dài thì cho phép đích lệch ~14 studs mà không khởi động lại tween (tránh giật liên tục khi quái xê dịch)
-    local keepTol = (dist > 300) and 14 or 4.5
-    if currentTween and travel.final and (travel.final - targetPos).Magnitude < keepTol then
+    local base = math.max(getgenv().NghungConfig.TweenSpeed, 120)
+    if dist > 2000 then base = math.min(base, math.max(170, base * 0.75)) end
+    local speed = math.max(base * travel.scale, 80)
+
+    -- đường bay: lên độ cao an toàn → bay ngang → hạ thẳng xuống đích (không cắm xuống biển/xuyên núi)
+    local function buildPath(from, to)
+        local hd = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude
+        if hd < 160 then return { to } end
+        local cruise = math.max(250, from.Y, to.Y)
+        local path = {}
+        if from.Y < cruise - 20 then table.insert(path, Vector3.new(from.X, cruise, from.Z)) end
+        if to.Y < cruise - 20 then table.insert(path, Vector3.new(to.X, cruise, to.Z)) end
+        table.insert(path, to)
+        return path
+    end
+
+    -- đang bay: chỉ đổi đích, giữ nguyên vận tốc hiện tại (không khởi động lại → không giật)
+    if currentTween and not currentTween.dead then
+        local tk = currentTween
+        tk.speed = speed
+        if (tk.goal - targetPos).Magnitude > 60 then
+            tk.path, tk.i = buildPath(root.Position, targetPos), 1
+        else
+            tk.path[#tk.path] = targetPos
+            if #tk.path > 1 and tk.path[#tk.path - 1].Y > targetPos.Y + 20 and tk.i >= #tk.path - 1 then
+                tk.path[#tk.path - 1] = Vector3.new(targetPos.X, tk.path[#tk.path - 1].Y, targetPos.Z)
+            end
+        end
+        tk.goal, currentGoalPos, travel.final = targetPos, targetPos, targetPos
         return
     end
 
-    -- vừa bị server kéo về → đứng yên một chút cho server chấp nhận vị trí rồi bay tiếp
+    -- vừa bị server kéo về → đứng yên một chút rồi bay tiếp
     if os.clock() < travel.cool then
         root.AssemblyLinearVelocity = Vector3.zero
         return
     end
 
-    stopTween()
     travel.final = targetPos
-
-    -- Đường xa: bay chậm lại một chút và chia thành từng chặng ngắn.
-    -- Nếu bị kéo về thì chỉ mất 1 chặng chứ không về lại chỗ xuất phát.
-    local base = math.max(getgenv().NghungConfig.TweenSpeed, 120)
-    if dist > 2000 then base = math.min(base, math.max(170, base * 0.75)) end
-    local speed = math.max(base * travel.scale, 80)
-    local legMax = (travel.scale < 0.7) and 400 or 700
-    local goal, legLen = targetPos, dist
-    if dist > legMax + 30 then
-        legLen = legMax
-        goal = root.Position + (targetPos - root.Position).Unit * legMax
-    end
-    local duration = math.max(legLen / speed, 0.05)
-
-    currentGoalPos = goal
-    travel.start, travel.goal, travel.t0, travel.dur = root.Position, goal, os.clock(), duration
-
-    local tw = TweenService:Create(
-        root,
-        TweenInfo.new(duration, Enum.EasingStyle.Linear),
-        { CFrame = CFrame.new(goal) }
-    )
-    currentTween = tw
-    tw.Completed:Connect(function(st)
-        if currentTween == tw then
-            currentTween = nil
-            currentGoalPos = nil
-            if st == Enum.PlaybackState.Completed then
-                travel.rubber = 0
-                travel.scale = math.min(1, travel.scale + 0.08)
-            end
-        end
-    end)
-    tw:Play()
+    local token = {
+        goal = targetPos, speed = speed, dead = false, last = nil,
+        path = buildPath(root.Position, targetPos), i = 1,
+        cur = (os.clock() - (travel.lastMove or 0) < 0.4) and (travel.vel or 0) or 0,
+    }
+    function token:Cancel() self.dead = true end
+    currentTween, currentGoalPos = token, targetPos
 end
 
--- Phát hiện bị server kéo ngược khi đang bay: giảm tốc, cắt chặng ngắn hơn, đợi rồi bay tiếp
-RunService.Heartbeat:Connect(function()
-    if not currentTween or not travel.goal or not travel.start then return end
+-- Bộ bay: tăng tốc êm, giảm tốc khi tới gần đích, giữ nguyên hướng nhìn
+RunService.Heartbeat:Connect(function(dt)
+    local tk = currentTween
+    if not tk or tk.dead then return end
     local ch = player.Character
     local r = ch and ch:FindFirstChild("HumanoidRootPart")
     if not r then return end
-    local el = math.clamp((os.clock() - travel.t0) / travel.dur, 0, 1)
-    local expected = travel.start:Lerp(travel.goal, el)
-    if el > 0.08 and (r.Position - expected).Magnitude > 140 then
+    dt = math.min(dt, 0.1)
+
+    -- bị server kéo ngược → giảm tốc, đợi rồi bay tiếp
+    if tk.last and (r.Position - tk.last).Magnitude > 60 then
         stopTween()
         travel.rubber = travel.rubber + 1
         travel.scale = math.max(0.5, travel.scale * 0.75)
         travel.cool = os.clock() + 0.6
+        return
     end
+
+    local rot = r.CFrame - r.CFrame.Position
+    local lastLeg = tk.i >= #tk.path
+    local aim = tk.path[tk.i]
+    local to = aim - r.Position
+    local d = to.Magnitude
+    if not lastLeg and d < 8 then
+        tk.i = tk.i + 1
+        return
+    end
+    if lastLeg and d < 1.5 then
+        r.CFrame = CFrame.new(tk.goal) * rot
+        r.AssemblyLinearVelocity = Vector3.zero
+        currentTween, currentGoalPos = nil, nil
+        travel.rubber, travel.vel = 0, 0
+        travel.scale = math.min(1, travel.scale + 0.08)
+        travel.hoverUntil = os.clock() + 3
+        return
+    end
+    local limit = lastLeg and math.max(d * 5, 30) or tk.speed
+    tk.cur = math.min(tk.speed, tk.cur + tk.speed * 4 * dt, limit)
+    local step = math.min(tk.cur * dt, d)
+    local np = r.Position + to.Unit * step
+    r.CFrame = CFrame.new(np) * rot
+    tk.last = np
+    travel.vel, travel.lastMove = tk.cur, os.clock()
 end)
+
+-- Chống rơi xuống biển: nhớ chỗ có đất, chìm nước/rơi khỏi map thì đưa về chỗ đó
+do
+    local lastSafe, lastPos, nextCheck = nil, nil, 0
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Exclude
+    rp.IgnoreWater = false
+    RunService.Heartbeat:Connect(function()
+        local now = os.clock()
+        if now < nextCheck then return end
+        nextCheck = now + 0.15
+        local ch = player.Character
+        local root = ch and ch:FindFirstChild("HumanoidRootPart")
+        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+        if not root or not hum or hum.Health <= 0 then return end
+        local pos = root.Position
+        if pos.Y > 3000 then return end -- không gian / đảo trên cao
+        if lastPos and (pos - lastPos).Magnitude > 2500 then lastSafe = nil end -- vừa qua cổng dịch chuyển
+        lastPos = pos
+        rp.FilterDescendantsInstances = { ch, workspace:FindFirstChild("Characters"), workspace:FindFirstChild("Enemies") }
+        local hit = workspace:Raycast(pos, Vector3.new(0, -14, 0), rp)
+        local inWater = hum:GetState() == Enum.HumanoidStateType.Swimming
+        if not inWater then
+            pcall(function()
+                local t = workspace.Terrain
+                local c = t:WorldToCell(pos)
+                local mats = t:ReadVoxels(Region3.new(c * 4, (c + Vector3.one) * 4):ExpandToGrid(4), 4)
+                inWater = mats[1][1][1] == Enum.Material.Water
+            end)
+        end
+        if not inWater and hit and hit.Material ~= Enum.Material.Water and hit.Instance.CanCollide then
+            lastSafe = hit.Position + Vector3.new(0, 5, 0)
+        end
+        local cfg = getgenv().NghungConfig
+        local active = cfg.AutoFarm or questState.Tp or questState.Hunting or currentTween ~= nil
+            or now < (travel.hoverUntil or 0)
+        -- đích cố ý ở thấp/dưới nước (đảo dưới biển...) thì không cứu hộ
+        local dest = (currentTween and currentTween.goal) or (questState.Tp and questState.Tp.pos)
+        local lowDest = dest and dest.Y < 8
+        local fell = lastSafe and pos.Y < lastSafe.Y - 45 and not (dest and dest.Y < lastSafe.Y - 45)
+        if active and not lastSafe and inWater and not lowDest and now > (questState.WaterOk or 0) then
+            -- không có chỗ an toàn nào để quay lại (vừa qua cổng): nâng lên khỏi mặt nước rồi bay tiếp
+            stopTween()
+            root.CFrame = CFrame.new(pos.X, math.max(pos.Y, 0) + 70, pos.Z)
+            root.AssemblyLinearVelocity = Vector3.zero
+            travel.hoverUntil = now + 2
+            return
+        end
+        if active and lastSafe and now > (questState.WaterOk or 0)
+            and ((inWater and not lowDest) or fell or pos.Y < -30) then
+            stopTween()
+            if (pos - lastSafe).Magnitude < 1500 then
+                root.CFrame = CFrame.new(lastSafe)
+                root.AssemblyLinearVelocity = Vector3.zero
+                travel.hoverUntil = now + 1.5
+            else
+                moveTo(lastSafe)
+            end
+        end
+    end)
+end
 
 player.CharacterAdded:Connect(function()
     stopTween()
@@ -4657,7 +4783,7 @@ player.CharacterAdded:Connect(function()
 end)
 
 RunService.Stepped:Connect(function()
-    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp or questState.Hunting or currentTween ~= nil then
+    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp or questState.Hunting or currentTween ~= nil or os.clock() < (travel.hoverUntil or 0) then
         local char = player.Character
         if char then
             for _, part in ipairs(char:GetDescendants()) do
@@ -8736,7 +8862,7 @@ task.spawn(function()
                         activeMobList = {}
                         farmCenter = nil
                         local centerPos = mobAnchor
-                        local patrolR, patrolH = 70, getgenv().NghungConfig.FarmHeight + 12
+                        local patrolR, patrolH = 110, getgenv().NghungConfig.FarmHeight + 12
                         if geoBad then
                             patrolR = 200
                             local sp = questState.Geo.sweepPos(geo.npc, q.MobPos)
@@ -8770,9 +8896,9 @@ task.spawn(function()
                                 end
                             end
                             if #spots > 0 then
-                                centerPos, patrolR = sum / #spots, 60
+                                centerPos, patrolR = sum / #spots, 100
                                 for _, p in ipairs(spots) do
-                                    patrolR = math.max(patrolR, (p - centerPos).Magnitude + 25)
+                                    patrolR = math.max(patrolR, (p - centerPos).Magnitude + 45)
                                 end
                             end
                         end
@@ -8786,7 +8912,7 @@ task.spawn(function()
                                 return centerPos + Vector3.new(corners[i][1] * patrolR, patrolH, corners[i][2] * patrolR)
                             end
                             if os.clock() >= patrolRestUntil then
-                                if root and (root.Position - corner(patrolIdx)).Magnitude < 6 then
+                                if root and (root.Position - corner(patrolIdx)).Magnitude < 10 then
                                     holdPosition()
                                     patrolRestUntil = os.clock() + 0.75
                                     patrolIdx = patrolIdx % 3 + 1
