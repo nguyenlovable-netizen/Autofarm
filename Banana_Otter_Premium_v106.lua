@@ -4520,9 +4520,19 @@ function moveTo(targetPos, seaNum)
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then return end
 
-    if seaNum and tryPortal(root, targetPos, seaNum) then return end
+    -- đang ở tít trên cao (không gian, Y > 3500) mà đích nằm thấp: cổng thoát hay bị kẹt/đổi chỗ sau update
+    -- → sau 6 giây thì bỏ cổng, bay thẳng xuống đích
+    local inSpace = root.Position.Y > 3500 and targetPos.Y < 3000
+    if inSpace then
+        travel.spaceSince = travel.spaceSince or os.clock()
+    else
+        travel.spaceSince = nil
+    end
+    local skipPortal = inSpace and (os.clock() - travel.spaceSince) > 6
 
-    if seaNum then
+    if seaNum and not skipPortal and tryPortal(root, targetPos, seaNum) then return end
+
+    if seaNum and not skipPortal then
         local handled, waypoint = handleSpecialIslandTravel(targetPos, seaNum)
         if handled then
             return
@@ -6797,23 +6807,29 @@ do
         return sum / n
     end
 
-    -- duyệt lần lượt các đảo gần NPC khi không biết quái ở đâu
-    function G.sweepPos(origin)
+    -- không biết quái ở đâu: ghé NPC nhiệm vụ trước, rồi toạ độ cũ, rồi lần lượt các đảo gần đó (mỗi chỗ 12 giây để quái kịp hồi sinh)
+    function G.sweepPos(origin, extra)
+        local pts = { origin }
+        if extra then pts[#pts + 1] = extra end
         local o = workspace:FindFirstChild("_WorldOrigin")
         local f = o and o:FindFirstChild("Locations")
-        local pts = {}
-        for _, isl in ipairs(f and f:GetChildren() or {}) do
-            if isl:IsA("BasePart") and isl.Name ~= "Sea" then pts[#pts + 1] = isl.Position end
+        local isl = {}
+        for _, l in ipairs(f and f:GetChildren() or {}) do
+            if l:IsA("BasePart") and l.Name ~= "Sea" and math.abs(l.Position.Y - origin.Y) < 1500 then
+                local flat = Vector3.new(l.Position.X, origin.Y, l.Position.Z) -- giữ độ cao của NPC, tránh bay sát mặt biển dưới đảo
+                if (flat - origin).Magnitude > 300 then isl[#isl + 1] = flat end
+            end
         end
-        if #pts == 0 then return nil end
-        table.sort(pts, function(a, b) return (a - origin).Magnitude < (b - origin).Magnitude end)
-        local n = math.min(#pts, 8)
-        G.sweepI = G.sweepI or 1
-        if os.clock() - (G.sweepAt or 0) > 9 then
+        table.sort(isl, function(a, b) return (a - origin).Magnitude < (b - origin).Magnitude end)
+        for i = 1, math.min(#isl, 7) do pts[#pts + 1] = isl[i] end
+        if G.sweepOrigin ~= origin then
+            G.sweepOrigin, G.sweepI, G.sweepAt = origin, 1, os.clock()
+        end
+        if os.clock() - G.sweepAt > 12 then
             G.sweepAt = os.clock()
-            G.sweepI = G.sweepI % n + 1
+            G.sweepI = G.sweepI % #pts + 1
         end
-        return pts[math.min(G.sweepI, n)]
+        return pts[math.min(G.sweepI, #pts)]
     end
 
     local function npcCandidates(q)
@@ -7695,8 +7711,10 @@ do
         p.CanTouch = false
         p.CanQuery = false
         p.CastShadow = false
-        p.Transparency = 1
-        p.Size = Vector3.new(30, 1, 30)
+        p.Transparency = 0.35 -- nhìn thấy được: mặt nước thành tấm xanh đặc để biết tính năng đang chạy
+        p.Color = Color3.fromRGB(0, 140, 255)
+        p.Material = Enum.Material.SmoothPlastic
+        p.Size = Vector3.new(90, 1, 90)
         p.CFrame = CFrame.new(0, -5000, 0)
         p.Parent = workspace
         platform = p
@@ -7706,6 +7724,30 @@ do
     local function dropPlatform()
         if platform then pcall(function() platform:Destroy() end) end
         platform, lockedY, surfaceY = nil, nil, nil
+    end
+
+    -- bắn tia xuống có tính cả nước Terrain (IgnoreWater = false): cách chắc nhất để biết mặt nước ở đâu
+    local function rayWaterY(char, pos)
+        local ok, res = pcall(function()
+            local rp = RaycastParams.new()
+            rp.IgnoreWater = false
+            rp.FilterType = Enum.RaycastFilterType.Exclude
+            rp.FilterDescendantsInstances = platform and { char, platform } or { char }
+            local r = workspace:Raycast(pos + Vector3.new(0, 40, 0), Vector3.new(0, -400, 0), rp)
+            if r and r.Material == Enum.Material.Water then return r.Position.Y end
+            return nil
+        end)
+        if ok then return res end
+        return nil
+    end
+
+    local lastMethod = nil
+    local function report(m)
+        if m ~= lastMethod then
+            lastMethod = m
+            print("[BananaOtter][WaterWalk] nguồn độ cao nước: " .. tostring(m))
+            pcall(function() notifyBanner("Water walk", "Nguồn: " .. tostring(m), Accent, 2.5) end)
+        end
     end
 
     -- độ cao mặt nước (Terrain) quanh nhân vật; nil nếu không có nước
@@ -7749,10 +7791,18 @@ do
         if acc >= 0.15 then
             acc = 0
             local plane = applyPlane() -- game có thể reset lại kích thước nên áp lại liên tục
-            local y = waterSurfaceY(pos)
+            local y = rayWaterY(char, pos)
+            if y then
+                lockedY = nil
+                report("raycast")
+            else
+                y = waterSurfaceY(pos)
+                if y then report("terrain") end
+            end
             if y then
                 lockedY = nil
             elseif plane then
+                report("WaterBase-Plane")
                 y = plane.Position.Y + plane.Size.Y / 2
                 lockedY = nil
             elseif lockedY then
@@ -7764,6 +7814,7 @@ do
                 lockedY = pos.Y - legs - root.Size.Y / 2 + 1
                 y = lockedY
             end
+            if not y then report("không tìm thấy nước") end
             surfaceY = y
         end
 
@@ -7822,6 +7873,10 @@ do
         if isLava(d) then
             if orig[d] == nil then orig[d] = d.CanTouch end
             d.CanTouch = false
+            d.CanQuery = false
+            for _, c in ipairs(d:GetChildren()) do
+                if c:IsA("TouchTransmitter") then pcall(function() c:Destroy() end) end
+            end
         end
     end
     local function scan()
@@ -8169,7 +8224,7 @@ task.spawn(function()
                 else
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
-                    local geoBad = questState.Geo.bad[geo.key]
+                    local geoBad = questState.Geo.bad[geo.key] or geo.mobSrc == "static" -- không có điểm hồi sinh thật → dò quanh NPC nhiệm vụ
                     local mobAnchor, mobRange = geo.mob, 900
                     if geoBad then mobAnchor, mobRange = geo.npc, 1800 end -- toạ độ mob lệch → dò mob quanh NPC nhiệm vụ
                     local target, mobList = findEnemies(q.Enemies, mobAnchor, mobRange)
@@ -8215,7 +8270,7 @@ task.spawn(function()
                         local patrolR, patrolH = 70, getgenv().NghungConfig.FarmHeight + 12
                         if geoBad then
                             patrolR = 200
-                            local sp = questState.Geo.sweepPos(geo.npc)
+                            local sp = questState.Geo.sweepPos(geo.npc, q.MobPos)
                             if sp then centerPos, patrolR = sp, 150 end
                             stateTag = stateTag .. T("farm_fb_tag")
                         elseif geo.mobSrc == "static" and root and (root.Position - centerPos).Magnitude <= patrolR + 150 then
