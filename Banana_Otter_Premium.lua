@@ -4348,6 +4348,29 @@ do
     local raw = getQuestData
     getQuestData = function(level, seaNum)
         local q = raw(level, seaNum)
+        -- chọn nhiệm vụ theo dữ liệu thật của game: LevelReq cao nhất ≤ cấp hiện tại mà có NPC phát ở sea này
+        pcall(function()
+            local quests = require(ReplicatedStorage.Quests)
+            local lvHas = {}
+            for _, npc in pairs(require(ReplicatedStorage.GuideModule).Data.NPCList) do
+                for _, L in ipairs(npc.Levels or {}) do lvHas[L] = true end
+            end
+            local bName, bIdx, bReq
+            for name, list in pairs(quests) do
+                if type(list) == "table" then
+                    for idx, info in pairs(list) do
+                        if type(info) == "table" and type(info.LevelReq) == "number" and info.LevelReq <= level
+                            and lvHas[info.LevelReq] and type(info.Task) == "table"
+                            and (not bReq or info.LevelReq > bReq) then
+                            bName, bIdx, bReq = name, idx, info.LevelReq
+                        end
+                    end
+                end
+            end
+            if bName and (not q or q.QuestName ~= bName or q.QuestIndex ~= bIdx) then
+                q = { QuestName = bName, QuestIndex = bIdx, Enemies = {}, Rebuilt = true }
+            end
+        end)
         if not q then return q end
         pcall(function()
             local info = require(ReplicatedStorage.Quests)[q.QuestName][q.QuestIndex]
@@ -4361,6 +4384,7 @@ do
                     elseif key:IsA("BasePart") then pos = key.Position
                     else pos = key:GetPivot().Position end
                     q.NPCPos, q.NPCName, q.Exact = pos, npc.NPCName or q.NPCName, true
+                    if q.Rebuilt or not q.MobPos then q.MobPos = pos end -- toạ độ quái thật dò sau từ điểm hồi sinh
                     break
                 end
             end
@@ -4479,6 +4503,16 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
             end
             local whirlpoolPos, whirlpoolPart = findWhirlpool()
             whirlpoolPos = whirlpoolPos or Vector3.new(4079, 2, -1815)
+            do -- tìm mặt nước thật và lơ lửng cao hơn 8 studs (chạm xoáy bằng firetouch / lệnh, không cần lặn)
+                local ok, surf = pcall(function()
+                    local rp = RaycastParams.new()
+                    rp.IgnoreWater = false
+                    local hit = workspace:Raycast(Vector3.new(whirlpoolPos.X, 600, whirlpoolPos.Z), Vector3.new(0, -1200, 0), rp)
+                    return hit and hit.Position.Y
+                end)
+                local y = (ok and surf) and surf or math.max(whirlpoolPos.Y, 0)
+                whirlpoolPos = Vector3.new(whirlpoolPos.X, math.max(y, whirlpoolPos.Y) + 8, whirlpoolPos.Z)
+            end
             if (myPos - whirlpoolPos).Magnitude > 25 then
                 return false, whirlpoolPos
             else
@@ -4636,6 +4670,17 @@ local function tryPortal(root, targetPos, seaNum)
     end
     local commF = getCommF()
     if not best or not commF then return false end
+    -- dùng cổng quá 3 lần trong 40 giây = đang lặp (bị đưa đi rồi quay lại): tắt dùng cổng 2 phút, bay thường
+    questState.PortalLog = questState.PortalLog or {}
+    local log = {}
+    for _, t in ipairs(questState.PortalLog) do if now - t < 40 then table.insert(log, t) end end
+    questState.PortalLog = log
+    if #log >= 3 then
+        for _, pos in ipairs(PORTALS[seaNum] or {}) do portalFailed[pos] = now + 120 end
+        questState.PortalLog = {}
+        return false
+    end
+    table.insert(questState.PortalLog, now)
     stopTween()
     travel.final = nil
     portalPending = { pos = best, at = now }
@@ -4684,8 +4729,17 @@ function moveTo(targetPos, seaNum)
     if dist > 2000 then base = math.min(base, math.max(170, base * 0.75)) end
     local speed = math.max(base * travel.scale, 80)
 
+    -- đường bay NGANG: chỉnh độ cao ở hai đầu, ở giữa bay ngang một độ cao không thấp hơn điểm đi / điểm đến
+    -- (không cắm chéo xuống nước rồi mới ngoi lên)
     local function buildPath(from, to)
-        return { to } -- bay thẳng, không leo cao
+        local hd = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude
+        if hd < 60 then return { to } end
+        local cruise = math.max(from.Y, to.Y, 30)
+        local path = {}
+        if from.Y < cruise - 3 then table.insert(path, Vector3.new(from.X, cruise, from.Z)) end
+        if to.Y < cruise - 3 then table.insert(path, Vector3.new(to.X, cruise, to.Z)) end
+        table.insert(path, to)
+        return path
     end
 
     -- đang bay: chỉ đổi đích, giữ nguyên vận tốc hiện tại (không khởi động lại → không giật)
@@ -4768,67 +4822,72 @@ RunService.Heartbeat:Connect(function(dt)
     travel.vel, travel.lastMove = tk.cur, os.clock()
 end)
 
--- Xoay khi bay (cố định, không phụ thuộc quãng đường):
--- đang bay thật (tốc độ > 40) → xoay đều, tăng/giảm tốc êm; dừng bay → xoay nốt cho tròn vòng rồi trả đúng hướng cũ.
--- Đặt ở bước cuối của mỗi khung hình nên thắng cả khoá góc nhìn / tự xoay của game.
+-- Xoay nhẹ khi bay: cứ 1000 studs bay được thì xoay 1 vòng (tỉ lệ thẳng theo quãng đường).
+-- Chỉnh vị trí nhỏ khi farm (dưới 30 studs hoặc tốc độ thấp) không xoay. Đặt ở bước cuối mỗi khung hình nên thắng cả khoá góc nhìn.
 do
-    local SPIN_W, TWO_PI = 3, math.pi * 2 -- rad/s: ~1 vòng mỗi 2 giây
-    local spin = { on = false, angle = 0, w = 0, base = nil, lastFly = -1 }
+    local TWO_PI = math.pi * 2
+    local j = { on = false, start = nil, angle = 0, base = nil, lastFly = -1, turns = 0 }
+    local function smooth(x) x = math.clamp(x, 0, 1) return x * x * (3 - 2 * x) end
     RunService:BindToRenderStep("BO_FlySpin", Enum.RenderPriority.Last.Value, function(dt)
         local ch = player.Character
         local r = ch and ch:FindFirstChild("HumanoidRootPart")
         local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-        if not r then spin.on = false return end
+        if not r then j.on = false return end
         dt = math.min(dt, 0.1)
         local tk = currentTween
-        if tk and not tk.dead and (tk.cur or 0) > 40 then spin.lastFly = os.clock() end
-        local flying = os.clock() - spin.lastFly < 0.15
+        local flying = tk and not tk.dead and (tk.cur or 0) > 40
+        if flying then j.lastFly = os.clock() end
+        local alive = os.clock() - j.lastFly < 0.2
 
-        if flying and not spin.on then
-            spin.on, spin.angle, spin.w = true, 0, 0
-            spin.base = r.CFrame - r.CFrame.Position
-            if hum then hum.AutoRotate = false end
+        if alive and not j.on then
+            j.on, j.start, j.angle, j.dist, j.lastPos = true, r.Position, 0, 0, nil
+            j.base = r.CFrame - r.CFrame.Position
         end
-        if not spin.on then return end
+        if not j.on then return end
 
+        local desired = 0
         if flying then
-            spin.w = math.min(SPIN_W, spin.w + 8 * dt)
-            spin.angle += spin.w * dt
+            -- cứ bay 1000 studs thì xoay 1 vòng (100 studs = 0.1 vòng), cộng dồn theo quãng đã bay
+            if j.lastPos then j.dist = (j.dist or 0) + (r.Position - j.lastPos).Magnitude end
+            j.lastPos = r.Position
+            desired = (j.dist or 0) / 1000 * TWO_PI
+        elseif not alive then
+            -- hết bay: về đúng hướng cũ (gần nhất, không quay thêm vòng thừa)
+            desired = math.floor(j.angle / TWO_PI + 0.5) * TWO_PI
         else
-            local target = math.ceil(spin.angle / TWO_PI) * TWO_PI
-            local remain = target - spin.angle
-            spin.w = math.max(spin.w - 12 * dt, 0)
-            local rate = math.max(spin.w, remain * 3, 0.4)
-            spin.angle += math.min(rate * dt, remain)
-            if remain < 0.01 then
-                spin.on = false
-                r.CFrame = CFrame.new(r.Position) * spin.base
-                if hum then hum.AutoRotate = true end
-                return
-            end
+            desired = j.angle
         end
-        r.CFrame = CFrame.new(r.Position) * CFrame.Angles(0, spin.angle, 0) * spin.base
+        j.angle += (desired - j.angle) * math.min(1, dt * 8)
+
+        if not alive and math.abs(desired - j.angle) < 0.01 then
+            j.on = false
+            r.CFrame = CFrame.new(r.Position) * j.base
+            if hum then hum.AutoRotate = true end
+            return
+        end
+        if math.abs(j.angle) > 0.001 then
+            if hum then hum.AutoRotate = false end
+            r.CFrame = CFrame.new(r.Position) * CFrame.Angles(0, j.angle, 0) * j.base
+        end
     end)
 end
 
--- Chống rơi xuống biển: nhớ chỗ có đất, chìm nước/rơi khỏi map thì đưa về chỗ đó
+-- Chống rơi xuống biển: chỉ cứu khi vừa lọt xuống ngay chỗ đang đứng (xuyên sàn). Không bao giờ kéo ngược về chỗ xa.
 do
-    local lastSafe, lastPos, nextCheck = nil, nil, 0
+    local safe, nextCheck, lastLift = nil, 0, 0
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
     rp.IgnoreWater = false
     RunService.Heartbeat:Connect(function()
         local now = os.clock()
         if now < nextCheck then return end
-        nextCheck = now + 0.15
+        nextCheck = now + 0.12
         local ch = player.Character
         local root = ch and ch:FindFirstChild("HumanoidRootPart")
         local hum = ch and ch:FindFirstChildOfClass("Humanoid")
         if not root or not hum or hum.Health <= 0 then return end
         local pos = root.Position
-        if pos.Y > 3000 then return end -- không gian / đảo trên cao
-        if lastPos and (pos - lastPos).Magnitude > 2500 then lastSafe = nil end -- vừa qua cổng dịch chuyển
-        lastPos = pos
+        if pos.Y > 3000 then return end
         rp.FilterDescendantsInstances = { ch, workspace:FindFirstChild("Characters"), workspace:FindFirstChild("Enemies") }
         local hit = workspace:Raycast(pos, Vector3.new(0, -14, 0), rp)
         local inWater = hum:GetState() == Enum.HumanoidStateType.Swimming
@@ -4841,36 +4900,43 @@ do
             end)
         end
         if not inWater and hit and hit.Material ~= Enum.Material.Water and hit.Instance.CanCollide then
-            lastSafe = hit.Position + Vector3.new(0, 5, 0)
+            safe = { pos = hit.Position + Vector3.new(0, 5, 0), t = now }
         end
+
         local cfg = getgenv().NghungConfig
         local active = cfg.AutoFarm or questState.Tp or questState.Hunting or currentTween ~= nil
             or now < (travel.hoverUntil or 0)
-        -- đích cố ý ở thấp/dưới nước (đảo dưới biển...) thì không cứu hộ
+        if not active or now < (questState.WaterOk or 0) then return end
         local dest = (currentTween and currentTween.goal) or (questState.Tp and questState.Tp.pos)
-        local lowDest = dest and dest.Y < 8
-        local fell = lastSafe and pos.Y < lastSafe.Y - 45 and not (dest and dest.Y < lastSafe.Y - 45)
-        if active and not lastSafe and inWater and not lowDest and now > (questState.WaterOk or 0) then
-            -- không có chỗ an toàn nào để quay lại (vừa qua cổng): nâng lên khỏi mặt nước rồi bay tiếp
-            stopTween()
-            root.CFrame = CFrame.new(pos.X, math.max(pos.Y, 0) + 70, pos.Z)
-            root.AssemblyLinearVelocity = Vector3.zero
-            travel.hoverUntil = now + 2
-            return
-        end
-        if active and lastSafe and now > (questState.WaterOk or 0)
-            and ((inWater and not lowDest) or fell or pos.Y < -30) then
-            stopTween()
-            if (pos - lastSafe).Magnitude < 1500 then
-                root.CFrame = CFrame.new(lastSafe)
+        if dest and dest.Y < 8 then return end -- đích cố ý ở thấp (xoáy nước...)
+
+        if inWater then
+            -- vừa lọt xuống ngay chỗ này (≤ 4 giây, ≤ 120 studs): đưa lên lại đúng chỗ đó
+            if safe and now - safe.t < 4
+                and Vector3.new(pos.X - safe.pos.X, 0, pos.Z - safe.pos.Z).Magnitude < 120 then
+                root.CFrame = CFrame.new(safe.pos)
                 root.AssemblyLinearVelocity = Vector3.zero
                 travel.hoverUntil = now + 1.5
-            else
-                moveTo(lastSafe)
+            elseif now - lastLift > 0.4 then
+                -- ở giữa biển: nâng thẳng lên khỏi mặt nước, không dừng chuyến bay đang chạy
+                lastLift = now
+                root.CFrame = root.CFrame + Vector3.new(0, 12, 0)
+                root.AssemblyLinearVelocity = Vector3.zero
             end
         end
     end)
 end
+
+-- Haki vũ trang: tự bật mọi lúc (không cần đang đánh)
+task.spawn(function()
+    while task.wait(2) and not unloaded do
+        local ch = player.Character
+        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+        if ch and hum and hum.Health > 0 and not ch:FindFirstChild("HasBuso") then
+            pcall(function() getCommF():InvokeServer("Buso") end)
+        end
+    end
+end)
 
 player.CharacterAdded:Connect(function()
     stopTween()
@@ -8198,7 +8264,7 @@ do
     end
 
     -- Electric (Update 30): Mad Scientist đòi 1 Lightning Bolt, lấy bằng cách đập mây sét đang nhấp nháy ở Skylands
-    local cloudCache = { at = -100, list = {} }
+    local cloudCache = { at = -100, list = {}, tried = setmetatable({}, { __mode = "k" }) }
     local function findStormCloud()
         local root = hrp()
         if not root then return nil end
@@ -8229,10 +8295,25 @@ do
         end
         local best, bd
         for _, part in ipairs(cloudCache.list) do
-            if part.Parent then
+            if part.Parent and not cloudCache.tried[part] then
                 local d = (part.Position - root.Position).Magnitude
                 if not bd or d < bd then best, bd = part, d end
             end
+        end
+        if not best then
+            -- không thấy mây nhấp nháy: thử lần lượt các mây gần đó (mỗi cái một lần)
+            pcall(function()
+                for _, o in ipairs(workspace:GetDescendants()) do
+                    if (o:IsA("BasePart") or o:IsA("Model")) and string.find(lower(o.Name), "cloud", 1, true)
+                        and not o:FindFirstAncestor("Enemies") and not o:FindFirstAncestor("Characters") then
+                        local part = o:IsA("BasePart") and o or o.PrimaryPart or o:FindFirstChildWhichIsA("BasePart", true)
+                        if part and not cloudCache.tried[part] and part.Size.Magnitude < 400 then
+                            local d = (part.Position - root.Position).Magnitude
+                            if d < 2500 and (not bd or d < bd) then best, bd = part, d end
+                        end
+                    end
+                end
+            end)
         end
         return best
     end
@@ -8284,8 +8365,10 @@ do
                     else
                         local root = hrp()
                         questState.GoTo(cloud.Position + Vector3.new(0, 2, 7), "Storm Cloud")
+                        cloudCache.tried[cloud] = true
                         for _ = 1, 20 do
                             if bolts() > 0 or not cloud.Parent or not root then break end
+                            questState.BoltPos = cloud.Position + Vector3.new(0, 2, 7) -- giữ nhân vật sát mây, farm không kéo đi
                             pcall(function()
                                 local tool = equipWeapon(getgenv().NghungConfig.WeaponType)
                                 if tool then
@@ -8311,7 +8394,7 @@ do
                 notifyBanner("Electric", "Chưa lấy được Lightning Bolt. Đứng gần mây sét ở Skylands bấm 'Dò vật thể' rồi gửi mình", Accent, 8)
             end
         end)
-        questState.BoltBusy = false
+        questState.BoltBusy, questState.BoltPos = false, nil
         if not ok then warn("[BananaOtter][Electric] " .. tostring(err)) end
     end
 
@@ -8959,7 +9042,12 @@ task.spawn(function()
             lastFruitSpawnScan = 0
         end
 
-        if questState.Tp then
+        if questState.BoltPos then
+            activeMobList = {}
+            primaryMob = nil
+            StatusBar.Text = "  Electric: đập mây sét"
+            moveTo(questState.BoltPos, seaNum)
+        elseif questState.Tp then
             activeMobList = {}
             primaryMob = nil
             StatusBar.Text = T("tp_going") .. questState.Tp.name
