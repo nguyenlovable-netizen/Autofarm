@@ -3628,7 +3628,11 @@ local function equipWeapon(weaponType)
         if item.ToolTip == wanted then return true end
         if wanted == "Melee" then
             local n = string.lower(item.Name)
-            return string.find(n, "combat", 1, true) ~= nil or string.find(n, "fighting", 1, true) ~= nil
+            for _, st in ipairs({ "combat", "fighting", "dark step", "black leg", "electro", "electric", "water kung",
+                "dragon breath", "dragon claw", "dragon talon", "superhuman", "death step", "sharkman",
+                "godhuman", "sanguine" }) do
+                if string.find(n, st, 1, true) then return true end
+            end
         end
         return false
     end
@@ -4498,6 +4502,44 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
         end
 
         if targetPos.X < 40000 and myPos.X > 50000 then
+            -- tìm cổng (Portal) trong thành phố để đi lên; không thấy thì dùng toạ độ lối ra cũ
+            local cityPortal
+            if os.clock() - (questState.CityPortalAt or -100) > 6 then
+                questState.CityPortalAt = os.clock()
+                questState.CityPortal = nil
+                pcall(function()
+                    local best, bd
+                    for _, o in ipairs(workspace:GetDescendants()) do
+                        local n = string.lower(o.Name)
+                        if (string.find(n, "portal", 1, true) or string.find(n, "exit", 1, true))
+                            and not o:FindFirstAncestor("NPCs") and not o:FindFirstAncestor("Enemies") then
+                            local part = o:IsA("BasePart") and o
+                                or (o:IsA("Model") and (o.PrimaryPart or o:FindFirstChildWhichIsA("BasePart", true)))
+                            if part and part.Position.X > 50000 then
+                                local d = (part.Position - myPos).Magnitude
+                                if not bd or d < bd then best, bd = part, d end
+                            end
+                        end
+                    end
+                    questState.CityPortal = best
+                end)
+            end
+            cityPortal = questState.CityPortal
+            if cityPortal and cityPortal.Parent then
+                if (myPos - cityPortal.Position).Magnitude > 12 then
+                    return false, cityPortal.Position
+                end
+                holdPosition()
+                if not portalDwell(now) then return true end
+                if firetouchinterest then
+                    pcall(function()
+                        firetouchinterest(root, cityPortal, 0)
+                        task.wait()
+                        firetouchinterest(root, cityPortal, 1)
+                    end)
+                end
+                return true
+            end
             local fishmanExit = Vector3.new(61163, 11, 1819)
             if (myPos - fishmanExit).Magnitude > 15 then
                 return false, fishmanExit
@@ -4633,7 +4675,7 @@ function moveTo(targetPos, seaNum)
     if dist < 4.5 then
         stopTween()
         travel.final = nil
-        root.CFrame = CFrame.new(targetPos)
+        root.CFrame = CFrame.new(targetPos) * (root.CFrame - root.CFrame.Position)
         root.AssemblyLinearVelocity = Vector3.zero
         return
     end
@@ -4650,6 +4692,7 @@ function moveTo(targetPos, seaNum)
     if currentTween and not currentTween.dead then
         local tk = currentTween
         tk.speed = speed
+        tk.total = tk.travelled + (targetPos - root.Position).Magnitude
         if (tk.goal - targetPos).Magnitude > 60 then
             tk.path, tk.i = buildPath(root.Position, targetPos), 1
         else
@@ -4672,6 +4715,7 @@ function moveTo(targetPos, seaNum)
     local token = {
         goal = targetPos, speed = speed, dead = false, last = nil,
         path = buildPath(root.Position, targetPos), i = 1,
+        travelled = 0, total = (targetPos - root.Position).Magnitude,
         cur = (os.clock() - (travel.lastMove or 0) < 0.4) and (travel.vel or 0) or 0,
     }
     function token:Cancel() self.dead = true end
@@ -4718,10 +4762,54 @@ RunService.Heartbeat:Connect(function(dt)
     tk.cur = math.min(tk.speed, tk.cur + tk.speed * 4 * dt, limit)
     local step = math.min(tk.cur * dt, d)
     local np = r.Position + to.Unit * step
+    tk.travelled = (tk.travelled or 0) + step
     r.CFrame = CFrame.new(np) * rot
     tk.last = np
     travel.vel, travel.lastMove = tk.cur, os.clock()
 end)
+
+-- Xoay khi bay (cố định, không phụ thuộc quãng đường):
+-- đang bay thật (tốc độ > 40) → xoay đều, tăng/giảm tốc êm; dừng bay → xoay nốt cho tròn vòng rồi trả đúng hướng cũ.
+-- Đặt ở bước cuối của mỗi khung hình nên thắng cả khoá góc nhìn / tự xoay của game.
+do
+    local SPIN_W, TWO_PI = 3, math.pi * 2 -- rad/s: ~1 vòng mỗi 2 giây
+    local spin = { on = false, angle = 0, w = 0, base = nil, lastFly = -1 }
+    RunService:BindToRenderStep("BO_FlySpin", Enum.RenderPriority.Last.Value, function(dt)
+        local ch = player.Character
+        local r = ch and ch:FindFirstChild("HumanoidRootPart")
+        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+        if not r then spin.on = false return end
+        dt = math.min(dt, 0.1)
+        local tk = currentTween
+        if tk and not tk.dead and (tk.cur or 0) > 40 then spin.lastFly = os.clock() end
+        local flying = os.clock() - spin.lastFly < 0.15
+
+        if flying and not spin.on then
+            spin.on, spin.angle, spin.w = true, 0, 0
+            spin.base = r.CFrame - r.CFrame.Position
+            if hum then hum.AutoRotate = false end
+        end
+        if not spin.on then return end
+
+        if flying then
+            spin.w = math.min(SPIN_W, spin.w + 8 * dt)
+            spin.angle += spin.w * dt
+        else
+            local target = math.ceil(spin.angle / TWO_PI) * TWO_PI
+            local remain = target - spin.angle
+            spin.w = math.max(spin.w - 12 * dt, 0)
+            local rate = math.max(spin.w, remain * 3, 0.4)
+            spin.angle += math.min(rate * dt, remain)
+            if remain < 0.01 then
+                spin.on = false
+                r.CFrame = CFrame.new(r.Position) * spin.base
+                if hum then hum.AutoRotate = true end
+                return
+            end
+        end
+        r.CFrame = CFrame.new(r.Position) * CFrame.Angles(0, spin.angle, 0) * spin.base
+    end)
+end
 
 -- Chống rơi xuống biển: nhớ chỗ có đất, chìm nước/rơi khỏi map thì đưa về chỗ đó
 do
@@ -4937,13 +5025,40 @@ local function doFastAttack(mobList, primaryTarget, held)
         end)
     end
 
-    -- vũ khí/trái có LeftClickRemote không nhận đòn qua RegisterHit -> gửi M1 riêng
-    local click = tool:FindFirstChild("LeftClickRemote")
-    if click and primaryTarget and isRealAliveMob(primaryTarget) then
+    -- in cấu trúc vũ khí 1 lần (để biết loại nào dùng kênh nào nếu còn không đánh được)
+    getgenv().BO_ToolLogged = getgenv().BO_ToolLogged or {}
+    if not getgenv().BO_ToolLogged[tool.Name] then
+        getgenv().BO_ToolLogged[tool.Name] = true
+        local kids = {}
+        for _, c in ipairs(tool:GetChildren()) do kids[#kids + 1] = c.ClassName .. ":" .. c.Name end
+        warn("[BananaOtter] vũ khí " .. tool.Name .. " | " .. tostring(tool.ToolTip) .. " | " .. table.concat(kids, ", "))
+    end
+
+    -- mọi RemoteEvent đánh/click nằm trong chính vũ khí (võ, trái, kiếm...) -> gửi M1 riêng
+    if primaryTarget and isRealAliveMob(primaryTarget) then
         local dir = primaryTarget.HumanoidRootPart.Position - root.Position
         if dir.Magnitude > 0 then
-            pcall(function() click:FireServer(dir.Unit, 1) end)
+            for _, c in ipairs(tool:GetChildren()) do
+                if c:IsA("RemoteEvent") then
+                    local n = string.lower(c.Name)
+                    if string.find(n, "click", 1, true) or string.find(n, "attack", 1, true)
+                        or string.find(n, "swing", 1, true) or string.find(n, "m1", 1, true) then
+                        pcall(function() c:FireServer(dir.Unit, 1) end)
+                    end
+                end
+            end
         end
+    end
+
+    -- súng: bắn bằng remote của game
+    if tool.ToolTip == "Gun" and primaryTarget and isRealAliveMob(primaryTarget) then
+        pcall(function()
+            local modules = ReplicatedStorage:FindFirstChild("Modules")
+            local net = modules and modules:FindFirstChild("Net")
+            local shoot = net and net:FindFirstChild("RE/ShootGunEvent")
+            local hitPart = primaryTarget:FindFirstChild("Head") or primaryTarget:FindFirstChild("HumanoidRootPart")
+            if shoot and hitPart then shoot:FireServer(hitPart.Position, { hitPart }) end
+        end)
     end
 
     pcall(function()
