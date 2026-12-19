@@ -256,6 +256,511 @@ task.spawn(function()
 end)
 
 
+-- ═══════════ BANANA OTTER · UI KIT (dùng chung cho mọi hub) ═══════════
+-- Một bảng màu, một bộ thành phần, một hộp xác nhận. Hub nào cũng gọi từ đây để giao diện đồng nhất.
+local BO = {}
+do
+    local TS = game:GetService("TweenService")
+    local UIS = game:GetService("UserInputService")
+
+    local C = {
+        Bg = Color3.fromRGB(16, 15, 13),
+        Panel = Color3.fromRGB(23, 22, 19),
+        Row = Color3.fromRGB(30, 29, 25),
+        RowHover = Color3.fromRGB(39, 37, 31),
+        Field = Color3.fromRGB(44, 41, 35),
+        Line = Color3.fromRGB(56, 52, 45),
+        Text = Color3.fromRGB(243, 239, 228),
+        Sub = Color3.fromRGB(154, 148, 132),
+        Accent = Color3.fromRGB(250, 204, 21),
+        AccentDim = Color3.fromRGB(122, 100, 22),
+        OnAccent = Color3.fromRGB(26, 21, 6),
+        Danger = Color3.fromRGB(226, 84, 74),
+        DangerDim = Color3.fromRGB(112, 50, 45),
+    }
+    BO.C = C
+
+    local function corner(o, r)
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(0, r)
+        c.Parent = o
+        return c
+    end
+    local function stroke(o, col, th)
+        local s = Instance.new("UIStroke")
+        s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        s.Color = col
+        s.Thickness = th or 1
+        s.Parent = o
+        return s
+    end
+    local function tw(o, t, props)
+        pcall(function()
+            TS:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+        end)
+    end
+    BO.corner, BO.stroke, BO.tween = corner, stroke, tw
+
+    function BO.label(parent, text, size, font, color, xalign)
+        local l = Instance.new("TextLabel")
+        l.BackgroundTransparency = 1
+        l.BorderSizePixel = 0
+        l.Text = text or ""
+        l.TextSize = size or 12
+        l.Font = font or Enum.Font.Gotham
+        l.TextColor3 = color or C.Text
+        l.TextXAlignment = xalign or Enum.TextXAlignment.Left
+        l.Parent = parent
+        return l
+    end
+
+    -- Hàng nền đặc, viền mảnh, sáng nhẹ khi rê chuột
+    function BO.row(parent, h, clickable)
+        local row = Instance.new(clickable and "TextButton" or "Frame")
+        row.Size = UDim2.new(1, -4, 0, h or 36)
+        row.BackgroundColor3 = C.Row
+        row.BorderSizePixel = 0
+        if clickable then
+            row.Text = ""
+            row.AutoButtonColor = false
+        end
+        row.Parent = parent
+        corner(row, 6)
+        local st = stroke(row, C.Line, 1)
+        if clickable then
+            row.MouseEnter:Connect(function() tw(row, 0.1, { BackgroundColor3 = C.RowHover }) end)
+            row.MouseLeave:Connect(function() tw(row, 0.1, { BackgroundColor3 = C.Row }) end)
+        end
+        return row, st
+    end
+
+    -- Công tắc: thanh trượt vàng. Trả về hàm paint(bật?) để đổi trạng thái.
+    function BO.switch(row, on)
+        local track = Instance.new("Frame")
+        track.AnchorPoint = Vector2.new(1, 0.5)
+        track.Position = UDim2.new(1, -10, 0.5, 0)
+        track.Size = UDim2.new(0, 34, 0, 18)
+        track.BackgroundColor3 = on and C.Accent or C.Field
+        track.BorderSizePixel = 0
+        track.Parent = row
+        corner(track, 9)
+        local knob = Instance.new("Frame")
+        knob.AnchorPoint = Vector2.new(0, 0.5)
+        knob.Size = UDim2.new(0, 12, 0, 12)
+        knob.Position = on and UDim2.new(1, -15, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
+        knob.BackgroundColor3 = on and C.OnAccent or C.Sub
+        knob.BorderSizePixel = 0
+        knob.Parent = track
+        corner(knob, 6)
+        local rs = row:FindFirstChildOfClass("UIStroke")
+        if rs and on then rs.Color = C.AccentDim end
+        return function(v)
+            tw(track, 0.14, { BackgroundColor3 = v and C.Accent or C.Field })
+            tw(knob, 0.14, {
+                Position = v and UDim2.new(1, -15, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+                BackgroundColor3 = v and C.OnAccent or C.Sub,
+            })
+            if rs then tw(rs, 0.14, { Color = v and C.AccentDim or C.Line }) end
+        end
+    end
+
+    -- Ô giá trị bên phải (dùng cho hàng đổi giá trị)
+    function BO.chip(row)
+        local chip = BO.label(row, "", 11, Enum.Font.GothamSemibold, C.Accent, Enum.TextXAlignment.Center)
+        chip.AnchorPoint = Vector2.new(1, 0.5)
+        chip.Position = UDim2.new(1, -8, 0.5, 0)
+        chip.Size = UDim2.new(0, 0, 0, 22)
+        chip.AutomaticSize = Enum.AutomaticSize.X
+        chip.BackgroundTransparency = 0
+        chip.BackgroundColor3 = C.Field
+        corner(chip, 5)
+        local pad = Instance.new("UIPadding")
+        pad.PaddingLeft = UDim.new(0, 9)
+        pad.PaddingRight = UDim.new(0, 9)
+        pad.Parent = chip
+        return chip
+    end
+
+    -- Nút bấm: accent (viền vàng) · danger (đỏ) · ghost (trung tính)
+    function BO.button(parent, text, variant, h)
+        variant = variant or "accent"
+        local fg, edge, fill, fgHover = C.Accent, C.AccentDim, C.Accent, C.OnAccent
+        if variant == "danger" then
+            fg, edge, fill, fgHover = C.Danger, C.DangerDim, C.Danger, Color3.fromRGB(255, 255, 255)
+        elseif variant == "ghost" then
+            fg, edge, fill, fgHover = C.Text, C.Line, C.RowHover, C.Text
+        end
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -4, 0, h or 34)
+        btn.BackgroundColor3 = C.Row
+        btn.BorderSizePixel = 0
+        btn.AutoButtonColor = false
+        btn.Text = text or ""
+        btn.TextColor3 = fg
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 12
+        btn.Parent = parent
+        corner(btn, 6)
+        local st = stroke(btn, edge, 1)
+        local solid = variant ~= "ghost"
+        btn.MouseEnter:Connect(function()
+            tw(btn, 0.12, { BackgroundColor3 = fill, TextColor3 = fgHover })
+            tw(st, 0.12, { Color = solid and fill or C.Sub })
+        end)
+        btn.MouseLeave:Connect(function()
+            tw(btn, 0.12, { BackgroundColor3 = C.Row, TextColor3 = fg })
+            tw(st, 0.12, { Color = edge })
+        end)
+        btn.MouseButton1Down:Connect(function() tw(btn, 0.06, { BackgroundTransparency = 0.25 }) end)
+        btn.MouseButton1Up:Connect(function() tw(btn, 0.1, { BackgroundTransparency = 0 }) end)
+        return btn
+    end
+
+    -- Nút danh sách (mục xổ xuống, mục chọn): nền đặc, tự giãn cao khi chữ dài
+    function BO.listButton(b)
+        b.Size = UDim2.new(1, -4, 0, 34)
+        b.AutomaticSize = Enum.AutomaticSize.Y
+        b.BackgroundColor3 = C.Row
+        b.BorderSizePixel = 0
+        b.AutoButtonColor = false
+        b.TextColor3 = C.Text
+        b.Font = Enum.Font.GothamMedium
+        b.TextSize = 12
+        b.TextWrapped = true
+        corner(b, 6)
+        stroke(b, C.Line, 1)
+        local pad = Instance.new("UIPadding")
+        pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 8), UDim.new(0, 8)
+        pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
+        pad.Parent = b
+        b.MouseEnter:Connect(function() tw(b, 0.1, { BackgroundColor3 = C.RowHover }) end)
+        b.MouseLeave:Connect(function() tw(b, 0.1, { BackgroundColor3 = C.Row }) end)
+        return b
+    end
+
+    -- Tiêu đề nhóm: chữ nhỏ vàng + đường kẻ mảnh
+    function BO.section(parent, text)
+        local f = Instance.new("Frame")
+        f.Size = UDim2.new(1, -4, 0, 24)
+        f.BackgroundTransparency = 1
+        f.BorderSizePixel = 0
+        f.Parent = parent
+        local lbl = BO.label(f, text or "", 10, Enum.Font.GothamBold, C.Accent)
+        lbl.Size = UDim2.new(1, 0, 0, 16)
+        lbl.Position = UDim2.new(0, 2, 0, 4)
+        local line = Instance.new("Frame")
+        line.Size = UDim2.new(1, 0, 0, 1)
+        line.Position = UDim2.new(0, 0, 1, -1)
+        line.BackgroundColor3 = C.Line
+        line.BorderSizePixel = 0
+        line.Parent = f
+        return f, lbl
+    end
+
+    -- Nút điều khiển cửa sổ (thu nhỏ / đóng), vẽ bằng khung để nét sắc
+    local function control(parent, kind, fromRight)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0, 26, 0, 26)
+        b.AnchorPoint = Vector2.new(1, 0.5)
+        b.Position = UDim2.new(1, -fromRight, 0.5, 0)
+        b.BackgroundColor3 = C.Row
+        b.AutoButtonColor = false
+        b.Text = ""
+        b.BorderSizePixel = 0
+        b.Parent = parent
+        corner(b, 6)
+        local st = stroke(b, C.Line, 1)
+        local bars = {}
+        local function bar(rot, w)
+            local f = Instance.new("Frame")
+            f.AnchorPoint = Vector2.new(0.5, 0.5)
+            f.Position = UDim2.new(0.5, 0, 0.5, 0)
+            f.Size = UDim2.new(0, w, 0, 2)
+            f.Rotation = rot
+            f.BackgroundColor3 = C.Text
+            f.BorderSizePixel = 0
+            f.Parent = b
+            corner(f, 1)
+            bars[#bars + 1] = f
+        end
+        if kind == "min" then bar(0, 10) else bar(45, 12) bar(-45, 12) end
+        local hoverBg = kind == "min" and C.RowHover or C.Danger
+        b.MouseEnter:Connect(function()
+            tw(b, 0.1, { BackgroundColor3 = hoverBg })
+            tw(st, 0.1, { Color = kind == "min" and C.Sub or C.Danger })
+            for _, f in ipairs(bars) do tw(f, 0.1, { BackgroundColor3 = Color3.fromRGB(255, 255, 255) }) end
+        end)
+        b.MouseLeave:Connect(function()
+            tw(b, 0.1, { BackgroundColor3 = C.Row })
+            tw(st, 0.1, { Color = C.Line })
+            for _, f in ipairs(bars) do tw(f, 0.1, { BackgroundColor3 = C.Text }) end
+        end)
+        return b
+    end
+
+    -- Thanh đầu cửa sổ: logo ở góc trái, tên thương hiệu, huy hiệu PREMIUM, nút thu nhỏ / đóng
+    function BO.header(Main, o)
+        o = o or {}
+        local h, r = o.height or 44, o.radius or 8
+        local bar = Instance.new("Frame")
+        bar.Name = "Header"
+        bar.Size = UDim2.new(1, 0, 0, h)
+        bar.BackgroundColor3 = C.Panel
+        bar.BorderSizePixel = 0
+        bar.Active = true
+        bar.Parent = Main
+        corner(bar, r)
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.new(1, 0, 0, r)
+        fill.Position = UDim2.new(0, 0, 1, -r)
+        fill.BackgroundColor3 = C.Panel
+        fill.BorderSizePixel = 0
+        fill.Parent = bar
+        local rule = Instance.new("Frame")
+        rule.Size = UDim2.new(1, 0, 0, 1)
+        rule.Position = UDim2.new(0, 0, 1, -1)
+        rule.BackgroundColor3 = C.Line
+        rule.BorderSizePixel = 0
+        rule.Parent = bar
+        local tab = Instance.new("Frame")
+        tab.Size = UDim2.new(0, 56, 0, 2)
+        tab.Position = UDim2.new(0, 14, 0, 0)
+        tab.BackgroundColor3 = C.Accent
+        tab.BorderSizePixel = 0
+        tab.Parent = bar
+
+        local plate = Instance.new("Frame")
+        plate.Size = UDim2.new(0, 30, 0, 30)
+        plate.Position = UDim2.new(0, 12, 0.5, -14)
+        plate.BackgroundColor3 = C.Bg
+        plate.BorderSizePixel = 0
+        plate.Parent = bar
+        corner(plate, 8)
+        stroke(plate, C.AccentDim, 1)
+        local img = Instance.new("ImageLabel")
+        img.AnchorPoint = Vector2.new(0.5, 0.5)
+        img.Position = UDim2.new(0.5, 0, 0.5, 0)
+        img.Size = UDim2.new(1, -4, 1, -4)
+        img.BackgroundTransparency = 1
+        img.ScaleType = Enum.ScaleType.Fit
+        img.Parent = plate
+        bindLogo(img)
+
+        local row = Instance.new("Frame")
+        row.BackgroundTransparency = 1
+        row.Size = UDim2.new(1, -150, 0, 18)
+        row.Position = UDim2.new(0, 52, 0, 7)
+        row.Parent = bar
+        local lay = Instance.new("UIListLayout")
+        lay.FillDirection = Enum.FillDirection.Horizontal
+        lay.VerticalAlignment = Enum.VerticalAlignment.Center
+        lay.SortOrder = Enum.SortOrder.LayoutOrder
+        lay.Padding = UDim.new(0, 7)
+        lay.Parent = row
+        local title = BO.label(row, o.title or "BANANA OTTER", 14, Enum.Font.GothamBold, C.Text)
+        title.AutomaticSize = Enum.AutomaticSize.X
+        title.Size = UDim2.new(0, 0, 1, 0)
+        title.LayoutOrder = 1
+        local badge = BO.label(row, o.badge or "PREMIUM", 9, Enum.Font.GothamBold, C.OnAccent, Enum.TextXAlignment.Center)
+        badge.BackgroundTransparency = 0
+        badge.BackgroundColor3 = C.Accent
+        badge.AutomaticSize = Enum.AutomaticSize.X
+        badge.Size = UDim2.new(0, 0, 0, 14)
+        badge.LayoutOrder = 2
+        corner(badge, 4)
+        local bp = Instance.new("UIPadding")
+        bp.PaddingLeft, bp.PaddingRight = UDim.new(0, 6), UDim.new(0, 6)
+        bp.Parent = badge
+
+        local sub = BO.label(bar, o.sub or "", 10, Enum.Font.Gotham, C.Sub)
+        sub.Size = UDim2.new(1, -150, 0, 14)
+        sub.Position = UDim2.new(0, 52, 0, 25)
+        sub.TextTruncate = Enum.TextTruncate.AtEnd
+
+        local minB = control(bar, "min", 42)
+        local closeB = control(bar, "close", 10)
+        return { bar = bar, title = title, sub = sub, min = minB, close = closeB }
+    end
+
+    -- Hộp xác nhận hiện ngay trong cửa sổ (không đóng ngay khi bấm X)
+    function BO.confirm(host, o)
+        if not host or host:FindFirstChild("BO_Confirm") then return end
+        o = o or {}
+        local danger = o.danger ~= false
+        local tone = danger and C.Danger or C.Accent
+        local shade = Instance.new("TextButton")
+        shade.Name = "BO_Confirm"
+        shade.Size = UDim2.new(1, 0, 1, 0)
+        shade.BackgroundColor3 = Color3.new(0, 0, 0)
+        shade.BackgroundTransparency = 1
+        shade.BorderSizePixel = 0
+        shade.AutoButtonColor = false
+        shade.Text = ""
+        shade.ZIndex = 500
+        shade.Parent = host
+        corner(shade, o.radius or 8)
+
+        local card = Instance.new("Frame")
+        card.AnchorPoint = Vector2.new(0.5, 0.5)
+        card.Position = UDim2.new(0.5, 0, 0.5, 10)
+        card.Size = UDim2.new(0, 308, 0, 160)
+        card.BackgroundColor3 = C.Panel
+        card.BorderSizePixel = 0
+        card.Parent = shade
+        corner(card, 8)
+        stroke(card, danger and C.DangerDim or C.Line, 1)
+        local topLine = Instance.new("Frame")
+        topLine.Size = UDim2.new(0, 56, 0, 2)
+        topLine.Position = UDim2.new(0, 16, 0, 0)
+        topLine.BackgroundColor3 = tone
+        topLine.BorderSizePixel = 0
+        topLine.Parent = card
+
+        local ico = Instance.new("Frame")
+        ico.Size = UDim2.new(0, 30, 0, 30)
+        ico.Position = UDim2.new(0, 16, 0, 20)
+        ico.BackgroundColor3 = C.Bg
+        ico.BorderSizePixel = 0
+        ico.Parent = card
+        corner(ico, 15)
+        stroke(ico, tone, 1)
+        local mark = BO.label(ico, "!", 16, Enum.Font.GothamBold, tone, Enum.TextXAlignment.Center)
+        mark.Size = UDim2.new(1, 0, 1, 0)
+
+        local ttl = BO.label(card, o.title or "", 14, Enum.Font.GothamBold, C.Text)
+        ttl.Size = UDim2.new(1, -72, 0, 18)
+        ttl.Position = UDim2.new(0, 58, 0, 18)
+        ttl.TextTruncate = Enum.TextTruncate.AtEnd
+        local body = BO.label(card, o.body or "", 12, Enum.Font.Gotham, C.Sub)
+        body.Size = UDim2.new(1, -72, 0, 58)
+        body.Position = UDim2.new(0, 58, 0, 40)
+        body.TextWrapped = true
+        body.TextYAlignment = Enum.TextYAlignment.Top
+
+        local conn
+        local closing = false
+        local function close(after)
+            if closing then return end
+            closing = true
+            if conn then conn:Disconnect() end
+            tw(shade, 0.12, { BackgroundTransparency = 1 })
+            tw(card, 0.12, { Position = UDim2.new(0.5, 0, 0.5, 10) })
+            task.delay(0.14, function()
+                pcall(function() shade:Destroy() end)
+                if after then after() end
+            end)
+        end
+        local noBtn = BO.button(card, o.no or "Cancel", "ghost", 34)
+        noBtn.Size = UDim2.new(0, 132, 0, 34)
+        noBtn.Position = UDim2.new(0, 16, 1, -48)
+        local yesBtn = BO.button(card, o.yes or "OK", danger and "danger" or "accent", 34)
+        yesBtn.Size = UDim2.new(0, 132, 0, 34)
+        yesBtn.Position = UDim2.new(1, -148, 1, -48)
+        noBtn.MouseButton1Click:Connect(function() close() end)
+        yesBtn.MouseButton1Click:Connect(function() close(o.onYes) end)
+        shade.MouseButton1Click:Connect(function() close() end)
+        pcall(function()
+            conn = UIS.InputBegan:Connect(function(input)
+                if input.KeyCode == Enum.KeyCode.Escape then close() end
+            end)
+        end)
+        tw(shade, 0.16, { BackgroundTransparency = 0.45 })
+        tw(card, 0.18, { Position = UDim2.new(0.5, 0, 0.5, 0) })
+    end
+
+    -- Thẻ thông báo: nền tối, vạch màu bên trái, logo, thanh thời gian
+    function BO.toastCard(wrap, title, body, col, h)
+        h = h or 74
+        local card = Instance.new("Frame")
+        card.Size = UDim2.new(1, 0, 0, h)
+        card.Position = UDim2.new(0, 340, 0, 0)
+        card.BackgroundColor3 = C.Panel
+        card.BorderSizePixel = 0
+        card.Active = true
+        card.Parent = wrap
+        corner(card, 8)
+        stroke(card, C.Line, 1)
+        local accent = Instance.new("Frame")
+        accent.Size = UDim2.new(0, 3, 1, -20)
+        accent.Position = UDim2.new(0, 0, 0, 10)
+        accent.BackgroundColor3 = col
+        accent.BorderSizePixel = 0
+        accent.Parent = card
+        corner(accent, 2)
+
+        local plate = Instance.new("Frame")
+        plate.Size = UDim2.new(0, 36, 0, 36)
+        plate.Position = UDim2.new(0, 14, 0.5, -18)
+        plate.BackgroundColor3 = C.Bg
+        plate.BorderSizePixel = 0
+        plate.Parent = card
+        corner(plate, 8)
+        stroke(plate, C.Line, 1)
+        local img = Instance.new("ImageLabel")
+        img.AnchorPoint = Vector2.new(0.5, 0.5)
+        img.Position = UDim2.new(0.5, 0, 0.5, 0)
+        img.Size = UDim2.new(1, -6, 1, -6)
+        img.BackgroundTransparency = 1
+        img.ScaleType = Enum.ScaleType.Fit
+        img.Parent = plate
+        pcall(bindLogo, img)
+
+        local titleLbl = BO.label(card, title, 13, Enum.Font.GothamBold, C.Text)
+        titleLbl.Size = UDim2.new(1, -72, 0, 16)
+        titleLbl.Position = UDim2.new(0, 62, 0, 10)
+        titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+        local bodyLbl = BO.label(card, body, 11, Enum.Font.Gotham, C.Sub)
+        bodyLbl.Size = UDim2.new(1, -72, 0, 32)
+        bodyLbl.Position = UDim2.new(0, 62, 0, 28)
+        bodyLbl.TextWrapped = true
+        bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
+
+        local progBg = Instance.new("Frame")
+        progBg.Size = UDim2.new(1, -24, 0, 2)
+        progBg.Position = UDim2.new(0, 12, 1, -5)
+        progBg.BackgroundColor3 = C.Line
+        progBg.BorderSizePixel = 0
+        progBg.Parent = card
+        local progFill = Instance.new("Frame")
+        progFill.Size = UDim2.new(1, 0, 1, 0)
+        progFill.BackgroundColor3 = col
+        progFill.BorderSizePixel = 0
+        progFill.Parent = progBg
+        return card, titleLbl, progFill
+    end
+
+    -- Thanh trạng thái: chấm vàng bên trái, logo nhỏ ở góc phải. Trả về nhãn chữ (gán .Text như thường).
+    function BO.statusBar(Main, text)
+        local bar = BO.label(Main, text or "", 11, Enum.Font.GothamMedium, C.Text)
+        bar.Size = UDim2.new(1, -20, 0, 24)
+        bar.Position = UDim2.new(0, 10, 1, -32)
+        bar.BackgroundTransparency = 0
+        bar.BackgroundColor3 = C.Panel
+        bar.TextTruncate = Enum.TextTruncate.AtEnd
+        corner(bar, 6)
+        stroke(bar, C.Line, 1)
+        local pad = Instance.new("UIPadding")
+        pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 14), UDim.new(0, 28)
+        pad.Parent = bar
+        local dot = Instance.new("Frame")
+        dot.Size = UDim2.new(0, 6, 0, 6)
+        dot.Position = UDim2.new(0, -10, 0.5, -3)
+        dot.BackgroundColor3 = C.Accent
+        dot.BorderSizePixel = 0
+        dot.Parent = bar
+        corner(dot, 3)
+        local logo = Instance.new("ImageLabel")
+        logo.AnchorPoint = Vector2.new(1, 0.5)
+        logo.Position = UDim2.new(1, 24, 0.5, 0)
+        logo.Size = UDim2.new(0, 16, 0, 16)
+        logo.BackgroundTransparency = 1
+        logo.ScaleType = Enum.ScaleType.Fit
+        logo.Parent = bar
+        bindLogo(logo)
+        return bar
+    end
+end
+
 
 -- ═══════════ MULTI-GAME ROUTER (phần thêm mới) ═══════════
 -- Blox Fruits  → chạy code gốc bên dưới (không thay đổi)
@@ -304,6 +809,8 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         default("LaneB", {})
         default("LaneWidth", 50)
         default("WalkSpeed", 0)
+        default("Language", "vi")
+        if cfg.Language ~= "vi" and cfg.Language ~= "en" then cfg.Language = "vi" end
         if type(cfg.Wanted) ~= "table" then cfg.Wanted = {} end
         cfg.FakeSigs = {} -- chỉ giữ trong phiên, tránh lưu nhầm trứng thật thành "trứng giả"
         if type(cfg.LearnedPrompts) ~= "table" then cfg.LearnedPrompts = {} end
@@ -318,7 +825,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end
         cfg.AutoSteal = false
 
-        local SAVE_KEYS = { "FlySpeed", "FlyHeight", "StrictPrompt", "AllowLoose", "ESP", "AutoDeposit", "Keyword", "Wanted", "LearnedPrompts", "LearnedActions", "LearnedObjSigs", "LaneA", "LaneB", "LaneWidth", "WalkSpeed" }
+        local SAVE_KEYS = { "FlySpeed", "FlyHeight", "StrictPrompt", "AllowLoose", "ESP", "AutoDeposit", "Keyword", "Wanted", "LearnedPrompts", "LearnedActions", "LearnedObjSigs", "LaneA", "LaneB", "LaneWidth", "WalkSpeed", "Language" }
         pcall(function()
             if isfile and readfile and isfile(SAVE_FILE) then
                 local data = HttpService:JSONDecode(readfile(SAVE_FILE))
@@ -350,19 +857,27 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             end)
         end
 
-        -- ═════════ Màu sắc (giống UI Blox Fruits) ═════════
-        local GlassBg = Color3.fromRGB(14, 14, 16)
-        local Accent = Color3.fromRGB(255, 200, 40)
-        local AccentDim = Color3.fromRGB(140, 112, 30)
-        local TextMain = Color3.fromRGB(240, 240, 244)
-        local TextSub = Color3.fromRGB(150, 152, 162)
-        local SideBg = Color3.fromRGB(20, 20, 23)
-        local RowBg = Color3.fromRGB(27, 27, 31)
-        local RowHover = Color3.fromRGB(36, 36, 41)
-        local BoxOff = Color3.fromRGB(40, 40, 46)
-        local LineCol = Color3.fromRGB(58, 58, 66)
-        local CheckCol = Color3.fromRGB(20, 20, 22)
-        local RedCol = Color3.fromRGB(238, 86, 98)
+        -- ═════════ Ngôn ngữ (Việt / Anh, không trộn) ═════════
+        local function Lg(vi, en) return (cfg.Language == "en") and en or vi end
+        local function LL(vi, en) return function() return Lg(vi, en) end end
+        local function txt(t) if type(t) == "function" then return t() end return t end
+        local langHooks = {}
+        local function onLang(fn) langHooks[#langHooks + 1] = fn; fn() end
+        local function LangRefresh() for _, f in ipairs(langHooks) do pcall(f) end end
+
+        -- ═════════ Màu sắc (bộ UI Banana Otter) ═════════
+        local GlassBg = BO.C.Bg
+        local Accent = BO.C.Accent
+        local AccentDim = BO.C.AccentDim
+        local TextMain = BO.C.Text
+        local TextSub = BO.C.Sub
+        local SideBg = BO.C.Panel
+        local RowBg = BO.C.Row
+        local RowHover = BO.C.RowHover
+        local BoxOff = BO.C.Field
+        local LineCol = BO.C.Line
+        local CheckCol = BO.C.OnAccent
+        local RedCol = BO.C.Danger
 
         local RarityColors = {
             common = Color3.fromRGB(170, 172, 182), uncommon = Color3.fromRGB(110, 200, 120),
@@ -381,7 +896,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         local statusLabel
         local toast
         local function setStatus(t)
-            if statusLabel and statusLabel.Parent then statusLabel.Text = "  " .. tostring(t) end
+            if statusLabel and statusLabel.Parent then statusLabel.Text = tostring(t) end
         end
 
         local function getRoot()
@@ -929,7 +1444,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end
 
         -- ═════════ Ghi lại nguyên nhân chết ═════════
-        local lastDeath = "chưa chết lần nào"
+        local lastDeath = Lg("chưa chết lần nào", "no deaths yet")
         local function describeThreats(pos)
             local items = {}
             pcall(function()
@@ -949,7 +1464,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             table.sort(items, function(a, b) return a.d < b.d end)
             local out = {}
             for i = 1, math.min(3, #items) do
-                out[#out + 1] = ("%s %s %dst"):format(items[i].isPlayer and "người" or "quái", items[i].name, math.floor(items[i].d))
+                out[#out + 1] = ("%s %s %dst"):format(items[i].isPlayer and Lg("người", "player") or Lg("quái", "mob"), items[i].name, math.floor(items[i].d))
             end
             return table.concat(out, ", ")
         end
@@ -1141,14 +1656,14 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         local homeLabel
         local function refreshHomeLabel()
             if homeLabel then
-                homeLabel.Text = home and string.format("%d, %d, %d", math.floor(home.X), math.floor(home.Y), math.floor(home.Z)) or "chưa đặt"
+                homeLabel.Text = home and string.format("%d, %d, %d", math.floor(home.X), math.floor(home.Y), math.floor(home.Z)) or Lg("chưa đặt", "not set")
             end
         end
 
         local function goHome()
             if not home then return false end
-            state.phase = "bay về base"
-            setStatus("Đã lấy trứng, bay về base ngay...")
+            state.phase = Lg("bay về base", "returning to base")
+            setStatus(Lg("Đã lấy trứng, bay về base ngay...", "Egg taken, returning to base..."))
             local ok = flyTo(home + Vector3.new(0, 3, 0))
             if ok and cfg.AutoDeposit then
                 task.wait(0.2)
@@ -1160,7 +1675,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         local function stealRun(egg)
             local root, hum = getRoot()
             if not root or not hum or hum.Health <= 0 then
-                setStatus("Đang chờ nhân vật...")
+                setStatus(Lg("Đang chờ nhân vật...", "Waiting for character..."))
                 task.wait(1)
                 return
             end
@@ -1169,8 +1684,8 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 refreshHomeLabel()
             end
             state.current = egg
-            state.phase = "bay tới trứng"
-            setStatus(("Bay tới: %s [%s]"):format(egg.name, egg.rarity or "?"))
+            state.phase = Lg("bay tới trứng", "flying to egg")
+            setStatus((Lg("Bay tới: %s [%s]", "Flying to: %s [%s]")):format(egg.name, egg.rarity or "?"))
             if not flyTo(H.aimPos(egg) + Vector3.new(0, 2.5, 0)) then return end
             for _ = 1, 3 do
                 if state.stop or not egg.obj.Parent then break end
@@ -1182,27 +1697,27 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end
             end
             if not egg.obj.Parent then
-                setStatus("Đang tìm trứng khác...")
+                setStatus(Lg("Đang tìm trứng khác...", "Looking for another egg..."))
                 state.current = nil
                 state.phase = nil
                 return
             end
-            state.phase = "bấm lấy trứng"
-            setStatus("Đang bấm lấy trứng...")
+            state.phase = Lg("bấm lấy trứng", "grabbing egg")
+            setStatus(Lg("Đang bấm lấy trứng...", "Grabbing the egg..."))
             if pickup(egg) then
                 realSigs[egg.sig] = true
                 sigFail[egg.sig] = nil
                 cfg.FakeSigs[egg.sig] = nil
-                toast("Đã cướp được trứng", (egg.rarity or egg.name) .. " · đang bay về base")
+                toast(Lg("Đã cướp được trứng", "Egg stolen"), (egg.rarity or egg.name) .. Lg(" · đang bay về base", " · returning to base"))
                 goHome()
-                setStatus("Xong 1 trứng, tìm trứng tiếp...")
+                setStatus(Lg("Xong 1 trứng, tìm trứng tiếp...", "Egg done, finding the next one..."))
             elseif not state.stop then
                 blacklist[egg.obj] = tick() + 60
                 sigFail[egg.sig] = (sigFail[egg.sig] or 0) + 1
                 if sigFail[egg.sig] >= 3 and not realSigs[egg.sig] then
                     cfg.FakeSigs[egg.sig] = true
                 end
-                setStatus("Đang tìm trứng khác...")
+                setStatus(Lg("Đang tìm trứng khác...", "Looking for another egg..."))
             end
             state.current = nil
             state.phase = nil
@@ -1216,7 +1731,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         local function autoCycle()
             local root, hum = getRoot()
             if not root or not hum or hum.Health <= 0 then
-                setStatus("Đang chờ nhân vật...")
+                setStatus(Lg("Đang chờ nhân vật...", "Waiting for character..."))
                 task.wait(1)
                 return
             end
@@ -1234,7 +1749,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             local rescans = 0
             while not egg and rescans < 4 and not state.stop do
                 rescans = rescans + 1
-                setStatus("Đang quét toàn server tìm trứng...")
+                setStatus(Lg("Đang quét toàn server tìm trứng...", "Scanning the whole server for eggs..."))
                 task.wait(0.5)
                 list = scanEggs(true)
                 egg = H.findEgg(list)
@@ -1249,7 +1764,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end
                 -- Map chỉ tải gần mình → ép tải khu vực quanh người chơi khác rồi quét lại
                 if workspace.StreamingEnabled and #others > 0 then
-                    setStatus("Chưa thấy trứng, đang tải map quanh người chơi khác...")
+                    setStatus(Lg("Chưa thấy trứng, đang tải map quanh người chơi khác...", "No eggs yet, loading the map around other players..."))
                     for _ = 1, math.min(3, #others) do
                         streamIdx = streamIdx % #others + 1
                         pcall(function() lp:RequestStreamAsync(others[streamIdx], 2) end)
@@ -1261,7 +1776,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 -- Vẫn không có → bay tuần tra sang chỗ người chơi khác rồi quét lại
                 if not egg and cfg.Patrol and #others > 0 and not state.stop then
                     patrolIdx = patrolIdx % #others + 1
-                    setStatus(("Không thấy trứng, bay tuần tra tới người chơi #%d..."):format(patrolIdx))
+                    setStatus((Lg("Không thấy trứng, bay tuần tra tới người chơi #%d...", "No eggs found, patrolling to player #%d...")):format(patrolIdx))
                     local spot = others[patrolIdx] + Vector3.new(0, 25, 0)
                     if H.lanePoint(spot) then
                         local e = patrolIdx % 2 == 0 and cfg.LaneA or cfg.LaneB
@@ -1274,7 +1789,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end
             end
             if not egg then
-                setStatus("Đang tìm trứng...")
+                setStatus(Lg("Đang tìm trứng...", "Looking for eggs..."))
                 task.wait(1)
                 return
             end
@@ -1292,7 +1807,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                     state.phase = nil
                     state.busy = false
                     if not ok then
-                        setStatus("Lỗi: " .. tostring(err))
+                        setStatus(Lg("Lỗi: ", "Error: ") .. tostring(err))
                         task.wait(1.5)
                     end
                 end
@@ -1301,7 +1816,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
         local function manualSteal(egg)
             if state.busy then
-                setStatus("Đang bận, bấm 'Dừng ngay' trước.")
+                setStatus(Lg("Đang bận, bấm 'Dừng ngay' trước.", "Busy, press 'Stop now' first."))
                 return
             end
             task.spawn(function()
@@ -1311,7 +1826,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 pcall(stopFlight)
                 state.phase = nil
                 state.busy = false
-                if not ok then setStatus("Lỗi: " .. tostring(err)) end
+                if not ok then setStatus(Lg("Lỗi: ", "Error: ") .. tostring(err)) end
             end)
         end
 
@@ -1425,7 +1940,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
         local ActiveToasts = {}
         toast = function(title, body, kind, duration)
-            title, body = tostring(title or "Thông báo"), tostring(body or "")
+            title, body = tostring(title or Lg("Thông báo", "Notice")), tostring(body or "")
             local dur = duration or 4
             local key = title .. "|" .. body
             for _, rec in ipairs(ActiveToasts) do
@@ -1441,7 +1956,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             end
 
             local col = Color3.fromRGB(255, 205, 40)
-            if kind == "bad" or title:lower():find("chết") or title:lower():find("lỗi") then
+            if kind == "bad" or title:lower():find("chết") or title:lower():find("lỗi") or title:lower():find("died") or title:lower():find("error") then
                 col = Color3.fromRGB(232, 78, 92)
             elseif kind == "mute" then
                 col = Color3.fromRGB(140, 146, 160)
@@ -1453,76 +1968,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             wrap.BorderSizePixel = 0
             wrap.Parent = ToastHolder
 
-            local card = Instance.new("Frame")
-            card.Size = UDim2.new(1, 0, 0, 74)
-            card.Position = UDim2.new(0, 340, 0, 0)
-            card.BackgroundColor3 = Color3.fromRGB(238, 240, 244)
-            card.BackgroundTransparency = 0.18
-            card.BorderSizePixel = 0
-            card.Active = true
-            card.Parent = wrap
-            Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
-            local cStroke = Instance.new("UIStroke", card)
-            cStroke.Color = col
-            cStroke.Transparency = 0.3
-            cStroke.Thickness = 1.2
-
-            local img = Instance.new("ImageLabel")
-            img.Size = UDim2.new(0, 46, 0, 46)
-            img.Position = UDim2.new(0, 12, 0.5, -23)
-            img.BackgroundTransparency = 1
-            img.ScaleType = Enum.ScaleType.Fit
-            img.Parent = card
-            pcall(bindLogo, img)
-
-            local tag = Instance.new("TextLabel")
-            tag.Size = UDim2.new(0, 90, 0, 12)
-            tag.Position = UDim2.new(1, -98, 0, 7)
-            tag.BackgroundTransparency = 1
-            tag.Text = "BANANA OTTER"
-            tag.TextColor3 = Color3.fromRGB(110, 116, 130)
-            tag.Font = Enum.Font.GothamBold
-            tag.TextSize = 8
-            tag.TextXAlignment = Enum.TextXAlignment.Right
-            tag.Parent = card
-
-            local titleLbl = Instance.new("TextLabel")
-            titleLbl.Size = UDim2.new(1, -150, 0, 18)
-            titleLbl.Position = UDim2.new(0, 68, 0, 8)
-            titleLbl.BackgroundTransparency = 1
-            titleLbl.Text = title
-            titleLbl.TextColor3 = Color3.fromRGB(24, 26, 32)
-            titleLbl.Font = Enum.Font.GothamBold
-            titleLbl.TextSize = 13
-            titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-            titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
-            titleLbl.Parent = card
-
-            local bodyLbl = Instance.new("TextLabel")
-            bodyLbl.Size = UDim2.new(1, -80, 0, 32)
-            bodyLbl.Position = UDim2.new(0, 68, 0, 28)
-            bodyLbl.BackgroundTransparency = 1
-            bodyLbl.Text = body
-            bodyLbl.TextColor3 = Color3.fromRGB(64, 68, 78)
-            bodyLbl.Font = Enum.Font.Gotham
-            bodyLbl.TextSize = 11
-            bodyLbl.TextWrapped = true
-            bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
-            bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
-            bodyLbl.Parent = card
-
-            local progBg = Instance.new("Frame")
-            progBg.Size = UDim2.new(1, -20, 0, 2)
-            progBg.Position = UDim2.new(0, 10, 1, -5)
-            progBg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-            progBg.BackgroundTransparency = 0.88
-            progBg.BorderSizePixel = 0
-            progBg.Parent = card
-            local progFill = Instance.new("Frame")
-            progFill.Size = UDim2.new(1, 0, 1, 0)
-            progFill.BackgroundColor3 = col
-            progFill.BorderSizePixel = 0
-            progFill.Parent = progBg
+            local card, titleLbl, progFill = BO.toastCard(wrap, title, body, col)
 
             local rec = { key = key, count = 1, alive = true, titleLbl = titleLbl }
             local closed, token = false, 0
@@ -1603,21 +2049,19 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         ToggleBubble.AnchorPoint = Vector2.new(0.5, 0.5)
         ToggleBubble.Size = UDim2.new(0, BUBBLE_BIG, 0, BUBBLE_BIG)
         ToggleBubble.Position = UDim2.new(0, 14 + BUBBLE_BASE / 2, 0.24, BUBBLE_BASE / 2)
-        ToggleBubble.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        ToggleBubble.BackgroundColor3 = BO.C.Bg
         ToggleBubble.Text = ""
         ToggleBubble.AutoButtonColor = false
         ToggleBubble.Active = true
         ToggleBubble.Draggable = true
         ToggleBubble.ZIndex = 50
         ToggleBubble.Parent = ScreenGui
-        Instance.new("UICorner", ToggleBubble).CornerRadius = UDim.new(1, 0)
-        local bStroke = Instance.new("UIStroke", ToggleBubble)
-        bStroke.Color = Accent
-        bStroke.Thickness = 2.5
+        BO.corner(ToggleBubble, 40)
+        local bStroke = BO.stroke(ToggleBubble, BO.C.Accent, 2)
 
         local bubbleLogo = Instance.new("ImageLabel")
         bubbleLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-        bubbleLogo.Size = UDim2.new(1, -2, 1, -2)
+        bubbleLogo.Size = UDim2.new(1, -12, 1, -12)
         bubbleLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
         bubbleLogo.BackgroundTransparency = 1
         bubbleLogo.ScaleType = Enum.ScaleType.Fit
@@ -1630,90 +2074,66 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
             TweenService:Create(ToggleBubble, info, {
                 Size = UDim2.new(0, size, 0, size),
-                BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(128, 132, 140),
-                BackgroundTransparency = isOpen and 0 or 0.4,
+                BackgroundTransparency = isOpen and 0 or 0.35,
             }):Play()
-            TweenService:Create(bStroke, TweenInfo.new(0.25), { Thickness = isOpen and 2.5 or 1.5 }):Play()
+            TweenService:Create(bubbleLogo, info, {
+                Size = isOpen and UDim2.new(1, -12, 1, -12) or UDim2.new(1, -16, 1, -16),
+            }):Play()
+            BO.tween(bStroke, 0.25, { Color = isOpen and BO.C.Accent or BO.C.Line, Thickness = isOpen and 2 or 1.5 })
         end
 
         -- Cửa sổ chính
-        local WIN_W, WIN_H = 540, 340
+        local WIN_W, WIN_H = 560, 340
         local Main = Instance.new("Frame")
         Main.Name = "Window"
         Main.Size = UDim2.new(0, WIN_W, 0, WIN_H)
-        Main.Position = UDim2.new(0.5, -WIN_W / 2, 0.5, -WIN_H / 2)
+        Main.AnchorPoint = Vector2.new(0.5, 0.5)
+        Main.Position = UDim2.new(0.5, 0, 0.5, 0)
         Main.BackgroundColor3 = GlassBg
-        Main.BackgroundTransparency = 0.04
+        Main.BackgroundTransparency = 0
         Main.BorderSizePixel = 0
         Main.Active = true
-        Main.Draggable = true
         Main.Parent = ScreenGui
-        Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 8)
-        local mainStroke = Instance.new("UIStroke", Main)
-        mainStroke.Color = Accent
-        mainStroke.Transparency = 0.6
-        mainStroke.Thickness = 1.2
+        BO.corner(Main, 8)
+        BO.stroke(Main, BO.C.Line, 1)
 
-        local TopBar = Instance.new("Frame")
-        TopBar.Size = UDim2.new(1, 0, 0, 34)
-        TopBar.BackgroundTransparency = 1
-        TopBar.Parent = Main
-
-        local topLogo = Instance.new("ImageLabel")
-        topLogo.Size = UDim2.new(0, 22, 0, 22)
-        topLogo.Position = UDim2.new(0, 10, 0.5, -11)
-        topLogo.BackgroundTransparency = 1
-        topLogo.ScaleType = Enum.ScaleType.Fit
-        topLogo.Parent = TopBar
-        bindLogo(topLogo)
-
-        local Title = Instance.new("TextLabel")
-        Title.Size = UDim2.new(1, -110, 1, 0)
-        Title.Position = UDim2.new(0, 40, 0, 0)
-        Title.BackgroundTransparency = 1
-        Title.Text = HUB_TITLE
-        Title.TextColor3 = TextMain
-        Title.Font = Enum.Font.GothamBold
-        Title.TextSize = 13
-        Title.TextXAlignment = Enum.TextXAlignment.Left
-        Title.TextTruncate = Enum.TextTruncate.AtEnd
-        Title.Parent = TopBar
-
-        local MinBtn = Instance.new("TextButton")
-        MinBtn.Size = UDim2.new(0, 22, 0, 22)
-        MinBtn.Position = UDim2.new(1, -54, 0.5, -11)
-        MinBtn.BackgroundColor3 = RowBg
-        MinBtn.Text = "–"
-        MinBtn.TextColor3 = TextMain
-        MinBtn.Font = Enum.Font.GothamBold
-        MinBtn.TextSize = 13
-        MinBtn.Parent = TopBar
-        Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
-
-        local CloseBtn = Instance.new("TextButton")
-        CloseBtn.Size = UDim2.new(0, 22, 0, 22)
-        CloseBtn.Position = UDim2.new(1, -28, 0.5, -11)
-        CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 70)
-        CloseBtn.Text = "×"
-        CloseBtn.TextColor3 = TextMain
-        CloseBtn.Font = Enum.Font.GothamBold
-        CloseBtn.TextSize = 15
-        CloseBtn.Parent = TopBar
-        Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
-
-        local topDivider = Instance.new("Frame")
-        topDivider.Size = UDim2.new(1, -12, 0, 1)
-        topDivider.Position = UDim2.new(0, 6, 0, 34)
-        topDivider.BackgroundColor3 = LineCol
-        topDivider.BorderSizePixel = 0
-        topDivider.Parent = Main
+        local hdr = BO.header(Main, { sub = "Steal An Egg  ·  v2.0  ·  Nghung Dev" })
+        local TopBar, MinBtn, CloseBtn = hdr.bar, hdr.min, hdr.close
+        TopBar.Active = true
+        do
+            local UIS = game:GetService("UserInputService")
+            local dragging, startMouse, startPos = false, nil, nil
+            local function isPointer(i)
+                return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+            end
+            TopBar.InputBegan:Connect(function(input)
+                if isPointer(input) then
+                    dragging, startMouse, startPos = true, input.Position, Main.Position
+                    input.Changed:Connect(function()
+                        if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                    end)
+                end
+            end)
+            UIS.InputChanged:Connect(function(input)
+                if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+                    or input.UserInputType == Enum.UserInputType.Touch) then
+                    local d = input.Position - startMouse
+                    local size = ScreenGui.AbsoluteSize
+                    if size.X > 0 and size.Y > 0 then
+                        Main.Position = UDim2.new(
+                            math.clamp(startPos.X.Scale + d.X / size.X, 0.04, 0.96), 0,
+                            math.clamp(startPos.Y.Scale + d.Y / size.Y, 0.04, 0.96), 0)
+                    end
+                end
+            end)
+        end
 
         local mainOpen = true
         local function openMain()
             mainOpen = true
             Main.Visible = true
             setBubbleOpen(true)
-            TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.04 }):Play()
+            TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
         end
         local function minimizeMain()
             mainOpen = false
@@ -1746,79 +2166,77 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             getgenv().BananaEggCleanup = nil
         end
         getgenv().BananaEggCleanup = unloadScript
-        CloseBtn.MouseButton1Click:Connect(unloadScript)
 
-        -- Sidebar
-        local Sidebar = Instance.new("Frame")
-        Sidebar.Size = UDim2.new(0, 148, 1, -74)
-        Sidebar.Position = UDim2.new(0, 6, 0, 40)
-        Sidebar.BackgroundColor3 = SideBg
-        Sidebar.BorderSizePixel = 0
-        Sidebar.Parent = Main
-        Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 7)
-        local sStroke = Instance.new("UIStroke", Sidebar)
-        sStroke.Color = LineCol
-        sStroke.Thickness = 1
+        -- Bấm X hoặc "Tắt script" đều phải qua hộp xác nhận, không đóng thẳng
+        local function askClose()
+            BO.confirm(Main, {
+                title = Lg("Tắt Banana Otter?", "Close Banana Otter?"),
+                body = Lg("Script sẽ dừng hoàn toàn và giao diện được gỡ khỏi màn hình. Cấu hình hiện tại đã được lưu.",
+                    "The script will stop completely and the interface will be removed. Your current settings have been saved."),
+                yes = Lg("Tắt script", "Close script"),
+                no = Lg("Huỷ", "Cancel"),
+                danger = true,
+                radius = 8,
+                onYes = unloadScript,
+            })
+        end
+        CloseBtn.MouseButton1Click:Connect(askClose)
 
+        -- Cột trái: ô tìm kiếm + danh sách tab
         local SearchBox = Instance.new("TextBox")
-        SearchBox.Size = UDim2.new(1, -12, 0, 26)
-        SearchBox.Position = UDim2.new(0, 6, 0, 6)
-        SearchBox.BackgroundColor3 = RowBg
+        SearchBox.Size = UDim2.new(0, 150, 0, 28)
+        SearchBox.Position = UDim2.new(0, 10, 0, 52)
+        SearchBox.BackgroundColor3 = BO.C.Field
         SearchBox.BorderSizePixel = 0
         SearchBox.ClearTextOnFocus = false
         SearchBox.Text = ""
-        SearchBox.PlaceholderText = "Tìm mục hoặc tính năng..."
         SearchBox.TextColor3 = TextMain
         SearchBox.PlaceholderColor3 = TextSub
         SearchBox.Font = Enum.Font.Gotham
         SearchBox.TextSize = 11
         SearchBox.TextXAlignment = Enum.TextXAlignment.Left
-        SearchBox.Parent = Sidebar
-        Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 6)
-        local searchPad = Instance.new("UIPadding", SearchBox)
-        searchPad.PaddingLeft = UDim.new(0, 8)
-        searchPad.PaddingRight = UDim.new(0, 6)
-        local searchStroke = Instance.new("UIStroke", SearchBox)
-        searchStroke.Color = LineCol
-        searchStroke.Thickness = 1
-        SearchBox.Focused:Connect(function() searchStroke.Color = Accent end)
-        SearchBox.FocusLost:Connect(function() searchStroke.Color = LineCol end)
+        SearchBox.Parent = Main
+        BO.corner(SearchBox, 6)
+        do
+            local searchPad = Instance.new("UIPadding", SearchBox)
+            searchPad.PaddingLeft = UDim.new(0, 10)
+            searchPad.PaddingRight = UDim.new(0, 8)
+        end
+        local searchStroke = BO.stroke(SearchBox, LineCol, 1)
+        SearchBox.Focused:Connect(function() BO.tween(searchStroke, 0.12, { Color = Accent }) end)
+        SearchBox.FocusLost:Connect(function() BO.tween(searchStroke, 0.12, { Color = LineCol }) end)
+        onLang(function() SearchBox.PlaceholderText = Lg("Tìm mục hoặc tính năng...", "Search sections or features...") end)
 
-        local TabList = Instance.new("ScrollingFrame")
-        TabList.Size = UDim2.new(1, -12, 1, -44)
-        TabList.Position = UDim2.new(0, 6, 0, 38)
-        TabList.BackgroundTransparency = 1
-        TabList.BorderSizePixel = 0
-        TabList.ScrollBarThickness = 0
-        TabList.CanvasSize = UDim2.new(0, 0, 0, 0)
-        TabList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-        TabList.Parent = Sidebar
-        local tabLayout = Instance.new("UIListLayout", TabList)
-        tabLayout.Padding = UDim.new(0, 3)
-        tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        local Sidebar = Instance.new("ScrollingFrame")
+        Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+        Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
+        Sidebar.ScrollBarThickness = 0
+        Sidebar.ClipsDescendants = true
+        Sidebar.Size = UDim2.new(0, 150, 1, -128)
+        Sidebar.Position = UDim2.new(0, 10, 0, 86)
+        Sidebar.BackgroundColor3 = SideBg
+        Sidebar.BorderSizePixel = 0
+        Sidebar.Parent = Main
+        BO.corner(Sidebar, 8)
+        BO.stroke(Sidebar, LineCol, 1)
+        local TabList = Sidebar
+        do
+            local lay = Instance.new("UIListLayout", Sidebar)
+            lay.Padding = UDim.new(0, 2)
+            lay.SortOrder = Enum.SortOrder.LayoutOrder
+            local pad = Instance.new("UIPadding", Sidebar)
+            pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 6), UDim.new(0, 6)
+            pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 6), UDim.new(0, 6)
+        end
 
         local PageArea = Instance.new("Frame")
-        PageArea.Size = UDim2.new(1, -168, 1, -74)
-        PageArea.Position = UDim2.new(0, 162, 0, 40)
+        PageArea.Size = UDim2.new(1, -180, 1, -92)
+        PageArea.Position = UDim2.new(0, 170, 0, 52)
         PageArea.BackgroundTransparency = 1
         PageArea.Parent = Main
 
-        local StatusBar = Instance.new("TextLabel")
-        StatusBar.Size = UDim2.new(1, -12, 0, 22)
-        StatusBar.Position = UDim2.new(0, 6, 1, -28)
-        StatusBar.BackgroundColor3 = SideBg
-        StatusBar.BorderSizePixel = 0
-        StatusBar.TextColor3 = Accent
-        StatusBar.Font = Enum.Font.GothamMedium
-        StatusBar.TextSize = 11
-        StatusBar.Text = "  Sẵn sàng"
-        StatusBar.TextXAlignment = Enum.TextXAlignment.Left
-        StatusBar.TextTruncate = Enum.TextTruncate.AtEnd
-        StatusBar.Parent = Main
-        Instance.new("UICorner", StatusBar).CornerRadius = UDim.new(0, 6)
-        local stStroke = Instance.new("UIStroke", StatusBar)
-        stStroke.Color = LineCol
-        stStroke.Thickness = 1
+        local StatusBar = BO.statusBar(Main, Lg("Sẵn sàng", "Ready"))
         statusLabel = StatusBar
 
         -- Tabs / trang / đăng ký tìm kiếm
@@ -1831,10 +2249,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 local on = (n == name)
                 info.page.Visible = on
                 info.mark.Visible = on
-                TweenService:Create(info.btn, TweenInfo.new(0.14), {
-                    BackgroundTransparency = on and 0.86 or 1,
-                    TextColor3 = on and Accent or TextSub,
-                }):Play()
+                BO.tween(info.btn, 0.14, { BackgroundTransparency = on and 0 or 1, TextColor3 = on and TextMain or TextSub })
             end
         end
 
@@ -1845,39 +2260,47 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             page.BorderSizePixel = 0
             page.ScrollBarThickness = 3
             page.ScrollBarImageColor3 = Accent
+            page.ScrollBarImageTransparency = 0.3
             page.CanvasSize = UDim2.new(0, 0, 0, 0)
             page.AutomaticCanvasSize = Enum.AutomaticSize.Y
             page.Visible = false
             page.Parent = PageArea
             local pageLayout = Instance.new("UIListLayout", page)
-            pageLayout.Padding = UDim.new(0, 5)
+            pageLayout.Padding = UDim.new(0, 6)
             pageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+            Instance.new("UIPadding", page).PaddingBottom = UDim.new(0, 10)
 
             local btn = Instance.new("TextButton")
             btn.Size = UDim2.new(1, 0, 0, 30)
-            btn.BackgroundColor3 = Accent
+            btn.BackgroundColor3 = RowBg
             btn.BackgroundTransparency = 1
             btn.BorderSizePixel = 0
             btn.AutoButtonColor = false
-            btn.Text = label
             btn.TextColor3 = TextSub
-            btn.Font = Enum.Font.GothamSemibold
+            btn.Font = Enum.Font.GothamMedium
             btn.TextSize = 12
             btn.TextXAlignment = Enum.TextXAlignment.Left
+            btn.TextTruncate = Enum.TextTruncate.AtEnd
             btn.LayoutOrder = #tabOrder + 1
             btn.Parent = TabList
-            Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-            local btnPad = Instance.new("UIPadding", btn)
-            btnPad.PaddingLeft = UDim.new(0, 14)
+            BO.corner(btn, 6)
+            Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 13)
+            onLang(function() btn.Text = txt(label) end)
 
             local mark = Instance.new("Frame")
-            mark.Size = UDim2.new(0, 3, 0, 16)
-            mark.Position = UDim2.new(0, -11, 0.5, -8)
+            mark.Size = UDim2.new(0, 3, 0, 14)
+            mark.Position = UDim2.new(0, -10, 0.5, -7)
             mark.BackgroundColor3 = Accent
             mark.BorderSizePixel = 0
             mark.Visible = false
             mark.Parent = btn
-            Instance.new("UICorner", mark).CornerRadius = UDim.new(1, 0)
+            BO.corner(mark, 2)
+            btn.MouseEnter:Connect(function()
+                if not mark.Visible then BO.tween(btn, 0.1, { BackgroundTransparency = 0.55 }) end
+            end)
+            btn.MouseLeave:Connect(function()
+                if not mark.Visible then BO.tween(btn, 0.1, { BackgroundTransparency = 1 }) end
+            end)
 
             local info = { page = page, btn = btn, mark = mark, label = label, rows = {}, n = 0 }
             tabs[name] = info
@@ -1901,7 +2324,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             local firstVisible = nil
             for _, name in ipairs(tabOrder) do
                 local info = tabs[name]
-                local tabHit = (q == "") or (string.find(string.lower(info.label), q, 1, true) ~= nil)
+                local tabHit = (q == "") or (string.find(string.lower(txt(info.label)), q, 1, true) ~= nil)
                 local any = false
                 for _, e in ipairs(info.rows) do
                     local show
@@ -1910,7 +2333,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                     elseif e.isSection then
                         show = false
                     else
-                        show = tabHit or (string.find(string.lower(e.key), q, 1, true) ~= nil)
+                        show = tabHit or (string.find(string.lower(txt(e.key)), q, 1, true) ~= nil)
                     end
                     e.frame.Visible = show
                     if show and not e.isSection then any = true end
@@ -1928,116 +2351,37 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         local function styleRow(row)
             row.BackgroundColor3 = RowBg
             row.BorderSizePixel = 0
-            Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
-            local st = Instance.new("UIStroke", row)
-            st.Color = LineCol
-            st.Thickness = 1
-            return st
-        end
-
-        local function hover(row)
-            row.MouseEnter:Connect(function()
-                TweenService:Create(row, TweenInfo.new(0.1), { BackgroundColor3 = RowHover }):Play()
-            end)
-            row.MouseLeave:Connect(function()
-                TweenService:Create(row, TweenInfo.new(0.1), { BackgroundColor3 = RowBg }):Play()
-            end)
+            BO.corner(row, 6)
+            return BO.stroke(row, LineCol, 1)
         end
 
         local function makeSection(parent, text)
-            local sec = Instance.new("Frame")
-            sec.Size = UDim2.new(1, -8, 0, 24)
-            sec.BackgroundTransparency = 1
-            sec.BorderSizePixel = 0
-            sec.Parent = parent
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, 0, 0, 18)
-            lbl.Position = UDim2.new(0, 2, 0, 0)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = text
-            lbl.TextColor3 = Accent
-            lbl.Font = Enum.Font.GothamBold
-            lbl.TextSize = 12
-            lbl.TextXAlignment = Enum.TextXAlignment.Left
-            lbl.Parent = sec
-            local line = Instance.new("Frame")
-            line.Size = UDim2.new(1, 0, 0, 1)
-            line.Position = UDim2.new(0, 0, 1, -3)
-            line.BackgroundColor3 = Accent
-            line.BackgroundTransparency = 0.7
-            line.BorderSizePixel = 0
-            line.Parent = sec
-            register(parent, sec, text, true)
+            local f, lbl = BO.section(parent, "")
+            onLang(function() lbl.Text = txt(text) end)
+            register(parent, f, text, true)
+            return lbl
+        end
+
+        local function rowLabel(row, text, w)
+            local lbl = BO.label(row, "", 12, Enum.Font.Gotham, TextMain)
+            lbl.Size = UDim2.new(1, w, 1, 0)
+            lbl.Position = UDim2.new(0, 12, 0, 0)
+            lbl.TextTruncate = Enum.TextTruncate.AtEnd
+            onLang(function() lbl.Text = txt(text) end)
             return lbl
         end
 
         local function makeToggle(parent, text, defaultVal, cb)
             local state_ = defaultVal and true or false
-            local row = Instance.new("TextButton")
-            row.Size = UDim2.new(1, -8, 0, 34)
-            row.Text = ""
-            row.AutoButtonColor = false
-            row.Parent = parent
-            local rStroke = styleRow(row)
-
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, -50, 1, 0)
-            lbl.Position = UDim2.new(0, 12, 0, 0)
-            lbl.BackgroundTransparency = 1
-            lbl.Text = text
-            lbl.TextColor3 = TextMain
-            lbl.Font = Enum.Font.Gotham
-            lbl.TextSize = 12
-            lbl.TextXAlignment = Enum.TextXAlignment.Left
-            lbl.TextTruncate = Enum.TextTruncate.AtEnd
-            lbl.Parent = row
-
-            local box = Instance.new("Frame")
-            box.Size = UDim2.new(0, 20, 0, 20)
-            box.Position = UDim2.new(1, -30, 0.5, -10)
-            box.BackgroundColor3 = state_ and Accent or BoxOff
-            box.BorderSizePixel = 0
-            box.Parent = row
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
-            local boxStroke = Instance.new("UIStroke", box)
-            boxStroke.Color = state_ and Accent or LineCol
-            boxStroke.Thickness = 1.2
-
-            local checkHolder = Instance.new("Frame")
-            checkHolder.Size = UDim2.new(1, 0, 1, 0)
-            checkHolder.BackgroundTransparency = 1
-            checkHolder.Visible = state_
-            checkHolder.Parent = box
-            local short = Instance.new("Frame")
-            short.AnchorPoint = Vector2.new(0.5, 0.5)
-            short.Size = UDim2.new(0, 3, 0, 7)
-            short.Position = UDim2.new(0.5, -3, 0.5, 2)
-            short.Rotation = -45
-            short.BackgroundColor3 = CheckCol
-            short.BorderSizePixel = 0
-            short.Parent = checkHolder
-            local long = Instance.new("Frame")
-            long.AnchorPoint = Vector2.new(0.5, 0.5)
-            long.Size = UDim2.new(0, 3, 0, 12)
-            long.Position = UDim2.new(0.5, 2, 0.5, -1)
-            long.Rotation = 45
-            long.BackgroundColor3 = CheckCol
-            long.BorderSizePixel = 0
-            long.Parent = checkHolder
-
-            hover(row)
-            if state_ then rStroke.Color = AccentDim end
-
+            local row = BO.row(parent, 36, true)
+            rowLabel(row, text, -62)
+            local paint = BO.switch(row, state_)
             local function setState(v, silent)
                 state_ = v and true or false
-                TweenService:Create(box, TweenInfo.new(0.14), { BackgroundColor3 = state_ and Accent or BoxOff }):Play()
-                TweenService:Create(boxStroke, TweenInfo.new(0.14), { Color = state_ and Accent or LineCol }):Play()
-                TweenService:Create(rStroke, TweenInfo.new(0.14), { Color = state_ and AccentDim or LineCol }):Play()
-                checkHolder.Visible = state_
+                paint(state_)
                 if not silent then cb(state_) end
             end
             row.MouseButton1Click:Connect(function() setState(not state_) end)
-
             register(parent, row, text, false)
             return row, setState
         end
@@ -2045,41 +2389,13 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         local function makeCycleBtn(parent, text, options, currentIdx, cb, fmt)
             fmt = fmt or tostring
             local idx = currentIdx
-            local row = Instance.new("TextButton")
-            row.Size = UDim2.new(1, -8, 0, 34)
-            row.Text = ""
-            row.AutoButtonColor = false
-            row.Parent = parent
-            styleRow(row)
-
-            local leftLbl = Instance.new("TextLabel")
-            leftLbl.Size = UDim2.new(1, -124, 1, 0)
-            leftLbl.Position = UDim2.new(0, 12, 0, 0)
-            leftLbl.BackgroundTransparency = 1
-            leftLbl.Text = text
-            leftLbl.TextColor3 = TextMain
-            leftLbl.Font = Enum.Font.Gotham
-            leftLbl.TextSize = 12
-            leftLbl.TextXAlignment = Enum.TextXAlignment.Left
-            leftLbl.TextTruncate = Enum.TextTruncate.AtEnd
-            leftLbl.Parent = row
-
-            local valLbl = Instance.new("TextLabel")
-            valLbl.Size = UDim2.new(0, 102, 0, 22)
-            valLbl.Position = UDim2.new(1, -110, 0.5, -11)
-            valLbl.BackgroundColor3 = BoxOff
-            valLbl.BorderSizePixel = 0
-            valLbl.Text = fmt(options[idx])
-            valLbl.TextColor3 = Accent
-            valLbl.Font = Enum.Font.GothamSemibold
-            valLbl.TextSize = 11
-            valLbl.Parent = row
-            Instance.new("UICorner", valLbl).CornerRadius = UDim.new(0, 5)
-
-            hover(row)
+            local row = BO.row(parent, 36, true)
+            rowLabel(row, text, -128)
+            local chip = BO.chip(row)
+            onLang(function() chip.Text = fmt(options[idx]) end)
             row.MouseButton1Click:Connect(function()
                 idx = (idx % #options) + 1
-                valLbl.Text = fmt(options[idx])
+                chip.Text = fmt(options[idx])
                 cb(options[idx])
             end)
             register(parent, row, text, false)
@@ -2087,93 +2403,46 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end
 
         local function makeActionBtn(parent, text, col, cb)
-            col = col or Accent
-            local btn = Instance.new("TextButton")
-            btn.Size = UDim2.new(1, -8, 0, 34)
-            btn.BackgroundColor3 = col
-            btn.BackgroundTransparency = 0.86
-            btn.BorderSizePixel = 0
-            btn.AutoButtonColor = false
-            btn.Text = text
-            btn.TextColor3 = col
-            btn.Font = Enum.Font.GothamBold
-            btn.TextSize = 12
-            btn.Parent = parent
-            Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-            local st = Instance.new("UIStroke", btn)
-            st.Color = col
-            st.Transparency = 0.35
-            st.Thickness = 1
-            btn.MouseButton1Click:Connect(function()
-                TweenService:Create(btn, TweenInfo.new(0.08), { BackgroundTransparency = 0.6 }):Play()
-                task.wait(0.08)
-                TweenService:Create(btn, TweenInfo.new(0.14), { BackgroundTransparency = 0.86 }):Play()
-                cb(btn)
-            end)
+            local btn = BO.button(parent, "", col == RedCol and "danger" or "accent", 36)
+            onLang(function() btn.Text = txt(text) end)
+            btn.MouseButton1Click:Connect(function() cb(btn) end)
             register(parent, btn, text, false)
             return btn
         end
 
         local function makeInfoRow(parent, text, value)
-            local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, -8, 0, 30)
-            row.Parent = parent
-            styleRow(row)
-            local left = Instance.new("TextLabel")
+            local row = BO.row(parent, 32, false)
+            local left = BO.label(row, "", 12, Enum.Font.Gotham, TextSub)
             left.Size = UDim2.new(0.5, 0, 1, 0)
             left.Position = UDim2.new(0, 12, 0, 0)
-            left.BackgroundTransparency = 1
-            left.Text = text
-            left.TextColor3 = TextSub
-            left.Font = Enum.Font.Gotham
-            left.TextSize = 12
-            left.TextXAlignment = Enum.TextXAlignment.Left
-            left.Parent = row
-            local right = Instance.new("TextLabel")
+            onLang(function() left.Text = txt(text) end)
+            local right = BO.label(row, txt(value), 12, Enum.Font.GothamSemibold, Accent, Enum.TextXAlignment.Right)
             right.Size = UDim2.new(0.5, -12, 1, 0)
             right.Position = UDim2.new(0.5, 0, 0, 0)
-            right.BackgroundTransparency = 1
-            right.Text = value
-            right.TextColor3 = Accent
-            right.Font = Enum.Font.GothamSemibold
-            right.TextSize = 12
-            right.TextXAlignment = Enum.TextXAlignment.Right
             right.TextTruncate = Enum.TextTruncate.AtEnd
-            right.Parent = row
             register(parent, row, text, false)
             return right
         end
 
         local function makeInput(parent, text, placeholder, value, cb)
-            local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, -8, 0, 34)
-            row.Parent = parent
-            styleRow(row)
-            local left = Instance.new("TextLabel")
-            left.Size = UDim2.new(1, -160, 1, 0)
-            left.Position = UDim2.new(0, 12, 0, 0)
-            left.BackgroundTransparency = 1
-            left.Text = text
-            left.TextColor3 = TextMain
-            left.Font = Enum.Font.Gotham
-            left.TextSize = 12
-            left.TextXAlignment = Enum.TextXAlignment.Left
-            left.TextTruncate = Enum.TextTruncate.AtEnd
-            left.Parent = row
+            local row = BO.row(parent, 36, false)
+            rowLabel(row, text, -168)
             local box = Instance.new("TextBox")
-            box.Size = UDim2.new(0, 142, 0, 22)
-            box.Position = UDim2.new(1, -150, 0.5, -11)
-            box.BackgroundColor3 = BoxOff
+            box.Size = UDim2.new(0, 146, 0, 24)
+            box.AnchorPoint = Vector2.new(1, 0.5)
+            box.Position = UDim2.new(1, -8, 0.5, 0)
+            box.BackgroundColor3 = BO.C.Field
             box.BorderSizePixel = 0
             box.ClearTextOnFocus = false
             box.Text = value or ""
-            box.PlaceholderText = placeholder
             box.TextColor3 = Accent
             box.PlaceholderColor3 = TextSub
             box.Font = Enum.Font.GothamSemibold
             box.TextSize = 11
             box.Parent = row
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+            BO.corner(box, 5)
+            Instance.new("UIPadding", box).PaddingLeft = UDim.new(0, 8)
+            onLang(function() box.PlaceholderText = txt(placeholder) end)
             box.FocusLost:Connect(function() cb(box.Text) end)
             register(parent, row, text, false)
             return box
@@ -2188,15 +2457,15 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
         -- ═════════ Các tab ═════════
         local doNearReport, toggleLearn, showReport, reportBox, learnBtn
-        local autoTab = makeTab("Auto", "Auto Steal")
-        local eggTab = makeTab("Eggs", "Trứng trong server")
-        local filterTab = makeTab("Filter", "Bộ lọc")
-        local setTab = makeTab("Settings", "Cài đặt")
+        local autoTab = makeTab("Auto", LL("Tự động", "Auto Steal"))
+        local eggTab = makeTab("Eggs", LL("Trứng trong server", "Server eggs"))
+        local filterTab = makeTab("Filter", LL("Bộ lọc", "Filters"))
+        local setTab = makeTab("Settings", LL("Cài đặt", "Settings"))
 
         -- Tab Auto Steal
-        makeSection(autoTab, "Tự động")
+        makeSection(autoTab, LL("TỰ ĐỘNG", "AUTOMATION"))
         local _, setAutoState
-        _, setAutoState = makeToggle(autoTab, "Auto Steal (bay tới lấy rồi về base)", false, function(v)
+        _, setAutoState = makeToggle(autoTab, LL("Tự động cướp trứng (bay tới lấy rồi về base)", "Auto Steal (fly to egg, return to base)"), false, function(v)
             cfg.AutoSteal = v
             if v then
                 state.stop = false
@@ -2205,49 +2474,49 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                     home = root.Position
                     refreshHomeLabel()
                 end
-                setStatus("Bắt đầu...")
+                setStatus(Lg("Bắt đầu...", "Starting..."))
             else
                 state.stop = true
-                setStatus("Đã tắt.")
+                setStatus(Lg("Đã tắt.", "Turned off."))
             end
         end)
-        makeToggle(autoTab, "Tự ấp / đặt trứng khi về base", cfg.AutoDeposit, function(v)
+        makeToggle(autoTab, LL("Tự ấp / đặt trứng khi về base", "Auto place / hatch eggs at base"), cfg.AutoDeposit, function(v)
             cfg.AutoDeposit = v
             saveCfg()
         end)
-        makeSection(autoTab, "Di chuyển")
+        makeSection(autoTab, LL("DI CHUYỂN", "MOVEMENT"))
         local speedOpts = { 40, 60, 90, 120, 160, 220, 300 }
         local heightOpts = { 3, 4, 6, 10 }
-        makeCycleBtn(autoTab, "Tốc độ bay", speedOpts, indexOf(speedOpts, cfg.FlySpeed, 3), function(v)
+        makeCycleBtn(autoTab, LL("Tốc độ bay", "Flight speed"), speedOpts, indexOf(speedOpts, cfg.FlySpeed, 3), function(v)
             cfg.FlySpeed = v
             saveCfg()
         end, function(v) return v .. " studs/s" end)
-        makeCycleBtn(autoTab, "Độ cao khi bay", heightOpts, indexOf(heightOpts, cfg.FlyHeight, 2), function(v)
+        makeCycleBtn(autoTab, LL("Độ cao khi bay", "Flight height"), heightOpts, indexOf(heightOpts, cfg.FlyHeight, 2), function(v)
             cfg.FlyHeight = v
             saveCfg()
         end, function(v) return v .. " studs" end)
-        makeSection(autoTab, "Đường trứng (đứng 2 đầu đường rồi bấm)")
-        for _, v in ipairs({ { "LaneA", "Đặt ĐẦU đường tại đây" }, { "LaneB", "Đặt CUỐI đường tại đây" } }) do
+        makeSection(autoTab, LL("ĐƯỜNG TRỨNG (ĐỨNG Ở 2 ĐẦU ĐƯỜNG RỒI BẤM)", "EGG LANE (STAND AT EACH END AND PRESS)"))
+        for _, v in ipairs({ { "LaneA", LL("Đặt ĐẦU đường tại đây", "Set lane START here") }, { "LaneB", LL("Đặt CUỐI đường tại đây", "Set lane END here") } }) do
             makeActionBtn(autoTab, v[2], Accent, function()
                 local root = getRoot()
                 if root then
                     local q = root.Position
                     cfg[v[1]] = { q.X, q.Y, q.Z }
                     saveCfg()
-                    setStatus("Đã lưu: " .. v[2])
+                    setStatus(Lg("Đã lưu: ", "Saved: ") .. txt(v[2]))
                 end
             end)
         end
         local widthOpts = { 20, 35, 50, 80, 120 }
-        makeCycleBtn(autoTab, "Bề rộng tính từ giữa đường", widthOpts, indexOf(widthOpts, cfg.LaneWidth, 3), function(v)
+        makeCycleBtn(autoTab, LL("Bề rộng tính từ giữa đường", "Lane width from center"), widthOpts, indexOf(widthOpts, cfg.LaneWidth, 3), function(v)
             cfg.LaneWidth = v
             saveCfg()
         end, function(v) return v .. " studs" end)
         local walkOpts = { 0, 24, 40, 60, 90, 120 }
-        makeCycleBtn(autoTab, "Tốc độ chạy", walkOpts, indexOf(walkOpts, cfg.WalkSpeed, 1), function(v)
+        makeCycleBtn(autoTab, LL("Tốc độ chạy", "Walk speed"), walkOpts, indexOf(walkOpts, cfg.WalkSpeed, 1), function(v)
             cfg.WalkSpeed = v
             saveCfg()
-        end, function(v) return v == 0 and "Mặc định" or tostring(v) end)
+        end, function(v) return v == 0 and Lg("Mặc định", "Default") or tostring(v) end)
         do
             local original, hooked
             local conn
@@ -2264,38 +2533,38 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end
             end)
         end
-        makeSection(autoTab, "Học trứng thật (nên làm 1 lần)")
-        learnBtn = makeActionBtn(autoTab, "Bắt đầu học: tự tay lấy 1 quả trứng thật", Accent, function()
+        makeSection(autoTab, LL("HỌC TRỨNG THẬT (NÊN LÀM 1 LẦN)", "LEARN REAL EGGS (DO ONCE)"))
+        learnBtn = makeActionBtn(autoTab, LL("Bắt đầu học: tự tay lấy 1 quả trứng thật", "Start learning: grab one real egg by hand"), Accent, function()
             toggleLearn()
         end)
-        makeSection(autoTab, "Base")
-        homeLabel = makeInfoRow(autoTab, "Vị trí base", "chưa đặt")
-        makeActionBtn(autoTab, "Đặt base ở vị trí hiện tại", Accent, function()
+        makeSection(autoTab, LL("BASE", "BASE"))
+        homeLabel = makeInfoRow(autoTab, LL("Vị trí base", "Base position"), Lg("chưa đặt", "not set"))
+        makeActionBtn(autoTab, LL("Đặt base ở vị trí hiện tại", "Set base at current position"), Accent, function()
             local root = getRoot()
             if root then
                 home = root.Position
                 refreshHomeLabel()
-                setStatus("Đã đặt base tại vị trí hiện tại.")
-                toast("Đã đặt base", "Sau khi lấy trứng, script sẽ bay về đây.")
+                setStatus(Lg("Đã đặt base tại vị trí hiện tại.", "Base set at the current position."))
+                toast(Lg("Đã đặt base", "Base set"), Lg("Sau khi lấy trứng, script sẽ bay về đây.", "After grabbing an egg, the script will fly back here."))
             end
         end)
-        makeActionBtn(autoTab, "Dừng ngay", RedCol, function()
+        makeActionBtn(autoTab, LL("Dừng ngay", "Stop now"), RedCol, function()
             state.stop = true
             cfg.AutoSteal = false
             if setAutoState then setAutoState(false, true) end
-            setStatus("Đã dừng.")
+            setStatus(Lg("Đã dừng.", "Stopped."))
         end)
 
         -- Tab Trứng trong server
-        local headerLbl = makeSection(eggTab, "Danh sách trứng trong server")
+        local headerLbl = makeSection(eggTab, LL("TRỨNG TRONG SERVER", "EGGS IN SERVER"))
         local eggESPToggle
-        eggESPToggle = makeToggle(eggTab, "Hiện ESP trứng trên màn hình", cfg.ESP, function(v)
+        eggESPToggle = makeToggle(eggTab, LL("Hiện ESP trứng trên màn hình", "Show egg ESP on screen"), cfg.ESP, function(v)
             cfg.ESP = v
             saveCfg()
             if not v then clearEsp() end
         end)
-        makeActionBtn(eggTab, "Quét lại ngay", Accent, function(btn)
-            setStatus("Đang quét trứng...")
+        makeActionBtn(eggTab, LL("Quét lại ngay", "Rescan now"), Accent, function(btn)
+            setStatus(Lg("Đang quét trứng...", "Scanning eggs..."))
             task.spawn(function() scanEggs(true) end)
         end)
 
@@ -2333,7 +2602,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             infoLbl.Size = UDim2.new(1, -84, 0, 14)
             infoLbl.Position = UDim2.new(0, 10, 0, 23)
             infoLbl.BackgroundTransparency = 1
-            infoLbl.Text = (e.info ~= "" and e.info) or "(không có thông tin pet/size trên trứng)"
+            infoLbl.Text = (e.info ~= "" and e.info) or Lg("(không có thông tin pet/size trên trứng)", "(no pet/size info on this egg)")
             infoLbl.TextColor3 = TextSub
             infoLbl.Font = Enum.Font.Gotham
             infoLbl.TextSize = 10
@@ -2343,10 +2612,10 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
             local root = getRoot()
             local dist = root and math.floor((root.Position - e.pos).Magnitude) or 0
-            local tag = (e.kind == "steal") and "có nút lấy" or "không rõ (chưa chắc lấy được)"
-            if e.moving then tag = "đang di chuyển (có người cầm)"
-            elseif e.nearPlayer then tag = "gần người chơi (bỏ qua)"
-            elseif realSigs[e.sig] then tag = "trứng thật (đã lấy được)" end
+            local tag = (e.kind == "steal") and Lg("có nút lấy", "has take button") or Lg("không rõ (chưa chắc lấy được)", "unclear (may not be takeable)")
+            if e.moving then tag = Lg("đang di chuyển (có người cầm)", "moving (someone is carrying it)")
+            elseif e.nearPlayer then tag = Lg("gần người chơi (bỏ qua)", "near a player (skipped)")
+            elseif realSigs[e.sig] then tag = Lg("trứng thật (đã lấy được)", "real egg (grabbed before)") end
             local metaLbl = Instance.new("TextLabel")
             metaLbl.Size = UDim2.new(1, -84, 0, 14)
             metaLbl.Position = UDim2.new(0, 10, 0, 40)
@@ -2359,48 +2628,22 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             metaLbl.TextTruncate = Enum.TextTruncate.AtEnd
             metaLbl.Parent = card
 
-            local go = Instance.new("TextButton")
-            go.Size = UDim2.new(0, 62, 0, 24)
-            go.Position = UDim2.new(1, -70, 0, 5)
-            go.BackgroundColor3 = Accent
-            go.BackgroundTransparency = 0.86
-            go.BorderSizePixel = 0
-            go.AutoButtonColor = false
-            go.Text = "Lấy"
-            go.TextColor3 = Accent
-            go.Font = Enum.Font.GothamBold
-            go.TextSize = 12
-            go.Parent = card
-            Instance.new("UICorner", go).CornerRadius = UDim.new(0, 6)
-            local gst = Instance.new("UIStroke", go)
-            gst.Color = Accent
-            gst.Transparency = 0.35
-            gst.Thickness = 1
+            local go = BO.button(card, Lg("Lấy", "Take"), "accent", 24)
+            go.Size = UDim2.new(0, 66, 0, 24)
+            go.Position = UDim2.new(1, -74, 0, 6)
+            go.TextSize = 11
             go.MouseButton1Click:Connect(function()
                 manualSteal(e)
             end)
 
-            local fake = Instance.new("TextButton")
-            fake.Size = UDim2.new(0, 62, 0, 22)
-            fake.Position = UDim2.new(1, -70, 0, 32)
-            fake.BackgroundColor3 = RedCol
-            fake.BackgroundTransparency = 0.86
-            fake.BorderSizePixel = 0
-            fake.AutoButtonColor = false
-            fake.Text = "Trứng giả"
-            fake.TextColor3 = RedCol
-            fake.Font = Enum.Font.GothamBold
+            local fake = BO.button(card, Lg("Trứng giả", "Fake egg"), "danger", 22)
+            fake.Size = UDim2.new(0, 66, 0, 22)
+            fake.Position = UDim2.new(1, -74, 0, 33)
             fake.TextSize = 10
-            fake.Parent = card
-            Instance.new("UICorner", fake).CornerRadius = UDim.new(0, 6)
-            local fst = Instance.new("UIStroke", fake)
-            fst.Color = RedCol
-            fst.Transparency = 0.4
-            fst.Thickness = 1
             fake.MouseButton1Click:Connect(function()
                 cfg.FakeSigs[e.sig] = true
                 saveCfg()
-                toast("Đã loại", "Các trứng cùng loại này sẽ bị bỏ qua.")
+                toast(Lg("Đã loại", "Excluded"), Lg("Các trứng cùng loại này sẽ bị bỏ qua.", "Eggs of this kind will be ignored."))
                 task.spawn(function() pcall(refreshList) end)
             end)
         end
@@ -2470,7 +2713,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             for _, e in ipairs(list) do
                 if e.kind == "steal" then steal = steal + 1 else loose = loose + 1 end
             end
-            headerLbl.Text = ("Trứng trong server: %d  (lấy được: %d, không rõ: %d)"):format(#list, steal, loose)
+            headerLbl.Text = (Lg("TRỨNG TRONG SERVER: %d  (LẤY ĐƯỢC: %d, KHÔNG RÕ: %d)", "EGGS IN SERVER: %d  (TAKEABLE: %d, UNCLEAR: %d)")):format(#list, steal, loose)
 
             if #shown == 0 then
                 local msg = Instance.new("TextLabel")
@@ -2483,11 +2726,11 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 msg.TextXAlignment = Enum.TextXAlignment.Left
                 msg.TextYAlignment = Enum.TextYAlignment.Top
                 if #list == 0 then
-                    msg.Text = "Không thấy trứng nào ngoài base người chơi.\n"
-                        .. (workspace.StreamingEnabled and "Game bật StreamingEnabled nên trứng ở xa chưa tải, hãy bay lại gần các biome rồi bấm 'Quét lại'.\n" or "")
-                        .. "Vào tab Cài đặt bấm 'Xuất báo cáo quét' rồi gửi nội dung đã copy để chỉnh đúng tên trứng của game."
+                    msg.Text = Lg("Không thấy trứng nào ngoài base người chơi.\n", "No eggs found outside player bases.\n")
+                        .. (workspace.StreamingEnabled and Lg("Game bật StreamingEnabled nên trứng ở xa chưa tải, hãy bay lại gần các biome rồi bấm 'Quét lại'.\n", "StreamingEnabled is on, so distant eggs are not loaded yet. Fly closer to the biomes, then press 'Rescan'.\n") or "")
+                        .. Lg("Vào tab Cài đặt bấm 'Xuất báo cáo quét' rồi gửi nội dung đã copy để chỉnh đúng tên trứng của game.", "Open the Settings tab, press 'Export scan report', then send the copied text so the egg names can be tuned for this game.")
                 else
-                    msg.Text = "Có trứng nhưng bị bộ lọc độ hiếm / từ khóa loại hết. Vào tab Bộ lọc để bỏ chọn."
+                    msg.Text = Lg("Có trứng nhưng bị bộ lọc độ hiếm / từ khóa loại hết. Vào tab Bộ lọc để bỏ chọn.", "Eggs exist, but the rarity / keyword filter excluded them all. Open the Filters tab to adjust.")
                 end
                 msg.LayoutOrder = 1
                 msg.Parent = listBox
@@ -2506,7 +2749,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 local onEggTab = currentTab == "Eggs" and mainOpen
                 if onEggTab or cfg.ESP then
                     local ok, err = pcall(refreshList)
-                    if not ok then setStatus("Lỗi quét: " .. tostring(err)) end
+                    if not ok then setStatus(Lg("Lỗi quét: ", "Scan error: ") .. tostring(err)) end
                 end
             end
         end)
@@ -2515,7 +2758,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         end)
 
         -- Tab Bộ lọc
-        makeSection(filterTab, "Độ hiếm muốn lấy (không chọn = xịn nhất)")
+        makeSection(filterTab, LL("ĐỘ HIẾM MUỐN LẤY (KHÔNG CHỌN = XỊN NHẤT)", "RARITIES TO TAKE (NONE SELECTED = BEST FIRST)"))
         for i = #cfg.RarityOrder, 1, -1 do
             local rname = cfg.RarityOrder[i]
             local key = rname:lower()
@@ -2524,33 +2767,42 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 saveCfg()
             end)
         end
-        makeSection(filterTab, "Từ khóa trứng / pet")
-        makeInput(filterTab, "Từ khóa (cách nhau bằng dấu phẩy)", "vd: dragon, gold", cfg.Keyword, function(txt)
+        makeSection(filterTab, LL("TỪ KHÓA TRỨNG / PET", "EGG / PET KEYWORDS"))
+        makeInput(filterTab, LL("Từ khóa (cách nhau bằng dấu phẩy)", "Keywords (comma separated)"), LL("vd: dragon, gold", "e.g. dragon, gold"), cfg.Keyword, function(txt)
             cfg.Keyword = txt
             saveCfg()
         end)
-        makeSection(filterTab, "An toàn (mặc định chỉ lấy trứng có nút Steal/Pick)")
-        makeToggle(filterTab, "Cho phép lấy trứng 'không rõ' (liều)", cfg.AllowLoose, function(v)
+        makeSection(filterTab, LL("AN TOÀN (MẶC ĐỊNH CHỈ LẤY TRỨNG CÓ NÚT STEAL/PICK)", "SAFETY (BY DEFAULT ONLY EGGS WITH A STEAL/PICK BUTTON)"))
+        makeToggle(filterTab, LL("Cho phép lấy trứng 'không rõ' (liều)", "Allow 'unclear' eggs (risky)"), cfg.AllowLoose, function(v)
             cfg.AllowLoose = v
             saveCfg()
         end)
 
         -- Tab Cài đặt
-        makeSection(setTab, "Chẩn đoán")
-        makeActionBtn(setTab, "Xuất báo cáo quét (copy)", Accent, function()
-            setStatus("Đang quét...")
+        makeSection(setTab, LL("NGÔN NGỮ", "LANGUAGE"))
+        do
+            local langOpts = { "vi", "en" }
+            makeCycleBtn(setTab, LL("Ngôn ngữ giao diện", "Interface language"), langOpts, indexOf(langOpts, cfg.Language, 1), function(v)
+                cfg.Language = v
+                saveCfg()
+                LangRefresh()
+            end, function(v) return v == "en" and "English" or "Tiếng Việt" end)
+        end
+        makeSection(setTab, LL("CHẨN ĐOÁN", "DIAGNOSTICS"))
+        makeActionBtn(setTab, LL("Xuất báo cáo quét (copy)", "Export scan report (copy)"), Accent, function()
+            setStatus(Lg("Đang quét...", "Scanning..."))
             task.spawn(function()
                 local ok, list, outText = pcall(dumpReport)
                 if ok then
                     if showReport then showReport(outText, true) end
-                    setStatus(("Đã quét %d trứng%s"):format(#list, setclipboard and ", đã copy báo cáo vào clipboard." or ", xem F9 để lấy báo cáo."))
-                    toast("Đã xuất báo cáo", setclipboard and "Dán báo cáo gửi lại để chỉnh đúng game." or "Mở F9 / file BananaOtter_EggReport.txt")
+                    setStatus((Lg("Đã quét %d trứng%s", "Scanned %d eggs%s")):format(#list, setclipboard and Lg(", đã copy báo cáo vào clipboard.", ", report copied to clipboard.") or Lg(", xem F9 để lấy báo cáo.", ", see F9 for the report.")))
+                    toast(Lg("Đã xuất báo cáo", "Report exported"), setclipboard and Lg("Dán báo cáo gửi lại để chỉnh đúng game.", "Paste the report and send it back to tune the script for this game.") or Lg("Mở F9 / file BananaOtter_EggReport.txt", "Open F9 / the file BananaOtter_EggReport.txt"))
                 else
-                    setStatus("Lỗi báo cáo: " .. tostring(list))
+                    setStatus(Lg("Lỗi báo cáo: ", "Report error: ") .. tostring(list))
                 end
             end)
         end)
-        makeActionBtn(setTab, "Quét quanh tôi (đứng cạnh trứng thật)", Accent, function()
+        makeActionBtn(setTab, LL("Quét quanh tôi (đứng cạnh trứng thật)", "Scan around me (stand next to a real egg)"), Accent, function()
             task.spawn(function() pcall(doNearReport) end)
         end)
         reportBox = Instance.new("TextBox")
@@ -2560,7 +2812,10 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         reportBox.ClearTextOnFocus = false
         reportBox.MultiLine = true
         reportBox.TextWrapped = true
-        reportBox.Text = "(Báo cáo sẽ hiện ở đây, nhấn giữ để chọn và copy nếu clipboard không chạy)"
+        reportBox.Text = Lg("(Báo cáo sẽ hiện ở đây, nhấn giữ để chọn và copy nếu clipboard không chạy)", "(The report will appear here. Press and hold to select and copy if the clipboard does not work)")
+        onLang(function()
+            if reportBox.Text == "(Báo cáo sẽ hiện ở đây, nhấn giữ để chọn và copy nếu clipboard không chạy)" or reportBox.Text == "(The report will appear here. Press and hold to select and copy if the clipboard does not work)" then reportBox.Text = Lg("(Báo cáo sẽ hiện ở đây, nhấn giữ để chọn và copy nếu clipboard không chạy)", "(The report will appear here. Press and hold to select and copy if the clipboard does not work)") end
+        end)
         reportBox.TextColor3 = TextSub
         reportBox.Font = Enum.Font.Code
         reportBox.TextSize = 10
@@ -2572,25 +2827,29 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         rbPad.PaddingLeft = UDim.new(0, 6)
         rbPad.PaddingTop = UDim.new(0, 4)
         register(setTab, reportBox, "báo cáo report", false)
-        makeActionBtn(setTab, "Xóa danh sách trứng giả đã học", Accent, function()
+        makeActionBtn(setTab, LL("Xóa danh sách trứng giả đã học", "Clear learned fake eggs"), Accent, function()
             cfg.FakeSigs = {}
             realSigs, sigFail = {}, {}
             saveCfg()
-            toast("Đã xóa", "Script sẽ quét lại từ đầu.")
+            toast(Lg("Đã xóa", "Cleared"), Lg("Script sẽ quét lại từ đầu.", "The script will rescan from scratch."))
         end)
         makeInfoRow(setTab, "PlaceId", tostring(game.PlaceId))
         makeInfoRow(setTab, "GameId", tostring(game.GameId))
-        makeInfoRow(setTab, "Phiên bản", "v2.0")
-        makeInfoRow(setTab, "Tác giả", "Nghung")
-        makeSection(setTab, "Nguy hiểm")
-        makeActionBtn(setTab, "Tắt script", RedCol, function()
-            unloadScript()
+        makeInfoRow(setTab, LL("Phiên bản", "Version"), "v2.0")
+        makeInfoRow(setTab, LL("Tác giả", "Author"), "Nghung")
+        makeSection(setTab, LL("NGUY HIỂM", "DANGER ZONE"))
+        makeActionBtn(setTab, LL("Tắt script", "Close script"), RedCol, function()
+            askClose()
         end)
 
+        langHooks[#langHooks + 1] = function()
+            if refreshList then task.spawn(pcall, refreshList) end
+            refreshHomeLabel()
+        end
         selectTab("Auto")
         refreshHomeLabel()
-        setStatus(("Sẵn sàng. Đứng ở base rồi bật Auto Steal. (PlaceId %s)"):format(tostring(game.PlaceId)))
-        toast("Đã tải xong", "Bấm nút tròn để ẩn / hiện bảng điều khiển.")
+        setStatus((Lg("Sẵn sàng. Đứng ở base rồi bật Tự động cướp trứng. (PlaceId %s)", "Ready. Stand at your base, then turn on Auto Steal. (PlaceId %s)")):format(tostring(game.PlaceId)))
+        toast(Lg("Đã tải xong", "Loaded"), Lg("Bấm nút tròn để ẩn / hiện bảng điều khiển.", "Press the round button to hide / show the panel."))
 
         local function hookCharacter(char)
             local hum = char:WaitForChild("Humanoid", 10)
@@ -2600,13 +2859,13 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 local pos = r and r.Position or Vector3.zero
                 local threats = describeThreats(pos)
                 local egg = state.current
-                lastDeath = ("[%s] Y=%d%s, gần: %s"):format(
-                    state.phase or "không trong lúc bay", math.floor(pos.Y),
-                    egg and (", trứng " .. egg.name) or "", threats ~= "" and threats or "không thấy quái/người")
+                lastDeath = (Lg("[%s] Y=%d%s, gần: %s", "[%s] Y=%d%s, near: %s")):format(
+                    state.phase or Lg("không trong lúc bay", "not in flight"), math.floor(pos.Y),
+                    egg and (Lg(", trứng ", ", egg ") .. egg.name) or "", threats ~= "" and threats or Lg("không thấy quái/người", "no mobs/players seen"))
                 if egg then blacklist[egg.obj] = tick() + 180 end
                 pcall(stopFlight)
-                setStatus("Đã chết " .. lastDeath)
-                toast("Nhân vật đã chết", lastDeath)
+                setStatus(Lg("Đã chết ", "Died ") .. lastDeath)
+                toast(Lg("Nhân vật đã chết", "Character died"), lastDeath)
                 print("[BananaOtter][Egg] chết: " .. lastDeath)
             end)
         end
@@ -2647,7 +2906,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
         doNearReport = function()
             local root = getRoot()
-            if not root then setStatus("Chưa có nhân vật.") return end
+            if not root then setStatus(Lg("Chưa có nhân vật.", "No character yet.")) return end
             local lines = { ("[QUÉT QUANH TÔI] PlaceId=%s Streaming=%s pos=%d,%d,%d"):format(
                 tostring(game.PlaceId), tostring(workspace.StreamingEnabled), math.floor(root.Position.X), math.floor(root.Position.Y), math.floor(root.Position.Z)) }
             local params = OverlapParams.new()
@@ -2697,11 +2956,18 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             local out = table.concat(lines, "\n")
             print(out)
             showReport(out)
-            setStatus("Đã quét quanh bạn" .. (setclipboard and ", đã copy vào clipboard." or ", xem trong tab Cài đặt."))
-            toast("Đã quét quanh bạn", setclipboard and "Đã copy, dán gửi lại cho mình." or "Mở tab Cài đặt để copy.")
+            setStatus(Lg("Đã quét quanh bạn", "Scanned around you") .. (setclipboard and Lg(", đã copy vào clipboard.", ", copied to clipboard.") or Lg(", xem trong tab Cài đặt.", ", see the Settings tab.")))
+            toast(Lg("Đã quét quanh bạn", "Scanned around you"), setclipboard and Lg("Đã copy, dán gửi lại cho mình.", "Copied, paste it and send it back.") or Lg("Mở tab Cài đặt để copy.", "Open the Settings tab to copy."))
         end
 
         local learn = { on = false, untilT = 0, snap = {}, hadEgg = false, got = false, log = {} }
+
+        langHooks[#langHooks + 1] = function()
+            if learnBtn then
+                learnBtn.Text = learn.on and Lg("Đang học... bấm để dừng", "Learning... press to stop")
+                    or Lg("Bắt đầu học: tự tay lấy 1 quả trứng thật", "Start learning: grab one real egg by hand")
+            end
+        end
 
         local function takeSnapshot()
             local root = getRoot()
@@ -2732,16 +2998,16 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
         local function finishLearn(reason)
             learn.on = false
-            if learnBtn then learnBtn.Text = "Bắt đầu học: tự tay lấy 1 quả trứng thật" end
+            if learnBtn then learnBtn.Text = Lg("Bắt đầu học: tự tay lấy 1 quả trứng thật", "Start learning: grab one real egg by hand") end
             local out = "[HỌC TRỨNG] " .. reason .. "\n" .. table.concat(learn.log, "\n") .. "\nLần chết gần nhất: " .. lastDeath
             showReport(out)
             saveCfg()
-            toast("Kết thúc học", reason)
+            toast(Lg("Kết thúc học", "Learning finished"), reason)
         end
 
         toggleLearn = function()
             if learn.on then
-                finishLearn("Đã dừng thủ công.")
+                finishLearn(Lg("Đã dừng thủ công.", "Stopped manually."))
                 return
             end
             learn.on = true
@@ -2750,9 +3016,9 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             learn.hadEgg = holdingEgg()
             learn.untilT = tick() + 180
             learn.snap = takeSnapshot()
-            if learnBtn then learnBtn.Text = "Đang học... bấm để dừng" end
-            setStatus("Đang học: hãy bay tới 1 quả trứng thật và TỰ BẤM lấy nó.")
-            toast("Chế độ học", "Tự tay lấy 1 quả trứng thật trong vòng 3 phút.")
+            if learnBtn then learnBtn.Text = Lg("Đang học... bấm để dừng", "Learning... press to stop") end
+            setStatus(Lg("Đang học: hãy bay tới 1 quả trứng thật và TỰ BẤM lấy nó.", "Learning: fly to a real egg and grab it YOURSELF."))
+            toast(Lg("Chế độ học", "Learning mode"), Lg("Tự tay lấy 1 quả trứng thật trong vòng 3 phút.", "Grab one real egg by hand within 3 minutes."))
         end
 
         pcall(function()
@@ -2767,7 +3033,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 end)
                 saveCfg()
                 learn.log[#learn.log + 1] = "Đã học nút: " .. key .. " | " .. prompt:GetFullName()
-                toast("Đã học nút lấy", key)
+                toast(Lg("Đã học nút lấy", "Take button learned"), key)
             end)
         end)
 
@@ -2776,7 +3042,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 task.wait(0.5)
                 if learn.on then
                     if tick() > learn.untilT then
-                        finishLearn("Hết 3 phút, chưa thấy lấy được trứng.")
+                        finishLearn(Lg("Hết 3 phút, chưa thấy lấy được trứng.", "3 minutes are up, no egg was grabbed."))
                     else
                         local h = holdingEgg()
                         if h and not learn.hadEgg then
@@ -2794,7 +3060,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                                 end
                             end
                             learn.got = true
-                            finishLearn("Đã lấy được trứng, script đã học nút lấy. Giờ bật Auto Steal.")
+                            finishLearn(Lg("Đã lấy được trứng, script đã học nút lấy. Giờ bật Tự động cướp trứng.", "Egg grabbed, the take button was learned. Now turn on Auto Steal."))
                         end
                         learn.hadEgg = h
                         if learn.on then
@@ -3080,6 +3346,52 @@ for k, v in pairs({
     farm_fb_tag = " • searching via NPC",
 }) do I18N.en[k] = v end
 
+for k, v in pairs({
+    tab_farm = "Cày cấp", tab_combat = "Chiến đấu", tab_hunt = "Săn boss", tab_tp = "Di chuyển",
+    tab_fruit = "Trái ác quỷ", tab_esp = "ESP", tab_shop = "Cửa hàng", tab_item = "Võ & Sea", tab_settings = "Cài đặt",
+    farm_auto = "Tự động cày cấp", farm_on = "Đã bật cày cấp.", farm_off = "Đã tắt cày cấp.",
+    combat_height = "Độ cao khi cày", combat_autoclick = "Tự bấm đánh (không cần bật cày)",
+    hdr_farm = "CÀY CẤP", hdr_stats = "TỰ CỘNG ĐIỂM", hdr_weapon = "VŨ KHÍ & ĐÁNH", hdr_fly = "TỐC ĐỘ BAY",
+    hdr_run = "TỐC ĐỘ CHẠY", hdr_tp = "DỊCH CHUYỂN", hdr_fruit_find = "TÌM & NHẶT TRÁI",
+    hdr_fruit_roll = "QUAY TRÁI NGẪU NHIÊN", hdr_codes = "CODE GAME", hdr_hidden = "NHIỆM VỤ ẨN",
+    hdr_esp = "ESP", hdr_lag = "GIẢM LAG",
+    hid_chain = "Tự động chuỗi nhiệm vụ ẩn (tất cả)", hid_master = "Tự động hỏi Secret Master",
+    hid_boss = "Tự động săn boss thức tỉnh", hid_scan = "Tự động quét vật thể ẩn (500 stud)",
+    hid_fix = "Sửa thiếu cấp ẩn (tương tác x5)", hid_st_fix = "Sửa %d/5 · %s", hid_fix_title = "Sửa cấp ẩn",
+    lag_fix = "Giảm lag (hạ đồ hoạ, tắt hiệu ứng)", lag_hard = "Giảm lag mạnh (bỏ texture)",
+    set_unload = "Tắt script",
+    confirm_title = "Tắt Banana Otter?",
+    confirm_body = "Script sẽ dừng hoàn toàn và giao diện được gỡ khỏi màn hình. Cấu hình hiện tại đã được lưu.",
+    confirm_yes = "Tắt script", confirm_no = "Huỷ",
+    state_on = "BẬT", state_off = "TẮT",
+    hunt_auto = "Tự săn boss", hunt_nearest = "Cày quái gần nhất", hunt_server = "Boss trong server",
+    hunt_mats = "Nguyên liệu", hunt_stop = "Dừng săn",
+    hunt_hop_pick = "Boss cần tìm bằng đổi server: %s", hunt_hop_start = "Bắt đầu đổi server tìm boss",
+    hunt_hop_run = "Đang đổi server tìm %s (bấm để dừng)",
+    hop_title = "Đổi server", hop_found = "Đã thấy %s, đang tới đánh", hop_none = "Không có %s, đang đổi server",
+    hop_fail = "Chưa lấy được server, thử lại",
+}) do I18N.vi[k] = v end
+for k, v in pairs({
+    tab_farm = "Farm", tab_combat = "Combat", tab_hunt = "Hunt", tab_tp = "Travel",
+    tab_fruit = "Fruit", tab_esp = "ESP", tab_shop = "Shop", tab_item = "Styles & Seas", tab_settings = "Settings",
+    combat_autoclick = "Auto Click (no farm needed)",
+    hdr_farm = "LEVEL FARM", hdr_stats = "AUTO STATS", hdr_weapon = "WEAPON & ATTACK", hdr_fly = "FLY SPEED",
+    hdr_run = "RUN SPEED", hdr_tp = "TELEPORT", hdr_fruit_find = "FIND & COLLECT",
+    hdr_fruit_roll = "RANDOM FRUIT", hdr_codes = "GAME CODES", hdr_hidden = "HIDDEN QUEST",
+    hdr_esp = "ESP", hdr_lag = "FIX LAG",
+    set_unload = "Close script",
+    confirm_title = "Close Banana Otter?",
+    confirm_body = "The script will stop completely and the interface will be removed. Your current settings have been saved.",
+    confirm_yes = "Close script", confirm_no = "Cancel",
+    state_on = "ON", state_off = "OFF",
+    hunt_auto = "Auto Farm Boss", hunt_nearest = "Farm Nearest", hunt_server = "Bosses in this server",
+    hunt_mats = "Materials", hunt_stop = "Stop hunting",
+    hunt_hop_pick = "Server-hop target: %s", hunt_hop_start = "Start server hop for boss",
+    hunt_hop_run = "Hopping for %s (tap to stop)",
+    hop_title = "Server hop", hop_found = "Found %s, heading to fight", hop_none = "No %s here, switching server",
+    hop_fail = "Couldn't get a server, retrying",
+}) do I18N.en[k] = v end
+
 local function T(key, ...)
     local lang = I18N[getgenv().NghungConfig.Language] or I18N.vi
     local str = lang[key] or I18N.en[key] or key
@@ -3088,6 +3400,11 @@ local function T(key, ...)
         if ok then return res end
     end
     return str
+end
+
+-- chọn chữ theo ngôn ngữ đang dùng: L("tiếng Việt", "English")
+local function L(vi, en)
+    return (getgenv().NghungConfig.Language == "en") and en or vi
 end
 
 local LangRefresh = {}
@@ -3165,14 +3482,14 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 pcall(function() if syn and syn.protect_gui then syn.protect_gui(ScreenGui) end end)
 ScreenGui.Parent = guiParent
 
-local GlassBg = Color3.fromRGB(16, 19, 27)
-local GlassPanel = Color3.fromRGB(26, 31, 43)
-local Accent = Color3.fromRGB(92, 206, 255)
-local AccentPurple = Color3.fromRGB(146, 128, 255)
-local AccentSoft = Color3.fromRGB(58, 136, 208)
-local TextMain = Color3.fromRGB(246, 249, 255)
-local TextSub = Color3.fromRGB(164, 176, 198)
-local StrokeCol = Color3.fromRGB(255, 255, 255)
+local GlassBg = BO.C.Bg
+local GlassPanel = BO.C.Row
+local Accent = BO.C.Accent
+local AccentPurple = BO.C.Accent
+local AccentSoft = BO.C.AccentDim
+local TextMain = BO.C.Text
+local TextSub = BO.C.Sub
+local StrokeCol = BO.C.Line
 
 local ToastHolder = Instance.new("Frame")
 ToastHolder.Size = UDim2.new(0, 310, 1, -20)
@@ -3195,9 +3512,9 @@ end
 
 local cachedAvatarUrl = getPlayerAvatarUrl()
 
-local NotifyYellow = Color3.fromRGB(255, 205, 40)
-local NotifyMuted = Color3.fromRGB(140, 146, 160)
-local NotifyRed = Color3.fromRGB(232, 78, 92)
+local NotifyYellow = BO.C.Accent
+local NotifyMuted = BO.C.Sub
+local NotifyRed = BO.C.Danger
 local ActiveToasts = {}
 
 local function notifyBanner(titleText, bodyText, accentColor, duration, force)
@@ -3234,78 +3551,7 @@ local function notifyBanner(titleText, bodyText, accentColor, duration, force)
     wrap.BorderSizePixel = 0
     wrap.Parent = ToastHolder
 
-    local card = Instance.new("Frame")
-    card.Size = UDim2.new(1, 0, 0, 74)
-    card.Position = UDim2.new(0, 340, 0, 0)
-    card.BackgroundColor3 = Color3.fromRGB(238, 240, 244)
-    card.BackgroundTransparency = 0.18
-    card.BorderSizePixel = 0
-    card.Active = true
-    card.Parent = wrap
-    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
-
-    local cStroke = Instance.new("UIStroke", card)
-    cStroke.Color = col
-    cStroke.Transparency = 0.3
-    cStroke.Thickness = 1.2
-
-    local img = Instance.new("ImageLabel")
-    img.Size = UDim2.new(0, 46, 0, 46)
-    img.Position = UDim2.new(0, 12, 0.5, -23)
-    img.BackgroundTransparency = 1
-    img.ScaleType = Enum.ScaleType.Fit
-    img.Parent = card
-    bindLogo(img)
-
-    local hubTag = Instance.new("TextLabel")
-    hubTag.Size = UDim2.new(0, 90, 0, 12)
-    hubTag.Position = UDim2.new(1, -98, 0, 7)
-    hubTag.BackgroundTransparency = 1
-    hubTag.Text = "BANANA OTTER"
-    hubTag.TextColor3 = Color3.fromRGB(110, 116, 130)
-    hubTag.Font = Enum.Font.GothamBold
-    hubTag.TextSize = 8
-    hubTag.TextXAlignment = Enum.TextXAlignment.Right
-    hubTag.Parent = card
-
-    local titleLbl = Instance.new("TextLabel")
-    titleLbl.Size = UDim2.new(1, -150, 0, 18)
-    titleLbl.Position = UDim2.new(0, 68, 0, 8)
-    titleLbl.BackgroundTransparency = 1
-    titleLbl.Text = title
-    titleLbl.TextColor3 = Color3.fromRGB(24, 26, 32)
-    titleLbl.Font = Enum.Font.GothamBold
-    titleLbl.TextSize = 13
-    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-    titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
-    titleLbl.Parent = card
-
-    local bodyLbl = Instance.new("TextLabel")
-    bodyLbl.Size = UDim2.new(1, -80, 0, 32)
-    bodyLbl.Position = UDim2.new(0, 68, 0, 28)
-    bodyLbl.BackgroundTransparency = 1
-    bodyLbl.Text = body
-    bodyLbl.TextColor3 = Color3.fromRGB(64, 68, 78)
-    bodyLbl.Font = Enum.Font.Gotham
-    bodyLbl.TextSize = 11
-    bodyLbl.TextWrapped = true
-    bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
-    bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
-    bodyLbl.Parent = card
-
-    local progBg = Instance.new("Frame")
-    progBg.Size = UDim2.new(1, -20, 0, 2)
-    progBg.Position = UDim2.new(0, 10, 1, -5)
-    progBg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    progBg.BackgroundTransparency = 0.88
-    progBg.BorderSizePixel = 0
-    progBg.Parent = card
-
-    local progFill = Instance.new("Frame")
-    progFill.Size = UDim2.new(1, 0, 1, 0)
-    progFill.BackgroundColor3 = col
-    progFill.BorderSizePixel = 0
-    progFill.Parent = progBg
+    local card, titleLbl, progFill = BO.toastCard(wrap, title, body, col)
 
     local rec = { key = key, count = 1, alive = true, titleLbl = titleLbl }
     local closed = false
@@ -4346,6 +4592,23 @@ end
 -- Lấy tên quái + NPC từ dữ liệu của chính game (ReplicatedStorage.Quests / GuideModule)
 do
     local raw = getQuestData
+    -- bảng gốc (toạ độ NPC + quái cùng đảo) để đối chiếu khi dữ liệu game trả NPC ở tầng đảo khác
+    local staticCache = {}
+    local function staticEntry(name, idx, seaNum)
+        local key = tostring(seaNum) .. "|" .. tostring(name) .. "|" .. tostring(idx)
+        local c = staticCache[key]
+        if c ~= nil then return c or nil end
+        c = false
+        for L = 1, 2800 do
+            local ok, e = pcall(raw, L, seaNum)
+            if ok and type(e) == "table" and e.QuestName == name and e.QuestIndex == idx and e.NPCPos and e.MobPos then
+                c = { NPCPos = e.NPCPos, MobPos = e.MobPos }
+                break
+            end
+        end
+        staticCache[key] = c
+        return c or nil
+    end
     getQuestData = function(level, seaNum)
         local q = raw(level, seaNum)
         -- chọn nhiệm vụ theo dữ liệu thật của game: LevelReq cao nhất ≤ cấp hiện tại mà có NPC phát ở sea này
@@ -4377,15 +4640,28 @@ do
             for mob in pairs(info.Task) do
                 if not table.find(q.Enemies, mob) then table.insert(q.Enemies, 1, mob) end
             end
+            local st = staticEntry(q.QuestName, q.QuestIndex, seaNum)
+            local chosen
             for key, npc in pairs(require(ReplicatedStorage.GuideModule).Data.NPCList) do
                 if table.find(npc.Levels, info.LevelReq) then
                     local pos
                     if typeof(key) == "CFrame" then pos = key.Position
                     elseif key:IsA("BasePart") then pos = key.Position
                     else pos = key:GetPivot().Position end
-                    q.NPCPos, q.NPCName, q.Exact = pos, npc.NPCName or q.NPCName, true
-                    if q.Rebuilt or not q.MobPos then q.MobPos = pos end -- toạ độ quái thật dò sau từ điểm hồi sinh
-                    break
+                    local cand = { pos = pos, name = npc.NPCName }
+                    chosen = chosen or cand
+                    -- có nhiều NPC cùng cấp: ưu tiên NPC cùng tầng đảo với quái
+                    if st and math.abs(pos.Y - st.MobPos.Y) < 2500 then chosen = cand break end
+                end
+            end
+            if chosen then
+                if st and math.abs(chosen.pos.Y - st.MobPos.Y) > 2500 and math.abs(st.NPCPos.Y - st.MobPos.Y) < 2500 then
+                    -- NPC của game nằm đảo trời khác tầng với quái (bay lên nhận rồi lại bay xuống đánh):
+                    -- dùng NPC cùng tầng với quái, không khoá cứng; nhận không được thì tự thử NPC khác
+                    q.NPCPos, q.MobPos, q.Exact = st.NPCPos, st.MobPos, nil
+                else
+                    q.NPCPos, q.NPCName, q.Exact = chosen.pos, chosen.name or q.NPCName, true
+                    if q.Rebuilt or not q.MobPos then q.MobPos = chosen.pos end -- toạ độ quái thật dò sau từ điểm hồi sinh
                 end
             end
         end)
@@ -5187,6 +5463,8 @@ local function doFastAttack(mobList, primaryTarget, held)
     end)
 end
 
+questState.Version = "1.0.3"
+
 local BUBBLE_BASE = 44
 local BUBBLE_BIG = 54
 
@@ -5194,7 +5472,7 @@ local ToggleBubble = Instance.new("TextButton")
 ToggleBubble.AnchorPoint = Vector2.new(0.5, 0.5)
 ToggleBubble.Size = UDim2.new(0, BUBBLE_BIG, 0, BUBBLE_BIG)
 ToggleBubble.Position = UDim2.new(0, 14 + BUBBLE_BASE / 2, 0.24, BUBBLE_BASE / 2)
-ToggleBubble.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+ToggleBubble.BackgroundColor3 = BO.C.Bg
 ToggleBubble.BackgroundTransparency = 0
 ToggleBubble.Text = ""
 ToggleBubble.AutoButtonColor = false
@@ -5202,15 +5480,12 @@ ToggleBubble.Active = true
 ToggleBubble.Draggable = true
 ToggleBubble.Visible = true
 ToggleBubble.Parent = ScreenGui
-Instance.new("UICorner", ToggleBubble).CornerRadius = UDim.new(1, 0)
-local bStroke = Instance.new("UIStroke", ToggleBubble)
-bStroke.Color = Color3.fromRGB(255, 205, 40)
-bStroke.Transparency = 0
-bStroke.Thickness = 2.5
+BO.corner(ToggleBubble, 40)
+local bStroke = BO.stroke(ToggleBubble, BO.C.Accent, 2)
 
 local bubbleLogo = Instance.new("ImageLabel")
 bubbleLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-bubbleLogo.Size = UDim2.new(1, -2, 1, -2)
+bubbleLogo.Size = UDim2.new(1, -12, 1, -12)
 bubbleLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
 bubbleLogo.BackgroundTransparency = 1
 bubbleLogo.ScaleType = Enum.ScaleType.Fit
@@ -5222,99 +5497,29 @@ local function setBubbleOpen(isOpen)
     local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
     TweenService:Create(ToggleBubble, info, {
         Size = UDim2.new(0, size, 0, size),
-        BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(128, 132, 140),
-        BackgroundTransparency = isOpen and 0 or 0.5
+        BackgroundTransparency = isOpen and 0 or 0.35
     }):Play()
     TweenService:Create(bubbleLogo, info, {
-        Size = isOpen and UDim2.new(1, -2, 1, -2) or UDim2.new(1, -14, 1, -14)
+        Size = isOpen and UDim2.new(1, -12, 1, -12) or UDim2.new(1, -16, 1, -16)
     }):Play()
-    TweenService:Create(bStroke, TweenInfo.new(0.25), {
-        Thickness = isOpen and 2.5 or 1.5,
-        Transparency = isOpen and 0 or 0.35
-    }):Play()
+    BO.tween(bStroke, 0.25, { Color = isOpen and BO.C.Accent or BO.C.Line, Thickness = isOpen and 2 or 1.5 })
 end
 
 local Main = Instance.new("Frame")
-Main.Size = UDim2.new(0, 474, 0, 286)
+Main.Name = "Window"
+Main.Size = UDim2.new(0, 500, 0, 300)
 Main.AnchorPoint = Vector2.new(0.5, 0.5)
 Main.Position = UDim2.new(0.5, 0, 0.5, 0)
 Main.BackgroundColor3 = GlassBg
-Main.BackgroundTransparency = 0.26
+Main.BackgroundTransparency = 0
 Main.BorderSizePixel = 0
 Main.Active = true
 Main.Parent = ScreenGui
-Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 14)
+BO.corner(Main, 8)
+BO.stroke(Main, BO.C.Line, 1)
 
-local mainGrad = Instance.new("UIGradient", Main)
-mainGrad.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 30, 46)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 17, 26))
-})
-mainGrad.Rotation = 135
-
-local mainStroke = Instance.new("UIStroke", Main)
-mainStroke.Color = StrokeCol
-mainStroke.Transparency = 0.72
-mainStroke.Thickness = 1.2
-
-local TopBar = Instance.new("Frame")
-TopBar.Size = UDim2.new(1, 0, 0, 38)
-TopBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-TopBar.BackgroundTransparency = 0.94
-TopBar.BorderSizePixel = 0
-TopBar.Parent = Main
-Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 14)
-
-local accentStrip = Instance.new("Frame")
-accentStrip.Size = UDim2.new(0, 4, 0, 18)
-accentStrip.Position = UDim2.new(0, 12, 0.5, -9)
-accentStrip.BackgroundColor3 = Accent
-accentStrip.BorderSizePixel = 0
-accentStrip.Parent = TopBar
-Instance.new("UICorner", accentStrip).CornerRadius = UDim.new(1, 0)
-
-local divider = Instance.new("Frame")
-divider.Size = UDim2.new(1, -24, 0, 1)
-divider.Position = UDim2.new(0, 12, 1, -1)
-divider.BackgroundColor3 = StrokeCol
-divider.BackgroundTransparency = 0.85
-divider.BorderSizePixel = 0
-divider.Parent = TopBar
-
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -96, 1, 0)
-Title.Position = UDim2.new(0, 24, 0, 0)
-Title.BackgroundTransparency = 1
-Title.Text = "Banana Otter by Nghung Dev - v1.0.3 [Premium]"
-Title.TextColor3 = TextMain
-Title.Font = Enum.Font.GothamBold
-Title.TextSize = 13
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.Parent = TopBar
-
-local MinBtn = Instance.new("TextButton")
-MinBtn.Size = UDim2.new(0, 24, 0, 24)
-MinBtn.Position = UDim2.new(1, -56, 0.5, -12)
-MinBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-MinBtn.BackgroundTransparency = 0.88
-MinBtn.Text = "–"
-MinBtn.TextColor3 = TextMain
-MinBtn.Font = Enum.Font.GothamBold
-MinBtn.TextSize = 12
-MinBtn.Parent = TopBar
-Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 7)
-
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 24, 0, 24)
-CloseBtn.Position = UDim2.new(1, -28, 0.5, -12)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(238, 86, 98)
-CloseBtn.BackgroundTransparency = 0.25
-CloseBtn.Text = "×"
-CloseBtn.TextColor3 = TextMain
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.TextSize = 14
-CloseBtn.Parent = TopBar
-Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 7)
+local hdr = BO.header(Main, { sub = "Blox Fruits  ·  v" .. questState.Version .. "  ·  Nghung Dev" })
+local TopBar, MinBtn, CloseBtn = hdr.bar, hdr.min, hdr.close
 
 TopBar.Active = true
 do
@@ -5352,7 +5557,7 @@ local function openMain()
     Main.Visible = true
     setBubbleOpen(true)
     TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        BackgroundTransparency = 0.26
+        BackgroundTransparency = 0
     }):Play()
 end
 
@@ -5390,30 +5595,41 @@ local function unloadScript()
     holdPosition()
     ScreenGui:Destroy()
 end
-CloseBtn.MouseButton1Click:Connect(unloadScript)
+-- Bấm X hoặc "Tắt script" đều phải qua hộp xác nhận, không đóng thẳng
+function questState.AskClose()
+    BO.confirm(Main, {
+        title = T("confirm_title"),
+        body = T("confirm_body"),
+        yes = T("confirm_yes"),
+        no = T("confirm_no"),
+        danger = true,
+        radius = 8,
+        onYes = unloadScript,
+    })
+end
+CloseBtn.MouseButton1Click:Connect(questState.AskClose)
 
 local Sidebar = Instance.new("ScrollingFrame")
 Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
 Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
 Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
-Sidebar.ScrollBarThickness = 3
+Sidebar.ScrollBarThickness = 0
 Sidebar.ClipsDescendants = true
-Sidebar.Size = UDim2.new(0, 118, 1, -76)
-Sidebar.Position = UDim2.new(0, 10, 0, 46)
-Sidebar.BackgroundColor3 = GlassPanel
-Sidebar.BackgroundTransparency = 0.45
+Sidebar.Size = UDim2.new(0, 128, 1, -92)
+Sidebar.Position = UDim2.new(0, 10, 0, 52)
+Sidebar.BackgroundColor3 = BO.C.Panel
 Sidebar.BorderSizePixel = 0
 Sidebar.Parent = Main
-Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
-local sStroke = Instance.new("UIStroke", Sidebar)
-sStroke.Color = StrokeCol
-sStroke.Transparency = 0.84
-sStroke.Thickness = 1
-
-local sLayout = Instance.new("UIListLayout", Sidebar)
-sLayout.Padding = UDim.new(0, 4)
-sLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-Instance.new("UIPadding", Sidebar).PaddingTop = UDim.new(0, 8)
+BO.corner(Sidebar, 8)
+BO.stroke(Sidebar, BO.C.Line, 1)
+do
+    local lay = Instance.new("UIListLayout", Sidebar)
+    lay.Padding = UDim.new(0, 2)
+    lay.SortOrder = Enum.SortOrder.LayoutOrder
+    local pad = Instance.new("UIPadding", Sidebar)
+    pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 6), UDim.new(0, 6)
+    pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 6), UDim.new(0, 6)
+end
 do
     local scale = Instance.new("UIScale", Main)
     local levelFactor = { 0.70, 0.85, 1.00 } -- Nhỏ / Vừa / Lớn so với mức vừa khít màn hình
@@ -5433,37 +5649,20 @@ do
 end
 
 local PageArea = Instance.new("Frame")
-PageArea.Size = UDim2.new(1, -144, 1, -76)
-PageArea.Position = UDim2.new(0, 134, 0, 46)
+PageArea.Size = UDim2.new(1, -158, 1, -92)
+PageArea.Position = UDim2.new(0, 148, 0, 52)
 PageArea.BackgroundTransparency = 1
 PageArea.Parent = Main
 
-local StatusBar = Instance.new("TextLabel")
-StatusBar.Size = UDim2.new(1, -20, 0, 22)
-StatusBar.Position = UDim2.new(0, 10, 1, -26)
-StatusBar.BackgroundColor3 = GlassPanel
-StatusBar.BackgroundTransparency = 0.42
-StatusBar.TextColor3 = Accent
-StatusBar.Font = Enum.Font.GothamMedium
-StatusBar.TextSize = 11
-StatusBar.Text = T("status_ready")
-StatusBar.TextXAlignment = Enum.TextXAlignment.Left
-StatusBar.TextTruncate = Enum.TextTruncate.AtEnd
-StatusBar.Parent = Main
-Instance.new("UICorner", StatusBar).CornerRadius = UDim.new(0, 7)
-local stStroke = Instance.new("UIStroke", StatusBar)
-stStroke.Color = StrokeCol
-stStroke.Transparency = 0.82
-stStroke.Thickness = 1
+local StatusBar = BO.statusBar(Main, T("status_ready"))
 
 local QuestBarBg = Instance.new("Frame")
-QuestBarBg.Size = UDim2.new(1, -16, 0, 2)
-QuestBarBg.Position = UDim2.new(0, 8, 1, -4)
-QuestBarBg.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-QuestBarBg.BackgroundTransparency = 0.82
+QuestBarBg.Size = UDim2.new(1, -36, 0, 2)
+QuestBarBg.Position = UDim2.new(0, 18, 1, -11)
+QuestBarBg.BackgroundColor3 = BO.C.Line
 QuestBarBg.BorderSizePixel = 0
 QuestBarBg.Visible = false
-QuestBarBg.Parent = StatusBar
+QuestBarBg.Parent = Main
 
 local QuestBarFill = Instance.new("Frame")
 QuestBarFill.Size = UDim2.new(0, 0, 1, 0)
@@ -5473,14 +5672,25 @@ QuestBarFill.Parent = QuestBarBg
 
 local pages, tabBtns = {}, {}
 
+local function selectTab(name)
+    for n, p in pairs(pages) do p.Visible = (n == name) end
+    for n, b in pairs(tabBtns) do
+        local on = (n == name)
+        local mark = b:FindFirstChild("Mark")
+        if mark then mark.Visible = on end
+        BO.tween(b, 0.14, { BackgroundTransparency = on and 0 or 1, TextColor3 = on and TextMain or TextSub })
+    end
+end
+questState.SelectTab = selectTab
+
 local function makeTab(name, labelKey)
     local page = Instance.new("ScrollingFrame")
     page.Size = UDim2.new(1, 0, 1, 0)
     page.BackgroundTransparency = 1
     page.BorderSizePixel = 0
-    page.ScrollBarThickness = 4
+    page.ScrollBarThickness = 3
     page.ScrollBarImageColor3 = Accent
-    page.ScrollBarImageTransparency = 0.2
+    page.ScrollBarImageTransparency = 0.3
     page.ScrollingDirection = Enum.ScrollingDirection.Y
     page.ScrollingEnabled = true
     page.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -5490,35 +5700,40 @@ local function makeTab(name, labelKey)
     local pageLayout = Instance.new("UIListLayout", page)
     pageLayout.Padding = UDim.new(0, 6)
     pageLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    Instance.new("UIPadding", page).PaddingBottom = UDim.new(0, 12)
+    Instance.new("UIPadding", page).PaddingBottom = UDim.new(0, 10)
 
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -12, 0, 28)
-    btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    btn.BackgroundTransparency = 0.92
-    onLang(function() btn.Text = T(labelKey) end)
+    btn.Size = UDim2.new(1, 0, 0, 30)
+    btn.BackgroundColor3 = BO.C.Row
+    btn.BackgroundTransparency = 1
+    btn.BorderSizePixel = 0
+    btn.AutoButtonColor = false
     btn.TextColor3 = TextSub
     btn.Font = Enum.Font.GothamMedium
     btn.TextSize = 12
+    btn.TextXAlignment = Enum.TextXAlignment.Left
+    btn.TextTruncate = Enum.TextTruncate.AtEnd
     btn.Parent = Sidebar
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+    BO.corner(btn, 6)
+    Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 13)
+    local mark = Instance.new("Frame")
+    mark.Name = "Mark"
+    mark.Size = UDim2.new(0, 3, 0, 14)
+    mark.Position = UDim2.new(0, -10, 0.5, -7)
+    mark.BackgroundColor3 = Accent
+    mark.BorderSizePixel = 0
+    mark.Visible = false
+    mark.Parent = btn
+    BO.corner(mark, 2)
+    onLang(function() btn.Text = T(labelKey) end)
 
-    btn.MouseButton1Click:Connect(function()
-        for _, p in pairs(pages) do p.Visible = false end
-        for _, b in pairs(tabBtns) do
-            TweenService:Create(b, TweenInfo.new(0.14), {
-                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-                BackgroundTransparency = 0.92,
-                TextColor3 = TextSub
-            }):Play()
-        end
-        page.Visible = true
-        TweenService:Create(btn, TweenInfo.new(0.16), {
-            BackgroundColor3 = AccentSoft,
-            BackgroundTransparency = 0.28,
-            TextColor3 = TextMain
-        }):Play()
+    btn.MouseEnter:Connect(function()
+        if not mark.Visible then BO.tween(btn, 0.1, { BackgroundTransparency = 0.55 }) end
     end)
+    btn.MouseLeave:Connect(function()
+        if not mark.Visible then BO.tween(btn, 0.1, { BackgroundTransparency = 1 }) end
+    end)
+    btn.MouseButton1Click:Connect(function() selectTab(name) end)
 
     pages[name] = page
     tabBtns[name] = btn
@@ -5526,172 +5741,64 @@ local function makeTab(name, labelKey)
 end
 
 local function makeToggle(parent, text, defaultVal, cb)
-    local state = defaultVal
-    local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, -2, 0, 36)
-    row.BackgroundColor3 = GlassPanel
-    row.BackgroundTransparency = 0.44
-    row.BorderSizePixel = 0
-    row.Parent = parent
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
-    local rStroke = Instance.new("UIStroke", row)
-    rStroke.Color = StrokeCol
-    rStroke.Transparency = 0.85
-    rStroke.Thickness = 1
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -64, 1, 0)
+    local state = defaultVal and true or false
+    local row = BO.row(parent, 36, true)
+    local lbl = BO.label(row, "", 12, Enum.Font.Gotham, TextMain)
+    lbl.Size = UDim2.new(1, -62, 1, 0)
     lbl.Position = UDim2.new(0, 12, 0, 0)
-    lbl.BackgroundTransparency = 1
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
     onLang(function() lbl.Text = T(text) end)
-    lbl.TextColor3 = TextMain
-    lbl.Font = Enum.Font.Gotham
-    lbl.TextSize = 12
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = row
-
-    local pill = Instance.new("TextButton")
-    pill.Size = UDim2.new(0, 44, 0, 22)
-    pill.Position = UDim2.new(1, -52, 0.5, -11)
-    pill.BackgroundColor3 = state and AccentSoft or Color3.fromRGB(255, 255, 255)
-    pill.BackgroundTransparency = state and 0.2 or 0.82
-    pill.Text = ""
-    pill.Parent = row
-    Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
-
-    local knob = Instance.new("Frame")
-    knob.Size = UDim2.new(0, 16, 0, 16)
-    knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
-    knob.BackgroundColor3 = TextMain
-    knob.BorderSizePixel = 0
-    knob.Parent = pill
-    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
-
-    local function paint()
-        TweenService:Create(pill, TweenInfo.new(0.16), {
-            BackgroundColor3 = state and AccentSoft or Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = state and 0.2 or 0.82
-        }):Play()
-        TweenService:Create(knob, TweenInfo.new(0.16), {
-            Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
-        }):Play()
-        TweenService:Create(rStroke, TweenInfo.new(0.16), {
-            Color = state and Accent or StrokeCol,
-            Transparency = state and 0.55 or 0.85
-        }):Play()
-    end
-    pill.MouseButton1Click:Connect(function()
+    local paint = BO.switch(row, state)
+    row.MouseButton1Click:Connect(function()
         state = not state
-        paint()
+        paint(state)
         cb(state)
     end)
     return function(v) -- đổi trạng thái bằng code, không gọi cb
         state = v and true or false
-        paint()
+        paint(state)
     end
 end
 
 local function makeCycleBtn(parent, prefix, options, currentIdx, cb, fmt)
     fmt = fmt or tostring
     local idx = currentIdx
-    local row = Instance.new("TextButton")
-    row.Size = UDim2.new(1, -2, 0, 35)
-    row.BackgroundColor3 = GlassPanel
-    row.BackgroundTransparency = 0.44
-    row.Text = ""
-    row.Parent = parent
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
-    local bSt = Instance.new("UIStroke", row)
-    bSt.Color = StrokeCol
-    bSt.Transparency = 0.85
-    bSt.Thickness = 1
-
-    local leftLbl = Instance.new("TextLabel")
-    leftLbl.Size = UDim2.new(0.60, 0, 1, 0)
+    local row = BO.row(parent, 36, true)
+    local leftLbl = BO.label(row, "", 12, Enum.Font.Gotham, TextMain)
+    leftLbl.Size = UDim2.new(1, -128, 1, 0)
     leftLbl.Position = UDim2.new(0, 12, 0, 0)
-    leftLbl.BackgroundTransparency = 1
+    leftLbl.TextTruncate = Enum.TextTruncate.AtEnd
     onLang(function() leftLbl.Text = T(prefix) end)
-    leftLbl.TextColor3 = TextMain
-    leftLbl.Font = Enum.Font.Gotham
-    leftLbl.TextSize = 12
-    leftLbl.TextXAlignment = Enum.TextXAlignment.Left
-    leftLbl.Parent = row
-
-    local valLbl = Instance.new("TextLabel")
-    valLbl.Size = UDim2.new(0.37, -10, 1, 0)
-    valLbl.Position = UDim2.new(0.63, 0, 0, 0)
-    valLbl.BackgroundTransparency = 1
-    onLang(function() valLbl.Text = fmt(options[idx]) end)
-    valLbl.TextColor3 = Accent
-    valLbl.Font = Enum.Font.GothamSemibold
-    valLbl.TextSize = 12
-    valLbl.TextXAlignment = Enum.TextXAlignment.Right
-    valLbl.Parent = row
-
+    local chip = BO.chip(row)
+    onLang(function() chip.Text = fmt(options[idx]) end)
     row.MouseButton1Click:Connect(function()
         idx = (idx % #options) + 1
-        valLbl.Text = fmt(options[idx])
+        chip.Text = fmt(options[idx])
         cb(options[idx])
     end)
 end
 
 local function makeActionBtn(parent, labelText, accentCol, cb)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -2, 0, 35)
-    btn.BackgroundColor3 = accentCol or AccentSoft
-    btn.BackgroundTransparency = 0.32
+    local danger = accentCol and accentCol.R > 0.85 and accentCol.G < 0.45
+    local btn = BO.button(parent, "", danger and "danger" or "accent", 36)
     onLang(function() btn.Text = T(labelText) end)
-    btn.TextColor3 = TextMain
-    btn.Font = Enum.Font.GothamSemibold
-    btn.TextSize = 12
-    btn.Parent = parent
-    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
-    local st = Instance.new("UIStroke", btn)
-    st.Color = accentCol or Accent
-    st.Transparency = 0.55
-    st.Thickness = 1
-
-    btn.MouseButton1Click:Connect(function()
-        TweenService:Create(btn, TweenInfo.new(0.08), { BackgroundTransparency = 0.1 }):Play()
-        task.wait(0.08)
-        TweenService:Create(btn, TweenInfo.new(0.14), { BackgroundTransparency = 0.32 }):Play()
-        cb(btn)
-    end)
+    btn.MouseButton1Click:Connect(function() cb(btn) end)
     return btn
 end
 
 local function makeInfoRow(parent, labelKey, value)
-    local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, -2, 0, 30)
-    row.BackgroundColor3 = GlassPanel
-    row.BackgroundTransparency = 0.44
-    row.BorderSizePixel = 0
-    row.Parent = parent
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
-
-    local left = Instance.new("TextLabel")
+    local row = BO.row(parent, 32, false)
+    local left = BO.label(row, "", 12, Enum.Font.Gotham, TextSub)
     left.Size = UDim2.new(0.55, 0, 1, 0)
     left.Position = UDim2.new(0, 12, 0, 0)
-    left.BackgroundTransparency = 1
-    left.TextColor3 = TextSub
-    left.Font = Enum.Font.Gotham
-    left.TextSize = 12
-    left.TextXAlignment = Enum.TextXAlignment.Left
-    left.Parent = row
     onLang(function() left.Text = T(labelKey) end)
-
-    local right = Instance.new("TextLabel")
+    local right = BO.label(row, value, 12, Enum.Font.GothamSemibold, Accent, Enum.TextXAlignment.Right)
     right.Size = UDim2.new(0.45, -12, 1, 0)
     right.Position = UDim2.new(0.55, 0, 0, 0)
-    right.BackgroundTransparency = 1
-    right.Text = value
-    right.TextColor3 = Accent
-    right.Font = Enum.Font.GothamSemibold
-    right.TextSize = 12
-    right.TextXAlignment = Enum.TextXAlignment.Right
-    right.Parent = row
+    right.TextTruncate = Enum.TextTruncate.AtEnd
     return right
 end
+
 
 -- thứ tự tab theo chủ đề: Farm → Chiến đấu → Săn → Bay → Trái cây → Shop → Auto Võ/Sea → Cài đặt
 local farmTab = makeTab("Farm", "tab_farm")
@@ -5707,14 +5814,7 @@ local statsTab = farmTab -- "Chỉ số" gộp vào Farm cho gọn
 
 -- tiêu đề nhóm trong tab
 function questState.Header(parent, key)
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -2, 0, 20)
-    lbl.BackgroundTransparency = 1
-    lbl.TextColor3 = Accent
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 11
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = parent
+    local _, lbl = BO.section(parent, "")
     onLang(function() lbl.Text = T(key) end)
     return lbl
 end
@@ -5740,7 +5840,7 @@ end)
 
 -- ═══ NHIỆM VỤ ẨN · giao diện (logic ở khối "HIDDEN QUEST" gần main loop) ═══
 questState.Hidden = { Chain = false, Master = false, Boss = false, Scan = false, Radius = 500, ExtraBoss = {}, Idx = 1, Count = 0 }
-questState.Header(farmTab, "hdr_hidden").Font = Enum.Font.Gotham -- chữ thường, không in đậm
+questState.Header(farmTab, "hdr_hidden")
 do
     local HQ = questState.Hidden
     local setChain, setMaster, setBoss, setScan
@@ -5805,15 +5905,26 @@ do
     makeCycleBtn(questState.TpTab, "set_runspeed", runOptions, indexOf(runOptions, getgenv().NghungConfig.WalkSpeed, 1), function(val)
         getgenv().NghungConfig.WalkSpeed = val
         saveConfigNow()
-    end, function(v) return v == 16 and "16 (mặc định)" or tostring(v) end)
+    end, function(v) return v == 16 and L("16 (mặc định)", "16 (default)") or tostring(v) end)
     if questState.RunConn then questState.RunConn:Disconnect() end
-    questState.RunConn = RunService.Heartbeat:Connect(function()
+    if questState.RunConn2 then questState.RunConn2:Disconnect() end
+    pcall(function() RunService:UnbindFromRenderStep("BO_RunSpeed") end)
+    local runApplied = false
+    local function applyRun()
         local ws = getgenv().NghungConfig.WalkSpeed
-        if not ws or ws <= 16 then return end
         local ch = player.Character
         local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-        if hum and hum.WalkSpeed ~= ws then hum.WalkSpeed = ws end
-    end)
+        if not hum then return end
+        if not ws or ws <= 16 then
+            if runApplied then runApplied = false hum.WalkSpeed = 16 end -- về mặc định một lần
+            return
+        end
+        runApplied = true
+        if hum.WalkSpeed ~= ws then hum.WalkSpeed = ws end
+    end
+    questState.RunConn = RunService.Heartbeat:Connect(applyRun)
+    questState.RunConn2 = RunService.Stepped:Connect(applyRun)
+    RunService:BindToRenderStep("BO_RunSpeed", Enum.RenderPriority.Last.Value + 1, applyRun)
     questState.Header(questState.TpTab, "hdr_tp")
 end
 
@@ -6296,14 +6407,8 @@ local function makeList(parent, titleKey, options, key, prefix)
     local open, items = false, {}
     local function button()
         local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1, -2, 0, 32)
-        b.BackgroundColor3 = GlassPanel
-        b.BackgroundTransparency = 0.44
-        b.TextColor3 = TextMain
-        b.Font = Enum.Font.GothamMedium
-        b.TextSize = 12
+        BO.listButton(b)
         b.Parent = parent
-        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
         return b
     end
     local head = button()
@@ -6334,7 +6439,7 @@ end
 questState.Header(combatTab, "hdr_weapon")
 makeList(combatTab, "pick_weapon", { "Melee", "Sword", "Gun", "Fruit" }, "WeaponType", "weapon_")
 makeList(combatTab, "combat_speed", { 1, 2, 3 }, "AttackSpeed", "speed_")
-makeToggle(combatTab, "Auto Click (không cần farm)", getgenv().NghungConfig.AutoClick, function(v)
+makeToggle(combatTab, "combat_autoclick", getgenv().NghungConfig.AutoClick, function(v)
     getgenv().NghungConfig.AutoClick = v
     pcall(saveConfigNow)
 end)
@@ -6354,14 +6459,8 @@ do
     local open, items = false, {}
     local function button()
         local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1, -2, 0, 32)
-        b.BackgroundColor3 = GlassPanel
-        b.BackgroundTransparency = 0.44
-        b.TextColor3 = TextMain
-        b.Font = Enum.Font.GothamMedium
-        b.TextSize = 12
+        BO.listButton(b)
         b.Parent = tab
-        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
         return b
     end
     local stop, head = button(), button()
@@ -6411,16 +6510,9 @@ end
 do
     local function button(tab, text)
         local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1, -2, 0, 32)
-        b.BackgroundColor3 = GlassPanel
-        b.BackgroundTransparency = 0.44
-        b.TextColor3 = TextMain
-        b.Font = Enum.Font.GothamMedium
-        b.TextSize = 12
-        b.TextWrapped = true
+        BO.listButton(b)
         b.Text = text
         b.Parent = tab
-        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
         return b
     end
     -- danh sách xổ xuống; mỗi mục là { chữ, hàm khi bấm }
@@ -6433,10 +6525,14 @@ do
         local layout = Instance.new("UIListLayout", box)
         layout.Padding = UDim.new(0, 4)
         layout.SortOrder = Enum.SortOrder.LayoutOrder
-        local head, open, items = button(box, title .. "  ▼"), false, {}
+        local head, open, items = button(box, ""), false, {}
+        local function paintHead()
+            head.Text = (type(title) == "function" and title() or title) .. (open and "  ▲" or "  ▼")
+        end
+        onLang(paintHead)
         head.MouseButton1Click:Connect(function()
             open = not open
-            head.Text = title .. (open and "  ▲" or "  ▼")
+            paintHead()
             for _, b in ipairs(items) do b:Destroy() end
             items = {}
             if not open then return end
@@ -6452,13 +6548,19 @@ do
     local function sea() local n = getCurrentSea() return n end
 
     local hunt = questState.HuntTab
-    local auto = button(hunt, "Auto Farm Boss: OFF")
+    local auto = button(hunt, "")
+    local function paintAuto()
+        local on = questState.AutoBoss and true or false
+        auto.Text = T("hunt_auto") .. ": " .. T(on and "state_on" or "state_off")
+        auto.TextColor3 = on and Accent or TextMain
+    end
+    onLang(paintAuto)
     auto.MouseButton1Click:Connect(function()
         questState.AutoBoss = not questState.AutoBoss
-        auto.Text = "Auto Farm Boss: " .. (questState.AutoBoss and "ON" or "OFF")
+        paintAuto()
         if not questState.AutoBoss then holdPosition() end
     end)
-    drop(hunt, "Boss trong server", function()
+    drop(hunt, function() return T("hunt_server") end, function()
         local list = {}
         for name in pairs(questState.Bosses()) do
             table.insert(list, { name, function()
@@ -6468,7 +6570,7 @@ do
         table.sort(list, function(a, b) return a[1] < b[1] end)
         return list
     end)
-    drop(hunt, "Nguyên liệu / Materials", function()
+    drop(hunt, function() return T("hunt_mats") end, function()
         local list = {}
         for _, m in ipairs(questState.Materials[sea()] or {}) do
             table.insert(list, { m[1], function()
@@ -6477,9 +6579,11 @@ do
         end
         return list
     end)
-    button(hunt, "Dừng săn / Stop").MouseButton1Click:Connect(function()
+    local stopBtn = button(hunt, "")
+    onLang(function() stopBtn.Text = T("hunt_stop") end)
+    stopBtn.MouseButton1Click:Connect(function()
         questState.AutoBoss, questState.BossPick, questState.Material = false, nil, nil
-        auto.Text = "Auto Farm Boss: OFF"
+        paintAuto()
         holdPosition()
     end)
 
@@ -6584,15 +6688,15 @@ do
             end
             if #miss > 0 then
                 armedAt = 0
-                b.Text = "Thiếu " .. table.concat(miss, " · ")
-                notifyBanner("Shop", label .. ": thiếu " .. table.concat(miss, ", "), Accent, 4)
+                b.Text = L("Thiếu ", "Missing ") .. table.concat(miss, " · ")
+                notifyBanner(L("Cửa hàng", "Shop"), label .. ": " .. L("thiếu ", "missing ") .. table.concat(miss, ", "), Accent, 4)
                 task.delay(3, function() if b.Parent then b.Text = label end end)
                 return
             end
             if os.clock() - armedAt > 6 then
                 local stamp = os.clock()
                 armedAt = stamp
-                b.Text = "Bấm lần nữa để mua: " .. label
+                b.Text = L("Bấm lần nữa để mua: ", "Tap again to buy: ") .. label
                 task.delay(6, function()
                     if b.Parent and armedAt == stamp then armedAt = 0 b.Text = label end
                 end)
@@ -6605,7 +6709,7 @@ do
             local owned = OWN_TOOL[remote]
             if hasTool(owned) then
                 b.Text = label
-                notifyBanner("Shop", "Bạn đã có " .. owned .. " rồi", Accent, 4)
+                notifyBanner(L("Cửa hàng", "Shop"), L("Bạn đã có " .. owned .. " rồi", "You already own " .. owned), Accent, 4)
                 return
             end
             local function invoke()
@@ -6620,16 +6724,16 @@ do
             task.wait(0.8)
             local msg
             if hasTool(owned) then
-                msg = "Đã mua thành công!"
+                msg = L("Đã mua thành công!", "Purchased successfully!")
             elseif not ok then
-                msg = "Lỗi gọi server"
+                msg = L("Lỗi gọi server", "Server call failed")
             elseif res == nil or res == 0 or res == false then
-                msg = "Chưa mua được (server: " .. tostring(res) .. "). Kiểm tra: đủ Beli/Fragment, đúng sea, đủ điều kiện võ"
+                msg = L("Chưa mua được (máy chủ: " .. tostring(res) .. "). Kiểm tra: đủ Beli/Fragment, đúng sea, đủ điều kiện võ", "Couldn't buy it (server: " .. tostring(res) .. "). Check: enough Beli/Fragments, correct sea, style requirements met")
             else
-                msg = "Server: " .. tostring(res)
+                msg = L("Máy chủ: ", "Server: ") .. tostring(res)
             end
             b.Text = label
-            notifyBanner("Shop", label .. " → " .. msg, Accent, 6)
+            notifyBanner(L("Cửa hàng", "Shop"), label .. " → " .. msg, Accent, 6)
         end }
     end
 
@@ -6637,14 +6741,14 @@ do
     local shop = questState.ShopTab
     local n = sea()
     if n == 1 then
-        drop(shop, "Melee · Sea 1", function()
+        drop(shop, function() return L("Cận chiến · Sea 1", "Melee · Sea 1") end, function()
             return {
                 item("Black Leg — $150,000", 150000, 0, "BuyBlackLeg"),
                 item("Electro — $500,000 (+ Lightning Bolt)", 500000, 0, "BuyElectro"),
                 item("Fishman Karate — $750,000", 750000, 0, "BuyFishmanKarate"),
             }
         end)
-        drop(shop, "Kiếm / Swords · Sea 1", function()
+        drop(shop, function() return L("Kiếm · Sea 1", "Swords · Sea 1") end, function()
             local list = {}
             for _, v in ipairs({ { "Cutlass", 1000 }, { "Katana", 1000 }, { "Dual Katana", 12000 }, { "Iron Mace", 25000 },
                 { "Triple Katana", 60000 }, { "Pipe", 100000 }, { "Dual-Headed Blade", 400000 }, { "Soul Cane", 750000 }, { "Bisento", 1200000 } }) do
@@ -6652,7 +6756,7 @@ do
             end
             return list
         end)
-        drop(shop, "Vật phẩm / Items · Sea 1", function()
+        drop(shop, function() return L("Vật phẩm · Sea 1", "Items · Sea 1") end, function()
             return {
                 item("Black Cape — $50,000", 50000, 0, "BuyItem", "Black Cape"),
                 item("Swordsman Hat — $150,000", 150000, 0, "BuyItem", "Swordsman Hat"),
@@ -6664,7 +6768,7 @@ do
             }
         end)
     elseif n == 2 then
-        drop(shop, "Melee · Sea 2", function()
+        drop(shop, function() return L("Cận chiến · Sea 2", "Melee · Sea 2") end, function()
             return {
                 item("Dragon Claw — F1,500", 0, 1500, "BlackbeardReward", "DragonClaw", "2"),
                 item("Superhuman — $3,000,000", 3000000, 0, "BuySuperhuman"),
@@ -6673,7 +6777,7 @@ do
             }
         end)
     elseif n == 3 then
-        drop(shop, "Melee · Sea 3", function()
+        drop(shop, function() return L("Cận chiến · Sea 3", "Melee · Sea 3") end, function()
             return {
                 item("Electric Claw — $3,000,000 + F5,000", 3000000, 5000, "BuyElectricClaw"),
                 item("Dragon Talon — $3,000,000 + F5,000", 3000000, 5000, "BuyDragonTalon"),
@@ -6682,7 +6786,7 @@ do
             }
         end)
     end
-    drop(shop, "Fruit Shop", function()
+    drop(shop, function() return L("Cửa hàng trái", "Fruit Shop") end, function()
         local list = {}
         local commF = getCommF()
         local ok, fruits = pcall(function() return commF:InvokeServer("GetFruits") end)
@@ -6701,16 +6805,9 @@ end
 do
     local function btn(tab, text, fn)
         local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1, -2, 0, 32)
-        b.BackgroundColor3 = GlassPanel
-        b.BackgroundTransparency = 0.44
-        b.TextColor3 = TextMain
-        b.Font = Enum.Font.GothamMedium
-        b.TextSize = 12
-        b.TextWrapped = true
+        BO.listButton(b)
         b.Text = text
         b.Parent = tab
-        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 9)
         if fn then b.MouseButton1Click:Connect(function() fn(b) end) end
         return b
     end
@@ -6764,12 +6861,19 @@ do
 
     local jobs = {}
     local status = {}
-    local function job(tab, key, title, step, seas)
+    local function job(tab, key, titleSrc, step, seas)
         if seas and not seas[(getCurrentSea())] then return end -- chỉ hiện job dùng được ở sea này
-        local b = btn(tab, title .. ": OFF")
+        local function title() return type(titleSrc) == "function" and titleSrc() or titleSrc end
+        local b = btn(tab, "")
+        local function paint()
+            local on = jobs[key] and true or false
+            b.Text = title() .. ": " .. T(on and "state_on" or "state_off")
+            b.TextColor3 = on and Accent or TextMain
+        end
+        onLang(paint)
         local function set(on)
             jobs[key] = on or nil
-            b.Text = title .. (on and ": ON" or ": OFF")
+            paint()
             if not on and questState.JobFarm then -- job tự bật Auto Farm thì tự tắt khi job dừng
                 questState.JobFarm = false
                 getgenv().NghungConfig.AutoFarm = false
@@ -6787,10 +6891,10 @@ do
                 while jobs[key] and not unloaded do
                     local ok, done = pcall(step)
                     if not ok then
-                        notifyBanner(title, tostring(done), Accent, 5)
+                        notifyBanner(title(), tostring(done), Accent, 5)
                         set(false)
                     elseif done then
-                        notifyBanner(title, type(done) == "string" and done or "Xong / Done", Accent, 5)
+                        notifyBanner(title(), type(done) == "string" and done or L("Xong", "Done"), Accent, 5)
                         set(false)
                         questState.BossPick, questState.Material = nil, nil
                     end
@@ -6809,7 +6913,7 @@ do
     local function fightBoss(name)
         questState.Material, questState.BossPick = nil, name
         if questState.Bosses()[name] then return true end
-        say("Boss", "Đang chờ " .. name .. " hồi sinh")
+        say("Boss", L("Đang chờ " .. name .. " hồi sinh", "Waiting for " .. name .. " to respawn"))
         return false
     end
 
@@ -6822,7 +6926,14 @@ do
             { "rip_indra", "Dough King", "Cake Prince", "Soul Reaper", "Longma" },
         })[(getCurrentSea())]
         local idx = table.find(list, cfg.HopBoss) or 1
-        local running, toggle = false, nil
+        local running, toggle, pickBtn = false, nil, nil
+        local function paintHop()
+            if pickBtn then pickBtn.Text = T("hunt_hop_pick", list[idx]) end
+            if toggle then
+                toggle.Text = running and T("hunt_hop_run", list[idx]) or T("hunt_hop_start")
+                toggle.TextColor3 = running and Accent or TextMain
+            end
+        end
 
         local function hop()
             local http, ts = game:GetService("HttpService"), game:GetService("TeleportService")
@@ -6849,13 +6960,13 @@ do
 
         local function stop()
             running, cfg.HopBoss = false, ""
-            toggle.Text = "Bắt đầu Hop tìm boss"
+            paintHop()
             pcall(saveConfigNow)
         end
 
         local function start()
             running, cfg.HopBoss = true, list[idx]
-            toggle.Text = "Đang Hop tìm " .. list[idx] .. " (bấm để dừng)"
+            paintHop()
             pcall(saveConfigNow)
             task.spawn(function()
                 local want = list[idx]
@@ -6864,37 +6975,47 @@ do
                     if questState.Bosses()[want] then
                         stop()
                         questState.Material, questState.BossPick = nil, want
-                        notifyBanner("Hop", "Đã thấy " .. want .. ", đang tới đánh", Accent, 8)
+                        notifyBanner(T("hop_title"), T("hop_found", want), Accent, 8)
                         return
                     end
-                    notifyBanner("Hop", "Không có " .. want .. ", đang đổi server", Accent, 4)
-                    if not hop() then notifyBanner("Hop", "Chưa lấy được server, thử lại", Accent, 4) end
+                    notifyBanner(T("hop_title"), T("hop_none", want), Accent, 4)
+                    if not hop() then notifyBanner(T("hop_title"), T("hop_fail"), Accent, 4) end
                     task.wait(12)
                 end
             end)
         end
 
-        btn(questState.HuntTab, "Boss cần Hop: " .. list[idx], function(b)
+        pickBtn = btn(questState.HuntTab, "", function()
             if running then stop() end
             idx = idx % #list + 1
-            b.Text = "Boss cần Hop: " .. list[idx]
+            paintHop()
         end)
-        toggle = btn(questState.HuntTab, "Bắt đầu Hop tìm boss", function()
+        toggle = btn(questState.HuntTab, "", function()
             if running then stop() else start() end
         end)
+        onLang(paintHop)
         if cfg.HopBoss ~= "" and table.find(list, cfg.HopBoss) then start() end
     end
 
-    btn(questState.HuntTab, "Auto Farm Nearest: OFF", function(b)
-        local r = myRoot()
-        questState.Nearest = (not questState.Nearest and r) and r.Position or nil
-        b.Text = "Auto Farm Nearest: " .. (questState.Nearest and "ON" or "OFF")
-        if not questState.Nearest then holdPosition() end
-    end)
+    do
+        local nb
+        local function paintNb()
+            local on = questState.Nearest ~= nil
+            nb.Text = T("hunt_nearest") .. ": " .. T(on and "state_on" or "state_off")
+            nb.TextColor3 = on and Accent or TextMain
+        end
+        nb = btn(questState.HuntTab, "", function()
+            local r = myRoot()
+            questState.Nearest = (not questState.Nearest and r) and r.Position or nil
+            paintNb()
+            if not questState.Nearest then holdPosition() end
+        end)
+        onLang(paintNb)
+    end
 
     local tab = questState.ItemTab
 
-    job(tab, "buy", "Auto Buy Haki / Melee", function()
+    job(tab, "buy", function() return L("Tự mua Haki / Võ", "Auto Buy Haki / Melee") end, function()
         local beli = data("Beli")
         for _, v in ipairs({ { 10000, "BuyHaki", "Geppo" }, { 25000, "BuyHaki", "Buso" }, { 100000, "BuyHaki", "Soru" },
             { 150000, "BuyBlackLeg" }, { 500000, "BuyElectro" }, { 750000, "BuyFishmanKarate" } }) do
@@ -6902,25 +7023,25 @@ do
             if not status[key] and beli >= v[1] then
                 local res = v[3] and call(table.unpack(v, 2)) or questState.BuyStyle(v[2])
                 status[key] = true
-                notifyBanner("Auto Buy", key .. ": " .. tostring(res), Accent, 3)
+                notifyBanner(L("Tự mua", "Auto Buy"), key .. ": " .. tostring(res), Accent, 3)
                 return false
             end
         end
         return false
     end, { [1] = true })
 
-    job(tab, "pole", "Auto Pole (1st Form)", function()
+    job(tab, "pole", function() return L("Tự lấy Pole (Dạng 1)", "Auto Pole (1st Form)") end, function()
         if findTool("Pole (1st Form)") then return true end
         fightBoss("Thunder God")
         return false
     end, { [1] = true })
 
-    job(tab, "saber", "Auto Saber", function()
+    job(tab, "saber", function() return L("Tự lấy Saber", "Auto Saber") end, function()
         if findTool("Saber") then return true end
-        if data("Level") < 200 then return "Cần cấp 200 / Need level 200" end
+        if data("Level") < 200 then return L("Cần cấp 200", "Need level 200") end
         local q = call("ProQuestProgress")
-        if type(q) ~= "table" then return "Game không trả tiến độ Saber" end
-        if q.KilledShanks then return "Đã hạ Saber Expert" end
+        if type(q) ~= "table" then return L("Game không trả tiến độ Saber", "The game did not return Saber progress") end
+        if q.KilledShanks then return L("Đã hạ Saber Expert", "Saber Expert is already defeated") end
         local function humanoid()
             return player.Character and player.Character:FindFirstChildOfClass("Humanoid")
         end
@@ -6940,12 +7061,12 @@ do
             if q.Plates and not q.Plates[i] then
                 local plate = mapPart("Jungle", "QuestPlates", "Plate" .. i, "Button")
                 if not plate then
-                    if not at(Vector3.new(-1598, 37, 153), "B1: tới Jungle") then return false end
+                    if not at(Vector3.new(-1598, 37, 153), L("B1: tới Jungle", "Step 1: go to the Jungle")) then return false end
                     task.wait(2)
                     plate = mapPart("Jungle", "QuestPlates", "Plate" .. i, "Button")
-                    if not plate then return "Đã tới Jungle nhưng không thấy nút " .. i end
+                    if not plate then return L("Đã tới Jungle nhưng không thấy nút " .. i, "Reached the Jungle but could not find button " .. i) end
                 end
-                say("Saber", "B1: bấm nút " .. i .. "/5")
+                say("Saber", L("B1: bấm nút " .. i .. "/5", "Step 1: press button " .. i .. "/5"))
                 touch(plate)
                 return false
             end
@@ -6953,48 +7074,48 @@ do
 
         if not q.UsedTorch then -- 2) đuốc -> đốt rèm ở Desert
             if not findTool("Torch") then
-                if not at(Vector3.new(-1610, 12, 164), "B2: lấy đuốc") then return false end
+                if not at(Vector3.new(-1610, 12, 164), L("B2: lấy đuốc", "Step 2: get the torch")) then return false end
                 call("ProQuestProgress", "GetTorch")
                 task.wait(1)
             end
             hold("Torch")
-            if at(Vector3.new(1114, 5, 4350), "B2: đốt rèm ở Desert") then
+            if at(Vector3.new(1114, 5, 4350), L("B2: đốt rèm ở Desert", "Step 2: burn the curtain in the Desert")) then
                 call("ProQuestProgress", "DestroyTorch")
             end
         elseif not q.UsedCup then -- 3) cốc -> hứng nước -> đưa Sick Man
             if not findTool("Cup") then
-                if not at(Vector3.new(1114, 5, 4350), "B3: lấy cốc") then return false end
+                if not at(Vector3.new(1114, 5, 4350), L("B3: lấy cốc", "Step 3: get the cup")) then return false end
                 call("ProQuestProgress", "GetCup")
                 task.wait(1)
             end
             local cup = hold("Cup")
-            if cup and at(Vector3.new(1395, 37, -1322), "B3: hứng nước, đưa Sick Man") then
+            if cup and at(Vector3.new(1395, 37, -1322), L("B3: hứng nước, đưa Sick Man", "Step 3: fill the cup and bring it to the Sick Man")) then
                 call("ProQuestProgress", "FillCup", cup)
                 task.wait(1)
                 call("ProQuestProgress", "SickMan")
             end
         elseif not q.TalkedSon then -- 4) Rich Man
-            if at(Vector3.new(-910, 14, 4078), "B4: nói chuyện Rich Man") then
+            if at(Vector3.new(-910, 14, 4078), L("B4: nói chuyện Rich Man", "Step 4: talk to the Rich Man")) then
                 call("ProQuestProgress", "RichSon")
             end
         elseif not q.KilledMob then -- 5) Mob Leader
-            say("Saber", "B5: hạ Mob Leader")
+            say("Saber", L("B5: hạ Mob Leader", "Step 5: defeat Mob Leader"))
             if not questState.Bosses()["Mob Leader"] then
                 if go(Vector3.new(-2848, 7, 5342), "Mob Leader") then task.wait(2) end
             end
             fightBoss("Mob Leader")
         elseif not q.UsedRelic then -- 6) lấy Relic -> mở cửa ở Jungle
             if not findTool("Relic") then
-                if not at(Vector3.new(-910, 14, 4078), "B6: nhận Relic") then return false end
+                if not at(Vector3.new(-910, 14, 4078), L("B6: nhận Relic", "Step 6: get the Relic")) then return false end
                 call("ProQuestProgress", "RichSon")
                 task.wait(1)
             end
             hold("Relic")
-            if at(Vector3.new(-1405, 30, 4), "B6: đặt Relic mở cửa") then
+            if at(Vector3.new(-1405, 30, 4), L("B6: đặt Relic mở cửa", "Step 6: place the Relic to open the door")) then
                 call("ProQuestProgress", "PlaceRelic")
             end
         else -- 7) Saber Expert
-            say("Saber", "B7: hạ Saber Expert")
+            say("Saber", L("B7: hạ Saber Expert", "Step 7: defeat Saber Expert"))
             if not questState.Bosses()["Saber Expert"] then
                 if go(Vector3.new(-1461, 30, -51), "Saber Expert") then task.wait(2) end
             end
@@ -7003,9 +7124,9 @@ do
         return false
     end, { [1] = true })
 
-    job(tab, "sea2", "Auto Second Sea", function()
-        if getCurrentSea() ~= 1 then return "Bạn đã qua Sea 1" end
-        if data("Level") < 700 then return "Cần cấp 700 / Need level 700" end
+    job(tab, "sea2", function() return L("Tự qua Sea 2", "Auto Second Sea") end, function()
+        if getCurrentSea() ~= 1 then return L("Bạn đã qua Sea 1", "You are already past Sea 1") end
+        if data("Level") < 700 then return L("Cần cấp 700", "Need level 700") end
         local door = mapPart("Ice", "Door")
         if not door then -- đảo tuyết chưa tải: bay tới rồi tìm lại
             if not go(Vector3.new(1389, 87, -1298), "Frozen Village") then return false end
@@ -7026,21 +7147,21 @@ do
         else
             call("DressrosaQuestProgress", "Dressrosa")
             call("TravelDressrosa")
-            say("Sea 2", "Đang chờ Ice Admiral / cửa mở")
+            say("Sea 2", L("Đang chờ Ice Admiral hoặc cửa mở", "Waiting for Ice Admiral or the door to open"))
         end
         return false
     end, { [1] = true })
 
-    job(tab, "sea3", "Auto Third Sea", function()
-        if getCurrentSea() ~= 2 then return "Chỉ dùng ở Sea 2" end
-        if data("Level") < 1500 then return "Cần cấp 1500 / Need level 1500" end
+    job(tab, "sea3", function() return L("Tự qua Sea 3", "Auto Third Sea") end, function()
+        if getCurrentSea() ~= 2 then return L("Chỉ dùng ở Sea 2", "Only works in Sea 2") end
+        if data("Level") < 1500 then return L("Cần cấp 1500", "Need level 1500") end
         call("TravelZou")
         task.wait(3)
         call("ZQuestProgress", "Begin")
         if questState.Bosses()["rip_indra"] then
             fightBoss("rip_indra")
         else
-            say("Sea 3", "Cần xong tay: Bartilo, Colosseum, đưa trái 1M cho Trevor, hạ Don Swan")
+            say("Sea 3", L("Cần làm tay: Bartilo, Colosseum, đưa trái 1M cho Trevor, hạ Don Swan", "Do these by hand: Bartilo, Colosseum, give Trevor a 1M fruit, defeat Don Swan"))
         end
         return false
     end, { [2] = true })
@@ -7095,8 +7216,8 @@ do
     end
     local mastered = {}
     for _, st in ipairs(styles) do
-        job(tab, st.name, "Auto " .. st.name, function()
-            if findTool(st.name) then farmOn(false) questState.Material = nil return "Đã có " .. st.name end
+        job(tab, st.name, function() return L("Tự lấy võ " .. st.name, "Auto " .. st.name) end, function()
+            if findTool(st.name) then farmOn(false) questState.Material = nil return L("Đã có " .. st.name, "You already have " .. st.name) end
             local cfg = getgenv().NghungConfig
             local haveF = data("Fragments")
 
@@ -7110,18 +7231,18 @@ do
                         if data("Beli") < price then
                             questState.Material = nil
                             farmOn(true)
-                            say(st.name, ("Thiếu Beli mua %s (%s/%s): đang farm cấp lấy tiền"):format(need[1], num(data("Beli")), num(price)))
+                            say(st.name, (L("Thiếu Beli mua %s (%s/%s): đang cày cấp lấy tiền", "Not enough Beli to buy %s (%s/%s): farming levels for money")):format(need[1], num(data("Beli")), num(price)))
                             return false
                         elseif haveF < fr then
                             farmOn(false)
-                            return ("Thiếu Fragment mua %s (%s/%s): cần đi Raid / Cursed Ship"):format(need[1], num(haveF), num(fr))
+                            return (L("Thiếu Fragment mua %s (%s/%s): cần đi Raid hoặc Cursed Ship", "Not enough Fragments to buy %s (%s/%s): do a Raid or Cursed Ship")):format(need[1], num(haveF), num(fr))
                         end
                         local res
                         if isClaw then res = questState.BuyStyle(need[2], "DragonClaw", "2") else res = questState.BuyStyle(need[2]) end
                         task.wait(1.5)
                         if not findTool(need[1]) then
                             farmOn(false)
-                            return ("Không mua được %s (server: %s). Võ này mua ở sea khác / thiếu điều kiện"):format(need[1], tostring(res))
+                            return (L("Không mua được %s (máy chủ: %s). Võ này mua ở sea khác hoặc thiếu điều kiện", "Couldn't buy %s (server: %s). This style is sold in another sea or its requirements are not met")):format(need[1], tostring(res))
                         end
                     else
                         local lv = tool:FindFirstChild("Level")
@@ -7130,7 +7251,7 @@ do
                         else
                             questState.Material = nil
                             farmOn(true)
-                            say(st.name, ("Cày %s: %s/%d thông thạo (Auto Farm đang bật)"):format(need[1], lv and tostring(lv.Value) or "?", need[3]))
+                            say(st.name, (L("Cày %s: %s/%d thông thạo (đang bật cày cấp)", "Grinding %s mastery: %s/%d (Auto Farm is on)")):format(need[1], lv and tostring(lv.Value) or "?", need[3]))
                             return false
                         end
                     end
@@ -7149,17 +7270,17 @@ do
                         if info.boss then
                             if questState.Bosses()[info.boss] then
                                 questState.BossPick = info.boss
-                                say(st.name, ("Săn %s lấy %s"):format(info.boss, name))
+                                say(st.name, (L("Săn %s lấy %s", "Hunting %s for %s")):format(info.boss, name))
                                 return false
                             end
-                            return ("Cần %s (rơi từ %s). Server này chưa có boss, dùng nút Hop tìm boss"):format(name, info.boss)
+                            return (L("Cần %s (rơi từ %s). Server này chưa có boss, dùng nút đổi server tìm boss", "Need %s (dropped by %s). This server has no such boss, use the server hop button")):format(name, info.boss)
                         elseif info.bones then
                             if (inv["Bones"] or 0) >= 50 then
                                 call("Bones", "Buy", 1, 1)
                                 task.wait(1.5)
                                 return false
                             end
-                            return ("Cần %s: đổi 50 Bones ở Death King (Sea 3, Haunted Castle). Đang có %d Bones"):format(name, inv["Bones"] or 0)
+                            return (L("Cần %s: đổi 50 Bones ở Death King (Sea 3, Haunted Castle). Đang có %d Bones", "Need %s: trade 50 Bones to Death King (Sea 3, Haunted Castle). You have %d Bones")):format(name, inv["Bones"] or 0)
                         end
                     end
                 end
@@ -7180,13 +7301,13 @@ do
                         if target then
                             farmOn(false)
                             questState.BossPick, questState.Material = nil, target
-                            say(st.name, ("Farm %s: %d/%d"):format(name, got, count))
+                            say(st.name, (L("Cày %s: %d/%d", "Farming %s: %d/%d")):format(name, got, count))
                             return false
                         end
                         if name == "Dark Fragment" and questState.Bosses()["Darkbeard"] then
                             farmOn(false)
                             questState.Material, questState.BossPick = nil, "Darkbeard"
-                            say(st.name, ("Săn Darkbeard lấy Dark Fragment: %d/%d"):format(got, count))
+                            say(st.name, (L("Săn Darkbeard lấy Dark Fragment: %d/%d", "Hunting Darkbeard for Dark Fragment: %d/%d")):format(got, count))
                             return false
                         end
                         table.insert(elsewhere, ("%s %d/%d (%s)"):format(name, got, count, name == "Dark Fragment" and "Darkbeard, Sea 2" or seasWithMaterial(name)))
@@ -7195,7 +7316,7 @@ do
                 if #elsewhere > 0 then
                     farmOn(false)
                     questState.Material = nil
-                    return "Thiếu nguyên liệu ở sea khác: " .. table.concat(elsewhere, ", ") .. ". Qua đó vào tab Săn → Nguyên liệu để farm"
+                    return L("Thiếu nguyên liệu ở sea khác: " .. table.concat(elsewhere, ", ") .. ". Qua đó vào tab Săn boss → Nguyên liệu để cày", "Missing materials in another sea: " .. table.concat(elsewhere, ", ") .. ". Go there and use the Hunt tab → Materials to farm")
                 end
             end
             questState.Material = nil
@@ -7204,30 +7325,33 @@ do
             local beli = data("Beli")
             if beli < st.beli then
                 farmOn(true)
-                say(st.name, ("Thiếu Beli (%s/%s): đang farm cấp lấy tiền"):format(num(beli), num(st.beli)))
+                say(st.name, (L("Thiếu Beli (%s/%s): đang cày cấp lấy tiền", "Not enough Beli (%s/%s): farming levels for money")):format(num(beli), num(st.beli)))
                 return false
             end
             farmOn(false)
 
             -- 4) Fragment (không farm tự động được)
             if haveF < st.frag then
-                return ("Thiếu Fragment (%s/%s): cần đi Raid / Cursed Ship rồi bật lại"):format(num(haveF), num(st.frag))
+                return (L("Thiếu Fragment (%s/%s): cần đi Raid hoặc Cursed Ship rồi bật lại", "Not enough Fragments (%s/%s): do a Raid or Cursed Ship, then turn this back on")):format(num(haveF), num(st.frag))
             end
 
             -- 5) đủ hết: mua
             local res = questState.BuyStyle(st.remote)
             task.wait(1.5)
-            if findTool(st.name) then return "Đã mua " .. st.name end
-            return ("Chưa mua được %s (server: %s). Kiểm tra chìa khoá boss / điều kiện võ"):format(st.name, tostring(res))
+            if findTool(st.name) then return L("Đã mua " .. st.name, "Bought " .. st.name) end
+            return (L("Chưa mua được %s (máy chủ: %s). Kiểm tra chìa khoá boss và điều kiện võ", "Couldn't buy %s (server: %s). Check the boss keys and style requirements")):format(st.name, tostring(res))
         end, { [st.sea] = true })
     end
 
     -- Teleport NPC
     local open, items = false, {}
     local head
-    head = btn(questState.TpTab, "Teleport NPC  ▼", function()
+    local function paintHead()
+        if head then head.Text = L("Dịch chuyển tới NPC", "Teleport to NPC") .. (open and "  ▲" or "  ▼") end
+    end
+    head = btn(questState.TpTab, "", function()
         open = not open
-        head.Text = "Teleport NPC" .. (open and "  ▲" or "  ▼")
+        paintHead()
         for _, b in ipairs(items) do b:Destroy() end
         items = {}
         if not open then return end
@@ -7248,6 +7372,7 @@ do
             end))
         end
     end)
+    onLang(paintHead)
 end
 
 questState.Header(statsTab, "hdr_stats")
@@ -7285,10 +7410,10 @@ makeToggle(settingsTab, "set_notify", getgenv().NghungConfig.Notifications, func
         notifyBanner(T("set_notify"), T("notify_on"), Accent, 2.5, true)
     end
 end)
-makeInfoRow(settingsTab, "set_version", "v1.0.2")
+makeInfoRow(settingsTab, "set_version", "v" .. questState.Version)
 makeInfoRow(settingsTab, "set_author", "Nghung Dev")
 makeActionBtn(settingsTab, "set_unload", Color3.fromRGB(238, 86, 98), function()
-    unloadScript()
+    questState.AskClose()
 end)
 
 local function formatCount(n)
@@ -7357,10 +7482,7 @@ task.spawn(function()
     end
 end)
 
-pages["Farm"].Visible = true
-tabBtns["Farm"].BackgroundColor3 = AccentSoft
-tabBtns["Farm"].BackgroundTransparency = 0.28
-tabBtns["Farm"].TextColor3 = TextMain
+questState.SelectTab("Farm")
 
 task.spawn(function()
     while task.wait(0.8) do
@@ -7703,7 +7825,7 @@ local primaryMob = nil
 local farmCenter = nil
 local patrolIdx, patrolRestUntil = 1, 0
 do
-    local extra = { "Saber Expert", "The Saw", "Greybeard", "Mob Leader", "Don Swan", "Cursed Captain", "Darkbeard", "Order",
+    local extra = { "Thunder God", "Wysper", "Ice Admiral", "Magma Admiral", "Fishman Lord", "Warden", "Chief Warden", "Swan", "Vice Admiral", "Gorilla King", "Bobby", "Yeti", "Cyborg", "Saber Expert", "The Saw", "Greybeard", "Mob Leader", "Don Swan", "Cursed Captain", "Darkbeard", "Order",
         "Soul Reaper", "rip_indra", "Dough King", "Cake Prince", "Longma", "Awakened Ice Admiral", "Tide Keeper" }
     local quests
     local function questModule()
@@ -7739,6 +7861,10 @@ do
                     and (names[clean(m.Name)] or string.find(m.Name, "[Boss]", 1, true)
                         or (questState.Hidden and questState.Hidden.IsBoss and questState.Hidden.IsBoss(m.Name))) then
                     found[clean(m.Name)] = found[clean(m.Name)] or m
+                    if m:IsDescendantOf(workspace) then
+                        getgenv().BO_LearnedBoss = getgenv().BO_LearnedBoss or {}
+                        getgenv().BO_LearnedBoss[clean(m.Name)] = m.HumanoidRootPart.Position
+                    end
                 end
             end
         end
@@ -7772,6 +7898,28 @@ do
                 { "Conjured Cocoa", { "Cocoa Warrior", "Chocolate Bar Battler" } }, { "Demonic Wisp", { "Demonic Soul" } },
                 { "Scrap Metal", { "Jungle Pirate", "Forest Pirate" } } },
     }
+
+    -- chỗ boss hồi sinh: EnemySpawns → chỗ đã thấy boss thật → toạ độ dự phòng
+    local BOSS_FALLBACK = {
+        ["Thunder God"] = Vector3.new(-7751, 5607, -2316),
+        ["Wysper"] = Vector3.new(-7927, 5551, -637),
+    }
+    function questState.BossSpawn(name)
+        local want, pts = string.lower(clean(name)), {}
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = origin and origin:FindFirstChild("EnemySpawns")
+        for _, sp in ipairs(folder and folder:GetChildren() or {}) do
+            if string.lower(clean(sp.Name)) == want then
+                local ok, cf = pcall(function() return sp:GetPivot() end)
+                if ok then pts[#pts + 1] = cf.Position end
+            end
+        end
+        local learnedB = getgenv().BO_LearnedBoss and getgenv().BO_LearnedBoss[clean(name)]
+        if learnedB then pts[#pts + 1] = learnedB end
+        if BOSS_FALLBACK[name] then pts[#pts + 1] = BOSS_FALLBACK[name] end
+        if #pts == 0 then return nil end
+        return pts[(math.floor(os.clock() / 15) % #pts) + 1] -- nhiều điểm thì đổi chỗ mỗi 15 giây
+    end
 
     -- chỗ quái sinh ra, lấy từ bảng nhiệm vụ của script
     function questState.SpawnOf(names, seaNum)
@@ -7811,7 +7959,7 @@ do
         local now = os.clock()
         if HQ.LastSeaNotice and now - HQ.LastSeaNotice < 3 then return end
         HQ.LastSeaNotice = now
-        local msg = "Sea này chưa hỗ trợ nhiệm vụ ẩn mới! Vui lòng quay về Sea 1 để sử dụng."
+        local msg = L("Sea này chưa hỗ trợ nhiệm vụ ẩn mới! Vui lòng quay về Sea 1 để sử dụng.", "This sea does not support the new hidden quest yet! Please return to Sea 1 to use it.")
         notifyBanner("Banana Otter", msg, Color3.fromRGB(255, 112, 125), 8, true)
         status(T("hid_st_sea"))
     end
@@ -8349,7 +8497,7 @@ do
             end
 
             if bolts() < 1 then
-                notifyBanner("Electric", "Nhận việc Lightning Bolt từ Mad Scientist", Accent, 4)
+                notifyBanner("Electric", L("Nhận việc Lightning Bolt từ Mad Scientist", "Took the Lightning Bolt job from Mad Scientist"), Accent, 4)
                 talk()
                 local t0, nothing = os.clock(), 0
                 while bolts() < 1 and os.clock() - t0 < 240 and not unloaded do
@@ -8357,7 +8505,7 @@ do
                     if not cloud then
                         nothing += 1
                         if nothing == 1 then
-                            notifyBanner("Electric", "Đang tìm mây sét nhấp nháy quanh Skylands", Accent, 4)
+                            notifyBanner("Electric", L("Đang tìm mây sét nhấp nháy quanh Skylands", "Looking for the flashing lightning cloud around Skylands"), Accent, 4)
                         end
                         -- bay vòng quanh Skylands phía dưới để mây tải ra
                         local ang = nothing * 0.9
@@ -8388,10 +8536,10 @@ do
                 end
             end
             if bolts() >= 1 then
-                notifyBanner("Electric", "Đã có Lightning Bolt, đưa cho Mad Scientist", Accent, 4)
+                notifyBanner("Electric", L("Đã có Lightning Bolt, đưa cho Mad Scientist", "Got the Lightning Bolt, giving it to Mad Scientist"), Accent, 4)
                 talk()
             else
-                notifyBanner("Electric", "Chưa lấy được Lightning Bolt. Đứng gần mây sét ở Skylands bấm 'Dò vật thể' rồi gửi mình", Accent, 8)
+                notifyBanner("Electric", L("Chưa lấy được Lightning Bolt. Đứng gần mây sét ở Skylands, bấm 'Dò & lưu vật thể quanh đây' rồi gửi cho dev", "Couldn't get the Lightning Bolt. Stand near a lightning cloud in Skylands, press 'Scan & save nearby objects', then send the result to the dev"), Accent, 8)
             end
         end)
         questState.BoltBusy, questState.BoltPos = false, nil
@@ -8443,7 +8591,7 @@ do
         local t0 = os.clock()
         while os.clock() - t0 < dwell and active() and not HQ.Picked and not HQ.Pending do
             if os.clock() < (HQ.GraceUntil or 0) then
-                status("Đang chờ boss xuất hiện...")
+                status(L("Đang chờ boss xuất hiện...", "Waiting for the boss to appear..."))
                 t0 = t0 + 0.5
                 task.wait(0.5)
             else
@@ -8526,7 +8674,7 @@ do
             if HQ.Picked then continue end -- đang đánh boss: đứng yên cho huntStep lo
             if os.clock() < (HQ.GraceUntil or 0) then -- vừa triệu hồi / nhận nhiệm vụ: chờ boss, không bay sang điểm khác
                 holdPosition()
-                status("Đang chờ boss xuất hiện...")
+                status(L("Đang chờ boss xuất hiện...", "Waiting for the boss to appear..."))
                 continue
             end
 
@@ -8650,7 +8798,7 @@ do
         if m ~= lastMethod then
             lastMethod = m
             print("[BananaOtter][WaterWalk] nguồn độ cao nước: " .. tostring(m))
-            pcall(function() notifyBanner("Water walk", "Nguồn: " .. tostring(m), Accent, 2.5) end)
+            pcall(function() notifyBanner(L("Đi trên mặt nước", "Walk on water"), L("Nguồn: ", "Source: ") .. tostring(m), Accent, 2.5) end)
         end
     end
 
@@ -8839,6 +8987,7 @@ local function huntStep(seaNum)
             boss = first
         end
     end
+    if boss and not boss:IsDescendantOf(workspace) then boss = nil end -- mẫu trong ReplicatedStorage / chưa load: bay tới chỗ spawn
     if boss then
         target, mobList, label = boss, { boss }, boss.Name
     elseif questState.Material then
@@ -8859,7 +9008,7 @@ local function huntStep(seaNum)
     elseif questState.Nearest then
         local enemies = workspace:FindFirstChild("Enemies")
         local best = 1500
-        mobList, label = {}, "Farm Nearest"
+        mobList, label = {}, L("Cày quái gần nhất", "Farm Nearest")
         for _, mob in ipairs(enemies and enemies:GetChildren() or {}) do
             local hum = mob:FindFirstChildOfClass("Humanoid")
             local r = mob:FindFirstChild("HumanoidRootPart")
@@ -8870,6 +9019,10 @@ local function huntStep(seaNum)
             end
         end
         spot = questState.Nearest
+    elseif questState.BossPick then
+        spot = questState.BossSpawn(questState.BossPick)
+        label = questState.BossPick
+        if not spot then return false end
     else
         return false -- không có gì để săn: để farm cấp chạy tiếp
     end
@@ -9045,7 +9198,7 @@ task.spawn(function()
         if questState.BoltPos then
             activeMobList = {}
             primaryMob = nil
-            StatusBar.Text = "  Electric: đập mây sét"
+            StatusBar.Text = "  " .. L("Electric: đập mây sét", "Electric: hitting the lightning cloud")
             moveTo(questState.BoltPos, seaNum)
         elseif questState.Tp then
             activeMobList = {}
