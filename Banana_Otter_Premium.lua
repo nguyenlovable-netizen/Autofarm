@@ -4657,8 +4657,9 @@ do
             if chosen then
                 if st and math.abs(chosen.pos.Y - st.MobPos.Y) > 2500 and math.abs(st.NPCPos.Y - st.MobPos.Y) < 2500 then
                     -- NPC của game nằm đảo trời khác tầng với quái (bay lên nhận rồi lại bay xuống đánh):
-                    -- dùng NPC cùng tầng với quái, không khoá cứng; nhận không được thì tự thử NPC khác
-                    q.NPCPos, q.MobPos, q.Exact = st.NPCPos, st.MobPos, nil
+                    -- đi NPC cùng tầng với quái trước; nhận không được 2 lần thì thử NPC của game
+                    -- khoá vào NPC cùng tầng (toạ độ chắc chắn), giữ NPC của game làm phương án dự phòng
+                    q.NPCPos, q.MobPos, q.Exact, q.NPCAlt = st.NPCPos, st.MobPos, true, chosen.pos
                 else
                     q.NPCPos, q.NPCName, q.Exact = chosen.pos, chosen.name or q.NPCName, true
                     if q.Rebuilt or not q.MobPos then q.MobPos = chosen.pos end -- toạ độ quái thật dò sau từ điểm hồi sinh
@@ -7648,7 +7649,9 @@ do
         local folder = workspace:FindFirstChild("NPCs")
         if q.Exact then
             learned[q.QuestName] = nil
-            return { q.NPCPos }, true
+            add(q.NPCPos)
+            if q.NPCAlt then add(q.NPCAlt) end
+            return out, true
         end
         if q.NPCName then
             -- NPC có tên cố định: chỉ đứng đúng NPC đó, không dùng vị trí "đã học" cũ (có thể là NPC khác)
