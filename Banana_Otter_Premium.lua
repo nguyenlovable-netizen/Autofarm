@@ -4992,6 +4992,101 @@ local function tryPortal(root, targetPos, seaNum)
     return true
 end
 
+-- ═══════════ CỔNG ĐẢO TRỜI (Sea 1): tự nhớ chỗ dịch chuyển lên / xuống ═══════════
+do
+    local FILE = "BananaOtter_SkyPortals.json"
+    local Http = game:GetService("HttpService")
+    local links, lastPos, lastChar = {}, nil, nil
+
+    pcall(function()
+        if isfile and readfile and isfile(FILE) then
+            for _, l in ipairs(Http:JSONDecode(readfile(FILE))) do
+                links[#links + 1] = { from = Vector3.new(l[1], l[2], l[3]), to = Vector3.new(l[4], l[5], l[6]) }
+            end
+        end
+    end)
+
+    local function save()
+        pcall(function()
+            local out = {}
+            for _, l in ipairs(links) do
+                out[#out + 1] = { l.from.X, l.from.Y, l.from.Z, l.to.X, l.to.Y, l.to.Z }
+            end
+            writefile(FILE, Http:JSONEncode(out))
+        end)
+    end
+
+    -- bị đưa đi xa theo chiều cao trong 1 khung hình = vừa đi qua cổng (bay thường không nhảy được như vậy)
+    RunService.Heartbeat:Connect(function()
+        if game.PlaceId ~= 2753915549 then return end
+        local ch = player.Character
+        local r = ch and ch:FindFirstChild("HumanoidRootPart")
+        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+        if not r or not hum or hum.Health <= 0 then lastPos = nil return end
+        local pos = r.Position
+        if ch == lastChar and lastPos and (pos - lastPos).Magnitude > 800 and math.abs(pos.Y - lastPos.Y) > 1000 then
+            local found
+            for _, l in ipairs(links) do
+                if (l.from - lastPos).Magnitude < 150 then found = l break end
+            end
+            if not found then
+                found = {}
+                links[#links + 1] = found
+            end
+            found.from, found.to, found.since, found.off = lastPos, pos, nil, nil
+            travel.scale, travel.cool = 1, 0
+            save()
+        end
+        lastPos, lastChar = pos, ch
+    end)
+
+    -- hố mây trong đền bị bịt lại: dùng chiêu Melee Z X C để phá
+    local lastBreak = 0
+    local function breakPit()
+        if os.clock() - lastBreak < 3 then return end
+        lastBreak = os.clock()
+        task.spawn(function()
+            pcall(function()
+                local tool = equipWeapon("Melee")
+                task.wait(0.3)
+                if tool then tool:Activate() end
+                local vim = game:GetService("VirtualInputManager")
+                for _, key in ipairs({ Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C }) do
+                    vim:SendKeyEvent(true, key, false, game)
+                    task.wait(0.15)
+                    vim:SendKeyEvent(false, key, false, game)
+                    task.wait(0.35)
+                end
+            end)
+        end)
+    end
+
+    -- trả về điểm cổng cần bay tới nếu đi qua cổng gần hơn bay thẳng
+    function questState.SkyRoute(myPos, targetPos)
+        local now = os.clock()
+        local best, bestCost = nil, (myPos - targetPos).Magnitude - 800
+        for _, l in ipairs(links) do
+            if (l.off or 0) < now then
+                local cost = (myPos - l.from).Magnitude + (l.to - targetPos).Magnitude
+                if cost < bestCost then best, bestCost = l, cost end
+            end
+        end
+        if not best then return nil end
+        if (myPos - best.from).Magnitude < 12 then
+            best.since = best.since or now
+            if now - best.since > 1.5 and best.to.Y > best.from.Y then breakPit() end
+            if now - best.since > 15 then
+                best.off, best.since = now + 90, nil -- cổng không ăn: tạm bỏ, bay thường
+                return nil
+            end
+            -- nhấp lên xuống để chạm vào cổng
+            return best.from + Vector3.new(0, (math.floor(now * 2) % 2 == 0) and 6 or -6, 0)
+        end
+        best.since = nil
+        return best.from
+    end
+end
+
 function moveTo(targetPos, seaNum)
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -5006,6 +5101,11 @@ function moveTo(targetPos, seaNum)
         travel.spaceSince = nil
     end
     local skipPortal = inSpace and (os.clock() - travel.spaceSince) > 6
+
+    if seaNum == 1 then
+        local via = questState.SkyRoute(root.Position, targetPos)
+        if via then targetPos, seaNum = via, nil end
+    end
 
     if seaNum and not skipPortal and tryPortal(root, targetPos, seaNum) then return end
 
