@@ -4609,6 +4609,40 @@ do
         staticCache[key] = c
         return c or nil
     end
+    -- Đảo trời trên cùng (Sea 1, cấp 450-624) đã làm lại ở Update 30: chỉ lấy toạ độ từ game, không dùng toạ độ cứng cũ
+    local function liveSpawns(names)
+        local want, list = {}, {}
+        local function clean(n)
+            n = string.lower(n):gsub("%s*%[.-%]%s*", ""):gsub("%s*%d+$", "")
+            return n
+        end
+        for _, n in ipairs(names) do want[clean(n)] = true end
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        for _, folder in ipairs({ origin and origin:FindFirstChild("EnemySpawns") or false,
+                                  workspace:FindFirstChild("Enemies") or false }) do
+            if folder then
+                for _, m in ipairs(folder:GetChildren()) do
+                    if want[clean(m.Name)] then
+                        if m:IsA("BasePart") then
+                            list[#list + 1] = m.Position
+                        elseif m:IsA("Model") then
+                            list[#list + 1] = m:GetPivot().Position
+                        end
+                    end
+                end
+            end
+        end
+        return list
+    end
+    local function nearestOf(list, ref)
+        local best, bd = nil, math.huge
+        for _, p in ipairs(list) do
+            local d = (p - ref).Magnitude
+            if d < bd then best, bd = p, d end
+        end
+        return best, bd
+    end
+
     getQuestData = function(level, seaNum)
         local q = raw(level, seaNum)
         -- chọn nhiệm vụ theo dữ liệu thật của game: LevelReq cao nhất ≤ cấp hiện tại mà có NPC phát ở sea này
@@ -4639,6 +4673,29 @@ do
             local info = require(ReplicatedStorage.Quests)[q.QuestName][q.QuestIndex]
             for mob in pairs(info.Task) do
                 if not table.find(q.Enemies, mob) then table.insert(q.Enemies, 1, mob) end
+            end
+            if seaNum == 1 and info.LevelReq >= 450 and info.LevelReq < 625 then
+                local spawns = liveSpawns(q.Enemies)
+                local npcPos, npcName, bestD = nil, nil, math.huge
+                for key, npc in pairs(require(ReplicatedStorage.GuideModule).Data.NPCList) do
+                    if table.find(npc.Levels, info.LevelReq) then
+                        local pos
+                        if typeof(key) == "CFrame" then pos = key.Position
+                        elseif key:IsA("BasePart") then pos = key.Position
+                        else pos = key:GetPivot().Position end
+                        -- nhiều NPC cùng cấp: lấy NPC gần chỗ quái thật nhất
+                        local _, d = nearestOf(spawns, pos)
+                        if not npcPos or d < bestD then npcPos, npcName, bestD = pos, npc.NPCName, d end
+                    end
+                end
+                if npcPos then
+                    q.NPCPos, q.NPCName, q.Exact, q.NPCAlt = npcPos, npcName, true, nil
+                    q.MobPos = nearestOf(spawns, npcPos) or npcPos
+                elseif spawns[1] then
+                    -- game không trả NPC: bay tới bãi quái rồi dò NPC thật quanh đó
+                    q.NPCPos, q.MobPos, q.NPCName, q.Exact, q.NPCAlt = spawns[1], spawns[1], nil, false, nil
+                end
+                return
             end
             local st = staticEntry(q.QuestName, q.QuestIndex, seaNum)
             local chosen
@@ -4734,39 +4791,7 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
     local myPos = root.Position
 
     if seaNum == 1 then
-        if targetPos.Y > 3500 and myPos.Y < 2500 then
-            local portalEntrance = Vector3.new(-4607, 872, -1667)
-            if (myPos - portalEntrance).Magnitude > 14 then
-                return false, portalEntrance
-            else
-                holdPosition()
-                if not portalDwell(now) then return true end
-                if commF and (now - lastTeleportTry) > 1.2 then
-                    lastTeleportTry = now
-                    pcall(function()
-                        commF:InvokeServer("requestEntrance", Vector3.new(-7894, 5547, -380))
-                    end)
-                end
-                return true
-            end
-        end
-
-        if targetPos.Y < 2000 and myPos.Y > 3500 then
-            local portalExit = Vector3.new(-7894, 5547, -380)
-            if (myPos - portalExit).Magnitude > 14 then
-                return false, portalExit
-            else
-                holdPosition()
-                if not portalDwell(now) then return true end
-                if commF and (now - lastTeleportTry) > 1.2 then
-                    lastTeleportTry = now
-                    pcall(function()
-                        commF:InvokeServer("requestEntrance", Vector3.new(-4607, 874, -1667))
-                    end)
-                end
-                return true
-            end
-        end
+        -- đảo trời trên cùng: bay thẳng tới toạ độ thật, không qua cổng toạ độ cũ
 
         if targetPos.X > 50000 and myPos.X < 40000 then
             questState.WaterOk = now + 3 -- đang đi vào xoáy nước: được phép xuống nước
@@ -4923,7 +4948,7 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
 end
 
 local PORTALS = {
-    [1] = { Vector3.new(-4607, 874, -1667), Vector3.new(-7894, 5547, -380), Vector3.new(4079, 6, -1815), Vector3.new(61163, 11, 1819) },
+    [1] = { Vector3.new(4079, 6, -1815), Vector3.new(61163, 11, 1819) },
     [2] = { Vector3.new(-6508, 89, -132), Vector3.new(923, 126, 32852), Vector3.new(2284, 15, 905), Vector3.new(-288, 306, 598) },
     [3] = { Vector3.new(-12463, 375, -7549), Vector3.new(5749, 611, -276), Vector3.new(-5085, 316, -3156) },
 }
@@ -7904,8 +7929,6 @@ do
 
     -- chỗ boss hồi sinh: EnemySpawns → chỗ đã thấy boss thật → toạ độ dự phòng
     local BOSS_FALLBACK = {
-        ["Thunder God"] = Vector3.new(-7751, 5607, -2316),
-        ["Wysper"] = Vector3.new(-7927, 5551, -637),
     }
     function questState.BossSpawn(name)
         local want, pts = string.lower(clean(name)), {}
