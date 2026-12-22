@@ -5019,16 +5019,38 @@ do
     pcall(function()
         if isfile and readfile and isfile(FILE) then
             for _, l in ipairs(Http:JSONDecode(readfile(FILE))) do
-                links[#links + 1] = { from = Vector3.new(l[1], l[2], l[3]), to = Vector3.new(l[4], l[5], l[6]) }
+                links[#links + 1] = { from = Vector3.new(l[1], l[2], l[3]), to = Vector3.new(l[4], l[5], l[6]),
+                    pit = l[7] == 1 or nil, door = l[7] == 2 or nil }
             end
         end
     end)
+
+    -- toạ độ đo trong game: cửa trắng (đi xuống) và hố mây (đi lên). Đi qua thật sẽ được ghi đè bằng toạ độ chính xác
+    if sea == 1 then
+        local top, mid = Vector3.new(-6022, 5469, 2212), Vector3.new(-4166, 1092, -347)
+        for _, seed in ipairs({
+            { from = top, to = mid, door = true },
+            { from = Vector3.new(-4209, 1092, -386), to = top, pit = true },
+            { from = mid, to = top, pit = true },
+        }) do
+            local have = false
+            for _, l in ipairs(links) do
+                if (l.from - seed.from).Magnitude < 30 then
+                    l.pit, l.door, l.seed, have = seed.pit, seed.door, true, true
+                end
+            end
+            if not have then
+                seed.seed = true
+                links[#links + 1] = seed
+            end
+        end
+    end
 
     local function save()
         pcall(function()
             local out = {}
             for _, l in ipairs(links) do
-                out[#out + 1] = { l.from.X, l.from.Y, l.from.Z, l.to.X, l.to.Y, l.to.Z }
+                out[#out + 1] = { l.from.X, l.from.Y, l.from.Z, l.to.X, l.to.Y, l.to.Z, l.pit and 1 or l.door and 2 or 0 }
             end
             writefile(FILE, Http:JSONEncode(out))
         end)
@@ -5116,28 +5138,109 @@ do
         return part.Position
     end
 
+    -- bộ đồ đang có (để nhớ: với bộ này không phá được mây thì khỏi đi đường hố mây)
+    local function toolSig()
+        local names, can = {}, false
+        for _, holder in ipairs({ player:FindFirstChild("Backpack"), player.Character }) do
+            for _, t in ipairs(holder and holder:GetChildren() or {}) do
+                if t:IsA("Tool") and (t.ToolTip == "Melee" or t.ToolTip == "Sword" or t.ToolTip == "Blox Fruit") then
+                    names[#names + 1] = t.Name
+                    if t.Name ~= "Combat" then can = true end
+                end
+            end
+        end
+        table.sort(names)
+        return table.concat(names, "|"), can
+    end
+
+    -- phá mây: một lượt chiêu Z X C của từng loại vũ khí, nhắm xuống hố
+    local function breakCloud(link)
+        task.spawn(function()
+            pcall(function()
+                local vim = game:GetService("VirtualInputManager")
+                for _, kind in ipairs({ "Melee", "Fruit", "Sword" }) do
+                    local tool = equipWeapon(kind)
+                    if tool then
+                        task.wait(0.25)
+                        for _, key in ipairs({ Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C }) do
+                            if not link.since or unloaded then return end -- đã qua được / đã huỷ
+                            local cam = workspace.CurrentCamera
+                            cam.CFrame = CFrame.new(cam.CFrame.Position, link.from - Vector3.new(0, 25, 0))
+                            vim:SendKeyEvent(true, key, false, game)
+                            task.wait(0.15)
+                            vim:SendKeyEvent(false, key, false, game)
+                            task.wait(0.35)
+                        end
+                    end
+                end
+            end)
+            link.doneAt = os.clock()
+        end)
+    end
+
     -- trả về điểm cổng cần bay tới nếu đi qua cổng gần hơn bay thẳng
     function questState.SkyRoute(myPos, targetPos)
         local now = os.clock()
         local best, bestCost = nil, (myPos - targetPos).Magnitude - 150
+        local sig, canBreak = toolSig()
         for _, l in ipairs(links) do
-            if (l.off or 0) < now then
+            if (l.off or 0) < now and not (l.pit and (not canBreak or questState.CloudFail == sig)) then
                 local cost = (myPos - l.from).Magnitude + (l.to - targetPos).Magnitude
                 if cost < bestCost then best, bestCost = l, cost end
             end
         end
         if not best then return questState.ProbePortal(myPos, targetPos) end
         if (myPos - best.from).Magnitude < 12 then
-            best.since = best.since or now
-            if now - best.since > 6 then
-                best.off, best.since = now + 90, nil -- cổng không ăn: tạm bỏ, bay thường
-                best.fails = (best.fails or 0) + 1
-                if best.fails >= 3 then -- không phải cổng thật: xoá luôn
-                    local i = table.find(links, best)
-                    if i then table.remove(links, i) end
-                    save()
+            if not best.since or now - (best.seen or 0) > 2 then
+                best.since, best.broke, best.doneAt, best.touchAt = now, nil, nil, 0
+            end
+            best.seen = now
+            local t = now - best.since
+            local function giveUp()
+                best.off, best.since = now + 120, nil
+                if not best.seed then
+                    best.fails = (best.fails or 0) + 1
+                    if best.fails >= 3 then -- không phải cổng thật: xoá luôn
+                        local i = table.find(links, best)
+                        if i then table.remove(links, i) end
+                        save()
+                    end
                 end
                 return nil
+            end
+            if best.pit then
+                local low = best.from + Vector3.new(0, -9, 0)
+                if t < 2 then return low end -- mây phá sẵn rồi thì xuống là lên luôn
+                if not best.broke then best.broke = true breakCloud(best) end
+                if not best.doneAt and t < 20 then return best.from + Vector3.new(0, 4, 0) end
+                if best.doneAt and now - best.doneAt < 3.5 then return low end
+                giveUp()
+                for _, l in ipairs(links) do
+                    if l.pit and (l.off or 0) < now then return nil end -- còn điểm hố mây khác để thử
+                end
+                questState.CloudFail = sig -- không phá được: lần sau bay thẳng ngay từ đầu
+                return nil
+            end
+            if t > 10 then return giveUp() end
+            if best.door then
+                -- cửa trắng: chạm mọi vùng cảm ứng quanh cửa và đi qua đi lại
+                if now - best.touchAt > 2 then
+                    best.touchAt = now
+                    local ch = player.Character
+                    local r = ch and ch:FindFirstChild("HumanoidRootPart")
+                    if r and firetouchinterest then
+                        for _, o in ipairs(workspace:GetDescendants()) do
+                            if o:IsA("TouchTransmitter") and o.Parent and o.Parent:IsA("BasePart")
+                                and (o.Parent.Position - best.from).Magnitude < 30
+                                and not o.Parent:IsDescendantOf(ch) and not string.find(o.Parent.Name, "Chest", 1, true) then
+                                pcall(firetouchinterest, r, o.Parent, 0)
+                                pcall(firetouchinterest, r, o.Parent, 1)
+                            end
+                        end
+                    end
+                end
+                local offs = { Vector3.zero, Vector3.new(8, 0, 0), Vector3.new(-8, 0, 0), Vector3.new(0, 0, 8), Vector3.new(0, 0, -8) }
+                return best.from + offs[math.floor(t * 2) % #offs + 1]
             end
             -- nhấp lên xuống để chạm vào cổng
             return best.from + Vector3.new(0, (math.floor(now * 2) % 2 == 0) and 4 or 0, 0)
@@ -5444,6 +5547,7 @@ function questState.Release()
     if questState.Tp and not questState.Tp.hq then questState.Tp = nil end
     questState.Hunting, questState.Locked, questState.NeedSwitch = false, nil, false
     questState.Assume, questState.AcceptTries, questState.NpcWaitSince = nil, 0, nil
+    questState.BoltStop, questState.BoltPos = true, nil
 end
 
 
@@ -5666,7 +5770,7 @@ local function doFastAttack(mobList, primaryTarget, held)
     end)
 end
 
-questState.Version = "1.0.6"
+questState.Version = "1.0.8"
 
 local BUBBLE_BASE = 44
 local BUBBLE_BIG = 54
@@ -6093,6 +6197,110 @@ do
         task.spawn(function() if questState.GeoDump then questState.GeoDump() end end)
     end)
 end
+
+-- ═══════════ SỰ KIỆN SEA 1: nghe chat / thông báo, báo tên + cách làm, bay tới đảo ═══════════
+questState.SeaEvents = function() -- hàm riêng: tránh vượt giới hạn 200 biến local
+    local EVENTS = {
+        { "Jungle · Gorilla King thức tỉnh", "Jungle", { "overflowing with bananas", "chuối" }, "Rung cây to gần Gorilla King nhất cho rơi chuối, đủ chuối thì boss ra; hạ boss rồi nhận thưởng ở Adventurer." },
+        { "Pirate Village · Loạn quán rượu", "Pirate Village", { "broken out at the tavern", "quán rượu" }, "Vào cửa quán rượu đang rung, hạ 3 tên cướp, nói chuyện chủ quán lấy thuốc, rồi nhận thưởng ở Pirate Adventurer." },
+        { "Pirate Village · Chef thức tỉnh", "Pirate Village", { "curious smell", "mùi" }, "Trong 5 phút: lên tầng 2 quán rượu, bỏ nguyên liệu (ngẫu nhiên) vào vạc trên bàn giữa; hạ Chef, nhận ở Pirate Adventurer." },
+        { "Frozen · Yeti thức tỉnh", "Frozen Village", { "dark energy awakens", "năng lượng hắc ám", "năng lượng bóng tối" }, "Bật Haki, phá 3 khối băng xanh lá rồi đánh Yeti." },
+        { "Frozen · Người tuyết", "Frozen Village", { "snow heavily", "tuyết rơi" }, "Chạm đống tuyết, lăn 3 quả cầu tuyết chụm lại." },
+        { "Marine Fortress · Hải tặc tấn công", "Marine Fortress", { "pirate sails", "buồm" }, "5 phút sau tàu tới: dùng pháo pháo đài, mỗi tàu 2 phát; chìm hết thì nhận ở NPC nhiệm vụ Marine." },
+        { "Marine Fortress · Vice Admiral thức tỉnh", "Marine Fortress", { "alarm has sounded", "báo động" }, "Dùng pháo phá nửa trên toà nhà rồi đánh boss." },
+        { "Skylands · Lâu đài bị xâm chiếm", "Skylands 1", { "invaded the skylands castle", "invaded the sky castle", "xâm chiếm" }, "1) Tới lâu đài ở Skylands tầng dưới. 2) Bấm nút phá nắp mái nâu to. 3) Vào trong hạ hết địch. 4) Đọc tờ giấy trên bàn gần nắp mái để lấy mã. 5) Nhập mã ở Angelic Vault giữa lâu đài, lấy kho báu. 6) Báo Angel Guard ở nhà xa nhất trong làng, đảo cao thứ hai." },
+        { "Skylands · Mây bí mật", "Skylands 1", { "secret cloud", "đám mây bí mật" }, "1) Tìm đám mây vàng bay quanh đảo. 2) Đánh CHIÊU vào nó 3 lần, rương rơi ra. 3) Lần thứ 3 rơi rương kim cương. 4) Hạ hết địch, tên cuối rơi chìa. 5) Mở rương." },
+        { "Upper Skylands · Sky Warlord thức tỉnh", "Skylands TOP", { "storm brews", "cơn bão" }, "Đánh mây sét phía trên chỗ boss." },
+        { "Upper Skylands · Lightning God thức tỉnh", "Skylands TOP", { "bell shimmers", "chuông" }, "Đánh chuông đúng loại vũ khí theo biểu tượng, 6 lần liên tiếp." },
+        { "Prison · Warden thức tỉnh", "Prison", { "cell creaks", "xà lim", "buồng giam" }, "Vào phòng ngoài cùng bên phải toà giữa, gạt cần theo màu: đỏ, xanh dương, xanh lá, xanh dương; hạ Warden, báo Jail Keeper." },
+        { "Colosseum · Đám đông", "Colosseum", { "roar of excitement", "đấu trường" }, "Bắn bia xám trên cột, rồi bắn đủ 18 bia trong 90 giây." },
+        { "Magma · Máy khoan", "Magma Village", { "loud drilling", "tiếng khoan", "máy khoan" }, "Vào hầm mỏ sau đảo, né đèn, phá máy khoan." },
+        { "Magma · Magma General thức tỉnh", "Magma Village", { "rumbling echoes", "ầm ầm" }, "Phá 5 mạch dung nham nhỏ quanh núi lửa bằng đánh thường." },
+        { "Underwater · Fishman Lord thức tỉnh", "Underwater City", { "water is stirring", "nước đang" }, "Mở các con sò tìm ngọc trai đen." },
+        { "Fountain · Cống ngầm (trăng tròn)", "Fountain City", { "full moon", "trăng tròn" }, "Nâng nắp cạnh Freezeburg Quest Giver, dọn 3 phòng." },
+        { "Fountain · Cyborg thức tỉnh", "Fountain City", { "junkyard", "bãi phế" }, "Đánh sửa dây điện quanh Cyborg." },
+        { "Giáng Sinh · Phát quà ở North Pole", "North Pole", { "presents event", "sự kiện quà", "phát quà" }, "Tới giữa đảo North Pole, đứng trong vòng tròn trước giờ phát quà." },
+        { "Desert · Thu hoạch xương rồng", "Desert", {}, "Nhận ở Desert Merchant, chờ xương rồng ra quả, chém lấy 10." },
+        { "Middle Town · Janus (Early Access)", "Middle Town", {}, "Phá cửa sổ trên xe hỏng cạnh Experienced Captain, chờ Janus." },
+    }
+
+    local function islandPos(name)
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = origin and origin:FindFirstChild("Locations")
+        local best
+        for _, o in ipairs(folder and folder:GetChildren() or {}) do
+            if o:IsA("BasePart") then
+                local n = string.lower(o.Name)
+                if name == "Skylands 1" or name == "Skylands TOP" then
+                    if string.find(n, "sky", 1, true) and (not best or (name == "Skylands 1" and o.Position.Y < best.Y)
+                        or (name == "Skylands TOP" and o.Position.Y > best.Y)) then best = o.Position end
+                elseif string.find(n, string.lower(name), 1, true) then
+                    return o.Position
+                end
+            end
+        end
+        return best
+    end
+
+    local function flyTo(ev)
+        local pos = islandPos(ev[2])
+        if not pos then
+            notifyBanner(ev[1], "Chưa thấy đảo này trong game. " .. ev[4], Accent, 8, true)
+            return
+        end
+        if getgenv().NghungConfig.AutoFarm and questState.FarmSet then -- tắt cày cấp để không bị kéo về
+            getgenv().NghungConfig.AutoFarm = false
+            questState.FarmSet(false)
+            questState.Release()
+        end
+        questState.Tp = { name = ev[1], pos = pos + Vector3.new(0, 60, 0) }
+        notifyBanner(ev[1], ev[4], Accent, 25, true)
+    end
+
+    local autoFly, lastAt, logged = false, {}, {}
+    local function hear(raw, fromSystem)
+        if unloaded or (getCurrentSea()) ~= 1 then return end
+        local text = string.gsub(tostring(raw or ""), "<[^>]->", "") -- bỏ màu chữ và tên vùng <...>
+        if #text < 8 then return end
+        local low = string.lower(text)
+        for _, ev in ipairs(EVENTS) do
+            for _, key in ipairs(ev[3]) do
+                if string.find(low, key, 1, true) then
+                    if os.clock() - (lastAt[ev[1]] or -100) < 60 then return end
+                    lastAt[ev[1]] = os.clock()
+                    if autoFly then flyTo(ev) else notifyBanner("SỰ KIỆN: " .. ev[1], ev[4], Accent, 25, true) end
+                    return
+                end
+            end
+        end
+        -- thông báo đỏ / hệ thống chưa nhận ra: lưu lại để bổ sung câu tiếng Việt
+        if (fromSystem or string.find(tostring(raw), "255,102,102", 1, true)) and not logged[text]
+            and not string.find(low, "đám mây trước tiên", 1, true) then
+            logged[text] = true
+            if appendfile then pcall(appendfile, "BananaOtter_Events.txt", text .. "\n") end
+        end
+    end
+
+    pcall(function()
+        game:GetService("TextChatService").MessageReceived:Connect(function(msg)
+            if not msg.TextSource then hear(msg.Text, true) end
+        end)
+    end)
+    playerGui.DescendantAdded:Connect(function(obj)
+        if obj:IsA("TextLabel") and string.find(obj:GetFullName(), "Notification", 1, true) then
+            task.delay(0.2, function() pcall(function() hear(obj.Text, false) end) end)
+        end
+    end)
+
+    questState.Header(farmTab, "— SỰ KIỆN SEA 1 —")
+    makeToggle(farmTab, "Tự bay tới đảo khi có sự kiện", false, function(v) autoFly = v end)
+    for _, ev in ipairs(EVENTS) do
+        makeActionBtn(farmTab, ev[1], AccentPurple, function()
+            if (getCurrentSea()) == 1 then flyTo(ev) end
+        end)
+    end
+end
+questState.SeaEvents()
 
 do
     local flyOptions = { 150, 200, 240, 300, 380, 480 }
@@ -8756,58 +8964,100 @@ do
     end
 
     -- Electric (Update 30): Mad Scientist đòi 1 Lightning Bolt, lấy bằng cách đập mây sét đang nhấp nháy ở Skylands
+    -- mây đen / xám đậm (nhấp nháy) lẫn trong các quầng mây Lower Skylands
     local cloudCache = { at = -100, list = {}, tried = setmetatable({}, { __mode = "k" }) }
+    local function isDarkCloud(o)
+        if not o:IsA("BasePart") or o.Transparency > 0.9 then return false end
+        local n, pn = lower(o.Name), o.Parent and lower(o.Parent.Name) or ""
+        if not (string.find(n, "cloud", 1, true) or string.find(pn, "cloud", 1, true)) then return false end
+        if o.Position.Y > 3000 then return false end -- chỉ tầng dưới
+        if string.find(n, "storm", 1, true) or string.find(n, "lightning", 1, true) then return true end
+        local c = o.Color
+        return (c.R + c.G + c.B) / 3 < 0.45 and math.max(c.R, c.G, c.B) - math.min(c.R, c.G, c.B) < 0.3
+    end
     local function findStormCloud()
         local root = hrp()
         if not root then return nil end
-        if os.clock() - cloudCache.at > 4 then
+        if os.clock() - cloudCache.at > 2 then
             cloudCache.at = os.clock()
-            cloudCache.list = {}
             pcall(function()
                 for _, o in ipairs(workspace:GetDescendants()) do
-                    local n = lower(o.Name)
-                    if (o:IsA("BasePart") or o:IsA("Model")) and string.find(n, "cloud", 1, true)
-                        and not o:FindFirstAncestor("Enemies") and not o:FindFirstAncestor("Characters") then
-                        local flashing = string.find(n, "storm", 1, true) or string.find(n, "lightning", 1, true)
-                            or string.find(n, "flash", 1, true) or string.find(n, "bolt", 1, true)
-                        if not flashing then
-                            for _, d in ipairs(o:GetDescendants()) do
-                                local dn = lower(d.Name)
-                                if string.find(dn, "lightning", 1, true) or string.find(dn, "bolt", 1, true)
-                                    or string.find(dn, "flash", 1, true) then flashing = true break end
-                            end
-                        end
-                        if flashing then
-                            local part = o:IsA("BasePart") and o or o.PrimaryPart or o:FindFirstChildWhichIsA("BasePart", true)
-                            if part then table.insert(cloudCache.list, part) end
-                        end
+                    -- mây nhấp nháy: đã thấy tối một lần thì nhớ luôn
+                    if isDarkCloud(o) and not table.find(cloudCache.list, o) then
+                        table.insert(cloudCache.list, o)
                     end
                 end
             end)
         end
         local best, bd
         for _, part in ipairs(cloudCache.list) do
-            if part.Parent and not cloudCache.tried[part] then
+            if part.Parent and (cloudCache.tried[part] or 0) < os.clock() then
                 local d = (part.Position - root.Position).Magnitude
                 if not bd or d < bd then best, bd = part, d end
             end
         end
-        if not best then
-            -- không thấy mây nhấp nháy: thử lần lượt các mây gần đó (mỗi cái một lần)
-            pcall(function()
-                for _, o in ipairs(workspace:GetDescendants()) do
-                    if (o:IsA("BasePart") or o:IsA("Model")) and string.find(lower(o.Name), "cloud", 1, true)
-                        and not o:FindFirstAncestor("Enemies") and not o:FindFirstAncestor("Characters") then
-                        local part = o:IsA("BasePart") and o or o.PrimaryPart or o:FindFirstChildWhichIsA("BasePart", true)
-                        if part and not cloudCache.tried[part] and part.Size.Magnitude < 400 then
-                            local d = (part.Position - root.Position).Magnitude
-                            if d < 2500 and (not bd or d < bd) then best, bd = part, d end
-                        end
-                    end
-                end
-            end)
-        end
         return best
+    end
+
+    -- đường tuần: vòng theo rìa các đảo tầng dưới, từ bến tàu (Mad Scientist) đi dần lên
+    local function lowerSkyRoute(dock)
+        local anchors = { dock }
+        local function add(p)
+            if p.Y > 1500 then return end
+            for _, a in ipairs(anchors) do
+                if (a - p).Magnitude < 250 then return end
+            end
+            anchors[#anchors + 1] = p
+        end
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local spawns = origin and origin:FindFirstChild("EnemySpawns")
+        for _, m in ipairs(spawns and spawns:GetChildren() or {}) do
+            local n = lower(m.Name)
+            if string.find(n, "sky bandit", 1, true) or string.find(n, "dark master", 1, true) then
+                add(m:IsA("BasePart") and m.Position or m:GetPivot().Position)
+            end
+        end
+        local locs = origin and origin:FindFirstChild("Locations")
+        for _, l in ipairs(locs and locs:GetChildren() or {}) do
+            if l:IsA("BasePart") and string.find(lower(l.Name), "sky", 1, true) then add(l.Position) end
+        end
+        add(Vector3.new(-5024, 794, -640))
+        table.sort(anchors, function(a, b) return a.Y < b.Y end)
+        local points = {}
+        for _, a in ipairs(anchors) do
+            for k = 0, 7 do
+                local ang = k * math.pi / 4
+                points[#points + 1] = a + Vector3.new(math.cos(ang) * 220, 25, math.sin(ang) * 220)
+            end
+        end
+        return points
+    end
+
+    -- cầm võ, vào giữa đám mây rồi đấm
+    local function punchCloud(cloud)
+        local tool = equipWeapon("Melee")
+        if not tool then return end
+        local root = hrp()
+        if not root then return end
+        local dir = cloud.Position - root.Position
+        dir = dir.Magnitude > 0.5 and dir.Unit or Vector3.new(0, -1, 0)
+        pcall(function() tool:Activate() end)
+        pcall(function()
+            local click = tool:FindFirstChild("LeftClickRemote")
+            if click then click:FireServer(dir, 1) end
+        end)
+        pcall(function()
+            local net = ReplicatedStorage.Modules.Net
+            net["RE/RegisterAttack"]:FireServer(0)
+            net["RE/RegisterHit"]:FireServer(cloud, {})
+        end)
+        pcall(function() -- click thật ở vùng trống bên phải (không trúng menu / nút chiêu)
+            local vim = game:GetService("VirtualInputManager")
+            local vp = workspace.CurrentCamera.ViewportSize
+            vim:SendMouseButtonEvent(vp.X * 0.8, vp.Y * 0.25, 0, true, game, 0)
+            task.wait(0.05)
+            vim:SendMouseButtonEvent(vp.X * 0.8, vp.Y * 0.25, 0, false, game, 0)
+        end)
     end
 
     function questState.ElectricBolt()
@@ -8816,6 +9066,11 @@ do
         local ok, err = pcall(function()
             local function bolts()
                 local n = 0
+                for _, holder in ipairs({ player:FindFirstChild("Backpack"), player.Character }) do
+                    for _, t in ipairs(holder and holder:GetChildren() or {}) do
+                        if string.find(lower(t.Name), "lightning bolt", 1, true) then return 1 end
+                    end
+                end
                 local ok2, inv = pcall(function() return getCommF():InvokeServer("getInventory") end)
                 if ok2 and type(inv) == "table" then
                     for _, it in ipairs(inv) do
@@ -8843,41 +9098,44 @@ do
             if bolts() < 1 then
                 notifyBanner("Electric", L("Nhận việc Lightning Bolt từ Mad Scientist", "Took the Lightning Bolt job from Mad Scientist"), Accent, 4)
                 talk()
-                local t0, nothing = os.clock(), 0
-                while bolts() < 1 and os.clock() - t0 < 240 and not unloaded do
+                questState.BoltStop = false
+                local dock = questState.FindNpc({ "mad scientist" }) or Vector3.new(-5024, 794, -640)
+                notifyBanner("Electric", L("Đang bay dọc rìa đảo tìm mây đen", "Patrolling island edges for the dark cloud"), Accent, 5)
+                local points, idx, t0 = lowerSkyRoute(dock), 1, os.clock()
+                while bolts() < 1 and os.clock() - t0 < 600 and not unloaded and not questState.BoltStop do
                     local cloud = findStormCloud()
-                    if not cloud then
-                        nothing += 1
-                        if nothing == 1 then
-                            notifyBanner("Electric", L("Đang tìm mây sét nhấp nháy quanh Skylands", "Looking for the flashing lightning cloud around Skylands"), Accent, 4)
+                    if cloud then
+                        questState.Tp = nil
+                        local t1 = os.clock()
+                        while cloud.Parent and os.clock() - t1 < 30 and bolts() < 1 and not questState.BoltStop do
+                            questState.BoltPos = cloud.Position -- vào giữa tâm đám mây
+                            local r = hrp()
+                            if r and (r.Position - cloud.Position).Magnitude < 10 then
+                                local t2 = os.clock()
+                                while cloud.Parent and os.clock() - t2 < 8 and bolts() < 1 and not questState.BoltStop do
+                                    punchCloud(cloud)
+                                    task.wait(0.35)
+                                end
+                                break
+                            end
+                            task.wait(0.2)
                         end
-                        -- bay vòng quanh Skylands phía dưới để mây tải ra
-                        local ang = nothing * 0.9
-                        questState.GoTo(Vector3.new(-4900 + math.cos(ang) * 700, 760, -700 + math.sin(ang) * 700), "Skylands")
+                        questState.BoltPos = nil
+                        cloudCache.tried[cloud] = os.clock() + 60
                     else
-                        local root = hrp()
-                        questState.GoTo(cloud.Position + Vector3.new(0, 2, 7), "Storm Cloud")
-                        cloudCache.tried[cloud] = true
-                        for _ = 1, 20 do
-                            if bolts() > 0 or not cloud.Parent or not root then break end
-                            questState.BoltPos = cloud.Position + Vector3.new(0, 2, 7) -- giữ nhân vật sát mây, farm không kéo đi
-                            pcall(function()
-                                local tool = equipWeapon(getgenv().NghungConfig.WeaponType)
-                                if tool then
-                                    tool:Activate()
-                                    local click = tool:FindFirstChild("LeftClickRemote")
-                                    if click then click:FireServer((cloud.Position - root.Position).Unit, 1) end
-                                end
-                                if firetouchinterest then
-                                    firetouchinterest(root, cloud, 0)
-                                    firetouchinterest(root, cloud, 1)
-                                end
-                            end)
-                            task.wait(0.35)
+                        -- vừa bay vừa dò, thấy mây đen là rẽ vào ngay
+                        local p = points[idx]
+                        local r = hrp()
+                        if r and (r.Position - p).Magnitude < 35 then
+                            idx = idx % #points + 1
+                            if idx == 1 then points = lowerSkyRoute(dock) end
+                        else
+                            questState.Tp = { name = "Lower Skylands", pos = p }
                         end
                     end
                     task.wait(0.3)
                 end
+                questState.Tp, questState.BoltPos = nil, nil
             end
             if bolts() >= 1 then
                 notifyBanner("Electric", L("Đã có Lightning Bolt, đưa cho Mad Scientist", "Got the Lightning Bolt, giving it to Mad Scientist"), Accent, 4)
@@ -9807,4 +10065,4 @@ task.delay(0.6, function()
     notifyBanner(T("loaded_title"), T("loaded_body", player.Name), Accent, 3.5)
 end)
 
-print("[Banana Otter by Nghung Dev - v1.0.6 [Premium]] loaded")
+print("[Banana Otter by Nghung Dev - v1.0.8 [Premium]] loaded")
