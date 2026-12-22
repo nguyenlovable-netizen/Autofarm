@@ -3131,6 +3131,7 @@ getgenv().NghungConfig = {
     FixLag = false,
     FixLagHard = false,
     WalkSpeed = 16,
+    JumpBoost = 0,
 }
 
 local SaveFile = "BananaOtter_Config_v1.json"
@@ -3139,7 +3140,7 @@ local SAVE_KEYS = {
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
     "AttackSpeed", "AutoChest", "HeightV2", "UiSize", "TweenSpeed",
-    "PlayerESP", "IslandESP", "ChestESP", "EspRange", "EspInterval", "FixLag", "FixLagHard", "WalkSpeed"
+    "PlayerESP", "IslandESP", "ChestESP", "EspRange", "EspInterval", "FixLag", "FixLagHard", "WalkSpeed", "JumpBoost"
 }
 
 local function loadSavedConfig()
@@ -3217,7 +3218,7 @@ local I18N = {
         combat_fast = "Đánh nhanh", combat_reach = "Tầm đánh", combat_height = "Độ cao khi farm",
         stats_auto = "Tự cộng điểm", stats_priority = "Ưu tiên cộng",
         stat_Melee = "Cận chiến", stat_Defense = "Phòng thủ", stat_Sword = "Kiếm", stat_Gun = "Súng", ["stat_Demon Fruit"] = "Trái ác quỷ",
-        set_lang = "Ngôn ngữ", set_flyspeed = "Tốc độ bay", set_runspeed = "Tốc độ chạy", hdr_run = "— TỐC ĐỘ CHẠY —", hdr_farm = "— FARM CẤP —", hdr_stats = "— TỰ CỘNG ĐIỂM —", hdr_weapon = "— VŨ KHÍ & ĐÁNH —", hdr_fly = "— TỐC ĐỘ BAY —", hdr_tp = "— DỊCH CHUYỂN —", hdr_fruit_find = "— TÌM & NHẶT TRÁI —", hdr_fruit_roll = "— QUAY TRÁI NGẪU NHIÊN —", set_uisize = "Cỡ bảng menu", ui_size_1 = "Nhỏ", ui_size_2 = "Vừa", ui_size_3 = "Lớn", set_notify = "Thông báo", set_version = "Phiên bản", set_author = "Tác giả", set_unload = "Tắt script",
+        set_lang = "Ngôn ngữ", set_flyspeed = "Tốc độ bay", set_runspeed = "Tốc độ chạy", set_jump = "Nhảy cao", hdr_run = "— TỐC ĐỘ CHẠY —", hdr_farm = "— FARM CẤP —", hdr_stats = "— TỰ CỘNG ĐIỂM —", hdr_weapon = "— VŨ KHÍ & ĐÁNH —", hdr_fly = "— TỐC ĐỘ BAY —", hdr_tp = "— DỊCH CHUYỂN —", hdr_fruit_find = "— TÌM & NHẶT TRÁI —", hdr_fruit_roll = "— QUAY TRÁI NGẪU NHIÊN —", set_uisize = "Cỡ bảng menu", ui_size_1 = "Nhỏ", ui_size_2 = "Vừa", ui_size_3 = "Lớn", set_notify = "Thông báo", set_version = "Phiên bản", set_author = "Tác giả", set_unload = "Tắt script",
         lang_changed = "Đã chuyển sang Tiếng Việt.", notify_on = "Đã bật thông báo.", notify_off = "Đã tắt thông báo.",
         status_ready = "  Sẵn sàng",
         farm_on = "Đã bật farm cấp.", farm_off = "Đã tắt farm cấp.",
@@ -3254,7 +3255,7 @@ local I18N = {
         combat_fast = "Fast Attack", combat_reach = "Reach Radius", combat_height = "Farm Height",
         stats_auto = "Auto Stats", stats_priority = "Stat Priority",
         stat_Melee = "Melee", stat_Defense = "Defense", stat_Sword = "Sword", stat_Gun = "Gun", ["stat_Demon Fruit"] = "Demon Fruit",
-        set_lang = "Language", set_flyspeed = "Fly speed", set_runspeed = "Run speed", hdr_run = "— RUN SPEED —", hdr_farm = "— LEVEL FARM —", hdr_stats = "— AUTO STATS —", hdr_weapon = "— WEAPON & ATTACK —", hdr_fly = "— FLY SPEED —", hdr_tp = "— TELEPORT —", hdr_fruit_find = "— FIND & COLLECT —", hdr_fruit_roll = "— RANDOM FRUIT —", set_uisize = "Menu size", ui_size_1 = "Small", ui_size_2 = "Medium", ui_size_3 = "Large", set_notify = "Notifications", set_version = "Version", set_author = "Author", set_unload = "Unload Script",
+        set_lang = "Language", set_flyspeed = "Fly speed", set_runspeed = "Run speed", set_jump = "Jump power", hdr_run = "— RUN SPEED —", hdr_farm = "— LEVEL FARM —", hdr_stats = "— AUTO STATS —", hdr_weapon = "— WEAPON & ATTACK —", hdr_fly = "— FLY SPEED —", hdr_tp = "— TELEPORT —", hdr_fruit_find = "— FIND & COLLECT —", hdr_fruit_roll = "— RANDOM FRUIT —", set_uisize = "Menu size", ui_size_1 = "Small", ui_size_2 = "Medium", ui_size_3 = "Large", set_notify = "Notifications", set_version = "Version", set_author = "Author", set_unload = "Unload Script",
         lang_changed = "Switched to English.", notify_on = "Notifications on.", notify_off = "Notifications off.",
         status_ready = "  Ready",
         farm_on = "Level farming is on.", farm_off = "Level farming is off.",
@@ -5201,10 +5202,10 @@ function moveTo(targetPos, seaNum)
     local function buildPath(from, to)
         local hd = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude
         if hd < 60 then return { to } end
-        local cruise = math.max(from.Y, to.Y, 60)
+        -- bay chéo thẳng tới đích (ngắn nhất); chỉ nhấc cao ở đầu nào nằm sát mặt biển
         local path = {}
-        if from.Y < cruise - 3 then table.insert(path, Vector3.new(from.X, cruise, from.Z)) end
-        if to.Y < cruise - 3 then table.insert(path, Vector3.new(to.X, cruise, to.Z)) end
+        if from.Y < 40 then table.insert(path, Vector3.new(from.X, 60, from.Z)) end
+        if to.Y < 40 then table.insert(path, Vector3.new(to.X, 60, to.Z)) end
         table.insert(path, to)
         return path
     end
@@ -5665,7 +5666,7 @@ local function doFastAttack(mobList, primaryTarget, held)
     end)
 end
 
-questState.Version = "1.0.4"
+questState.Version = "1.0.6"
 
 local BUBBLE_BASE = 44
 local BUBBLE_BIG = 54
@@ -6106,25 +6107,56 @@ do
         getgenv().NghungConfig.WalkSpeed = val
         saveConfigNow()
     end, function(v) return v == 16 and L("16 (mặc định)", "16 (default)") or tostring(v) end)
+    local jumpOptions = { 0, 80, 120, 160, 220, 300 }
+    makeCycleBtn(questState.TpTab, "set_jump", jumpOptions, indexOf(jumpOptions, getgenv().NghungConfig.JumpBoost, 1), function(val)
+        getgenv().NghungConfig.JumpBoost = val
+        saveConfigNow()
+    end, function(v) return v == 0 and L("Mặc định", "Default") or tostring(v) end)
     if questState.RunConn then questState.RunConn:Disconnect() end
     if questState.RunConn2 then questState.RunConn2:Disconnect() end
     pcall(function() RunService:UnbindFromRenderStep("BO_RunSpeed") end)
-    local runApplied = false
-    local function applyRun()
+
+    -- chạy nhanh: tự đẩy nhân vật theo hướng đang đi (game có ghi đè WalkSpeed cũng vẫn nhanh)
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Exclude
+    rp.RespectCanCollide = true
+    questState.RunConn = RunService.Heartbeat:Connect(function(dt)
+        if unloaded then return end
         local ws = getgenv().NghungConfig.WalkSpeed
         local ch = player.Character
         local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-        if not hum then return end
-        if not ws or ws <= 16 then
-            if runApplied then runApplied = false hum.WalkSpeed = 16 end -- về mặc định một lần
-            return
-        end
-        runApplied = true
-        if hum.WalkSpeed ~= ws then hum.WalkSpeed = ws end
-    end
-    questState.RunConn = RunService.Heartbeat:Connect(applyRun)
-    questState.RunConn2 = RunService.Stepped:Connect(applyRun)
-    RunService:BindToRenderStep("BO_RunSpeed", Enum.RenderPriority.Last.Value + 1, applyRun)
+        local root = ch and ch:FindFirstChild("HumanoidRootPart")
+        if not ws or ws <= 16 or not hum or not root or hum.Health <= 0 or hum.Sit then return end
+        if currentTween or questState.Noclipped then return end -- đang bay / farm thì không đẩy
+        local dir = hum.MoveDirection
+        local extra = ws - hum.WalkSpeed
+        if extra <= 0 or dir.Magnitude < 0.1 then return end
+        local step = dir * extra * math.min(dt, 0.1)
+        rp.FilterDescendantsInstances = { ch }
+        if workspace:Raycast(root.Position, step + dir.Unit * 2, rp) then return end -- phía trước là tường
+        root.CFrame = root.CFrame + step
+    end)
+
+    -- nhảy cao: ngay khi nhân vật bắt đầu nhảy thì đẩy lên mạnh hơn
+    local hooked
+    questState.RunConn2 = RunService.Heartbeat:Connect(function()
+        local ch = player.Character
+        local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+        if not hum or hum == hooked then return end
+        hooked = hum
+        if questState.JumpConn then questState.JumpConn:Disconnect() end
+        questState.JumpConn = hum.StateChanged:Connect(function(_, new)
+            local power = getgenv().NghungConfig.JumpBoost or 0
+            if unloaded or power <= 0 or new ~= Enum.HumanoidStateType.Jumping or questState.Noclipped then return end
+            task.delay(0.05, function()
+                local root = ch:FindFirstChild("HumanoidRootPart")
+                if root then
+                    local v = root.AssemblyLinearVelocity
+                    root.AssemblyLinearVelocity = Vector3.new(v.X, power, v.Z)
+                end
+            end)
+        end)
+    end)
     questState.Header(questState.TpTab, "hdr_tp")
 end
 
@@ -9775,4 +9807,4 @@ task.delay(0.6, function()
     notifyBanner(T("loaded_title"), T("loaded_body", player.Name), Accent, 3.5)
 end)
 
-print("[Banana Otter by Nghung Dev - v1.0.4 [Premium]] loaded")
+print("[Banana Otter by Nghung Dev - v1.0.6 [Premium]] loaded")
