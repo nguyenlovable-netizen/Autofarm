@@ -341,14 +341,21 @@ do
         box.AnchorPoint = Vector2.new(1, 0.5)
         box.Position = UDim2.new(1, x, 0.5, 0)
         box.Size = UDim2.new(0, 20, 0, 20)
-        box.BackgroundColor3 = Color3.fromRGB(255, 205, 40)
+        box.BackgroundTransparency = 1
         box.BorderSizePixel = 0
         box.Parent = parent
         corner(box, 6)
-        local border = stroke(box, Color3.fromRGB(150, 150, 150), 1.5)
+        stroke(box, Color3.fromRGB(150, 150, 150), 1.5)
+        local fill = Instance.new("Frame")
+        fill.AnchorPoint = Vector2.new(0.5, 0.5)
+        fill.Position = UDim2.new(0.5, 0, 0.5, 0)
+        fill.Size = UDim2.new(1, -6, 1, -6)
+        fill.BackgroundColor3 = Color3.fromRGB(255, 205, 40)
+        fill.BorderSizePixel = 0
+        fill.Parent = box
+        corner(fill, 4)
         local function paint(on)
-            box.BackgroundTransparency = on and 0 or 1
-            border.Color = on and Color3.fromRGB(255, 205, 40) or Color3.fromRGB(150, 150, 150)
+            fill.Visible = on and true or false
         end
         paint(false)
         return paint
@@ -447,6 +454,7 @@ do
     -- Tiêu đề nhóm: chữ nhỏ vàng + đường kẻ mảnh
     function BO.section(parent, text)
         local f = Instance.new("Frame")
+        f.Name = "BO_Section"
         f.Size = UDim2.new(1, -4, 0, 24)
         f.BackgroundTransparency = 1
         f.BorderSizePixel = 0
@@ -530,17 +538,11 @@ do
         rule.BackgroundColor3 = C.Line
         rule.BorderSizePixel = 0
         rule.Parent = bar
-        local tab = Instance.new("Frame")
-        tab.Size = UDim2.new(0, 56, 0, 2)
-        tab.Position = UDim2.new(0, 14, 0, 0)
-        tab.BackgroundColor3 = C.Accent
-        tab.BorderSizePixel = 0
-        tab.Parent = bar
 
         local plate = Instance.new("Frame")
         plate.Size = UDim2.new(0, 30, 0, 30)
         plate.Position = UDim2.new(0, 12, 0.5, -14)
-        plate.BackgroundColor3 = C.Bg
+        plate.BackgroundTransparency = 1
         plate.BorderSizePixel = 0
         plate.Parent = bar
         corner(plate, 8)
@@ -695,11 +697,9 @@ do
         local plate = Instance.new("Frame")
         plate.Size = UDim2.new(0, 36, 0, 36)
         plate.Position = UDim2.new(0, 14, 0.5, -18)
-        plate.BackgroundColor3 = C.Bg
+        plate.BackgroundTransparency = 1
         plate.BorderSizePixel = 0
         plate.Parent = card
-        corner(plate, 8)
-        stroke(plate, C.Line, 1)
         local img = Instance.new("ImageLabel")
         img.AnchorPoint = Vector2.new(0.5, 0.5)
         img.Position = UDim2.new(0.5, 0, 0.5, 0)
@@ -2054,6 +2054,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         ToggleBubble.Size = UDim2.new(0, BUBBLE_BIG, 0, BUBBLE_BIG)
         ToggleBubble.Position = UDim2.new(0, 14 + BUBBLE_BASE / 2, 0.24, BUBBLE_BASE / 2)
         ToggleBubble.BackgroundColor3 = BO.C.Bg
+        ToggleBubble.BackgroundTransparency = 1
         ToggleBubble.Text = ""
         ToggleBubble.AutoButtonColor = false
         ToggleBubble.Active = true
@@ -2075,8 +2076,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         local function setBubbleOpen(isOpen)
             local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
             TweenService:Create(ToggleBubble, info, {
-                BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(226, 228, 233),
-                BackgroundTransparency = isOpen and 0 or 0.45,
+                BackgroundTransparency = 1,
             }):Play()
             TweenService:Create(bubbleLogo, info, {
                 Size = isOpen and UDim2.new(1, -8, 1, -8) or UDim2.new(1, -18, 1, -18),
@@ -5847,7 +5847,7 @@ ToggleBubble.AnchorPoint = Vector2.new(0.5, 0.5)
 ToggleBubble.Size = UDim2.new(0, BUBBLE_BIG, 0, BUBBLE_BIG)
 ToggleBubble.Position = UDim2.new(0, 14 + BUBBLE_BASE / 2, 0.24, BUBBLE_BASE / 2)
 ToggleBubble.BackgroundColor3 = BO.C.Bg
-ToggleBubble.BackgroundTransparency = 0
+ToggleBubble.BackgroundTransparency = 1
 ToggleBubble.Text = ""
 ToggleBubble.AutoButtonColor = false
 ToggleBubble.Active = true
@@ -5868,8 +5868,7 @@ bindLogo(bubbleLogo)
 local function setBubbleOpen(isOpen)
     local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
     TweenService:Create(ToggleBubble, info, {
-        BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(226, 228, 233),
-        BackgroundTransparency = isOpen and 0 or 0.45
+        BackgroundTransparency = 1
     }):Play()
     TweenService:Create(bubbleLogo, info, {
         Size = isOpen and UDim2.new(1, -8, 1, -8) or UDim2.new(1, -18, 1, -18)
@@ -5986,8 +5985,8 @@ Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
 Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
 Sidebar.ScrollBarThickness = 0
 Sidebar.ClipsDescendants = true
-Sidebar.Size = UDim2.new(0, 128, 1, -92)
-Sidebar.Position = UDim2.new(0, 10, 0, 52)
+Sidebar.Size = UDim2.new(0, 128, 1, -124)
+Sidebar.Position = UDim2.new(0, 10, 0, 84)
 Sidebar.BackgroundColor3 = BO.C.Panel
 Sidebar.BackgroundTransparency = 0.35
 Sidebar.BorderSizePixel = 0
@@ -6184,6 +6183,100 @@ questState.ShopTab = makeTab("Shop", "tab_shop")
 questState.ItemTab = makeTab("Items", "tab_item")
 if (getCurrentSea()) == 2 then questState.RaceTab = makeTab("Race", "tab_race") end
 local settingsTab = makeTab("Settings", "tab_settings")
+
+;(function() -- thanh tìm kiếm: lọc tab, nhóm mục và chức năng
+    local input = Instance.new("TextBox")
+    input.Size = UDim2.new(0, 128, 0, 26)
+    input.Position = UDim2.new(0, 10, 0, 52)
+    input.BackgroundColor3 = BO.C.Bg
+    input.BorderSizePixel = 0
+    input.ClearTextOnFocus = false
+    input.Text = ""
+    input.TextColor3 = TextMain
+    input.PlaceholderColor3 = TextSub
+    input.Font = Enum.Font.Gotham
+    input.TextSize = 11
+    input.TextXAlignment = Enum.TextXAlignment.Left
+    input.ClipsDescendants = true
+    input.Parent = Main
+    BO.corner(input, 10)
+    BO.stroke(input, BO.C.Line, 1)
+    Instance.new("UIPadding", input).PaddingLeft = UDim.new(0, 10)
+    onLang(function() input.PlaceholderText = L("Tìm kiếm...", "Search...") end)
+
+    local accents = {
+        a = "àáảãạăằắẳẵặâầấẩẫậÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬ", e = "èéẻẽẹêềếểễệÈÉẺẼẸÊỀẾỂỄỆ", i = "ìíỉĩịÌÍỈĨỊ",
+        o = "òóỏõọôồốổỗộơờớởỡợÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢ", u = "ùúủũụưừứửữựÙÚỦŨỤƯỪỨỬỮỰ", y = "ỳýỷỹỵỲÝỶỸỴ", d = "đĐ",
+    }
+    local plain = {}
+    for base, list in pairs(accents) do
+        for ch in list:gmatch(utf8.charpattern) do plain[ch] = base end
+    end
+    local function norm(t)
+        return (string.lower((tostring(t):gsub(utf8.charpattern, function(c) return plain[c] end))))
+    end
+    local function textOf(obj)
+        local t = {}
+        local function add(o)
+            if o:IsA("TextLabel") or o:IsA("TextButton") then t[#t + 1] = o.Text end
+        end
+        add(obj)
+        for _, d in ipairs(obj:GetDescendants()) do add(d) end
+        local extra = questState.DropText and questState.DropText[obj]
+        if extra then
+            local ok, more = pcall(extra)
+            if ok then t[#t + 1] = more end
+        end
+        return norm(table.concat(t, " "))
+    end
+
+    local saved = {} -- trạng thái ẩn/hiện trước khi tìm
+    local function apply()
+        for obj, vis in pairs(saved) do obj.Visible = vis end
+        saved = {}
+        local q = norm(input.Text)
+        if q == "" then
+            for _, b in pairs(tabBtns) do b.Visible = true end
+            return
+        end
+        local found, current = {}, nil
+        for name, page in pairs(pages) do
+            local tabHit = string.find(norm(tabBtns[name].Text), q, 1, true) ~= nil
+            local any, section, sectionHit = tabHit, nil, false
+            for _, obj in ipairs(page:GetChildren()) do
+                if obj:IsA("GuiObject") then
+                    saved[obj] = obj.Visible
+                    local hit = obj.Visible and string.find(textOf(obj), q, 1, true) ~= nil
+                    if obj.Name == "BO_Section" then
+                        section, sectionHit = obj, hit
+                        obj.Visible = saved[obj] and (tabHit or hit)
+                        any = any or hit
+                    else
+                        local show = saved[obj] and (tabHit or sectionHit or hit)
+                        obj.Visible = show
+                        if show then
+                            any = true
+                            if section then section.Visible = saved[section] end
+                        end
+                    end
+                end
+            end
+            tabBtns[name].Visible = any
+            found[name] = any
+            if page.Visible then current = name end
+        end
+        if current and not found[current] then
+            for _, b in ipairs(Sidebar:GetChildren()) do
+                if b:IsA("TextButton") and b.Visible then
+                    for name, btn in pairs(tabBtns) do
+                        if btn == b then questState.SelectTab(name) return end
+                    end
+                end
+            end
+        end
+    end
+    input:GetPropertyChangedSignal("Text"):Connect(apply)
+end)()
 local statsTab = farmTab -- "Chỉ số" gộp vào Farm cho gọn
 
 -- tiêu đề nhóm trong tab
@@ -7227,6 +7320,12 @@ do
         layout.Padding = UDim.new(0, 4)
         layout.SortOrder = Enum.SortOrder.LayoutOrder
         local head, open, items = button(box, ""), false, {}
+        questState.DropText = questState.DropText or {}
+        questState.DropText[box] = function()
+            local t = {}
+            for _, e in ipairs(entries()) do t[#t + 1] = e[1] end
+            return table.concat(t, " ")
+        end
         local function paintHead()
             head.Text = (type(title) == "function" and title() or title) .. (open and "  ▲" or "  ▼")
         end
@@ -7320,6 +7419,7 @@ do
                 BuyDragonTalon = Vector3.new(5749, 611, -276), BuySanguineArt = Vector3.new(-16547, 55, -173) },
     }
     function questState.BuyStyle(remote, ...)
+        questState.NpcSeen = nil
         local args = table.pack(remote, ...)
         local commF = getCommF()
         if not commF then return nil end
@@ -7360,11 +7460,31 @@ do
                 pos, npcName = questState.FindNpc(NPC_FOR[remote])
             end
         end
+        questState.NpcSeen = pos ~= nil
         if pos and questState.GoTo(pos, npcName) then
             task.wait(0.8)
             res = invoke()
         end
         return res
+    end
+    -- lý do mua võ thất bại, tính theo đúng võ đang mua
+    function questState.BuyFail(style, beli, frag, need)
+        local d = player:FindFirstChild("Data")
+        local function have(n) local v = d and d:FindFirstChild(n) return v and tonumber(v.Value) end
+        local miss = {}
+        local b, f = have("Beli"), have("Fragments")
+        if b and (beli or 0) > b then miss[#miss + 1] = L("Thiếu Beli: ", "Beli: ") .. math.floor(b) .. "/" .. beli end
+        if f and (frag or 0) > f then miss[#miss + 1] = L("Thiếu Fragment: ", "Fragments: ") .. math.floor(f) .. "/" .. frag end
+        if #miss > 0 then return style .. "\n" .. table.concat(miss, "\n") end
+        local text
+        if questState.NpcSeen == false then
+            text = L("Chưa mua được " .. style .. ": không tìm thấy thầy dạy võ này quanh đây",
+                "Couldn't buy " .. style .. ": its teacher was not found nearby")
+        else
+            text = L("Chưa mua được " .. style .. ": thầy dạy từ chối", "Couldn't buy " .. style .. ": the teacher refused")
+        end
+        if need and need ~= "" then text = text .. "\n" .. L("Võ này cần: ", "This style needs: ") .. need end
+        return text
     end
     local OWN_TOOL = {
         BuyBlackLeg = "Black Leg", BuyElectro = "Electro", BuyFishmanKarate = "Water Kung Fu",
@@ -7431,13 +7551,14 @@ do
             elseif not ok then
                 msg = L("Lỗi gọi server", "Server call failed")
             elseif res == nil or res == 0 or res == false then
-                msg = L("Chưa mua được (máy chủ: " .. tostring(res) .. "). Kiểm tra: đủ Beli/Fragment, đúng sea, đủ điều kiện võ", "Couldn't buy it (server: " .. tostring(res) .. "). Check: enough Beli/Fragments, correct sea, style requirements met")
+                msg = NPC_FOR[remote] and questState.BuyFail(owned or label, beli, frag)
+                    or L("Máy chủ từ chối bán món này", "The server refused to sell this item")
             else
                 msg = L("Máy chủ: ", "Server: ") .. tostring(res)
             end
             b.Text = label
             if not hasTool(owned) and (not ok or res == nil or res == 0 or res == false) then
-                notifyBanner(L("Cửa hàng", "Shop"), label .. " → " .. msg, Color3.fromRGB(255, 112, 125), 6)
+                notifyBanner(L("Cửa hàng", "Shop"), msg, Color3.fromRGB(255, 112, 125), 6)
             end
         end }
     end
@@ -8129,7 +8250,7 @@ do
                         task.wait(1.5)
                         if not findTool(need[1]) then
                             farmOn(false)
-                            return (L("Không mua được %s (máy chủ: %s). Võ này mua ở sea khác hoặc thiếu điều kiện", "Couldn't buy %s (server: %s). This style is sold in another sea or its requirements are not met")):format(need[1], tostring(res))
+                            return questState.BuyFail(need[1], price, fr)
                         end
                     else
                         local lv = tool:FindFirstChild("Level")
@@ -8226,7 +8347,11 @@ do
             local res = questState.BuyStyle(st.remote)
             task.wait(1.5)
             if findTool(st.name) then return L("Đã mua " .. st.name, "Bought " .. st.name) end
-            return (L("Chưa mua được %s (máy chủ: %s). Kiểm tra chìa khoá boss và điều kiện võ", "Couldn't buy %s (server: %s). Check the boss keys and style requirements")):format(st.name, tostring(res))
+            local req = {}
+            for _, need in ipairs(st.need) do req[#req + 1] = need[1] .. " " .. need[3] .. L(" thông thạo", " mastery") end
+            for name in pairs(st.keys or {}) do req[#req + 1] = name end
+            for name, count in pairs(st.mats or {}) do req[#req + 1] = count .. " " .. name end
+            return questState.BuyFail(st.name, st.beli, st.frag, table.concat(req, ", "))
         end, { [st.sea] = true })
     end
 
