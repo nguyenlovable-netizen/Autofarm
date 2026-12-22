@@ -8767,7 +8767,8 @@ do
                     n += 1
                 end
             end
-            task.wait(1.2)
+            if n == 0 then break end -- NPC không có gì để bấm: đi luôn
+            task.wait(0.5)
         end
         if n == 0 and not HQ["Dumped" .. npc.Name] then
             HQ["Dumped" .. npc.Name] = true
@@ -8847,7 +8848,7 @@ do
             if not goTo(e.pos + Vector3.new(0, 3, 0), e.label) then return false end
         end
         fired[d] = os.clock()
-        HQ.GraceUntil = os.clock() + 15 -- vừa bấm/triệu hồi: đứng chờ boss xuất hiện, đừng bay đi ngay
+        HQ.GraceUntil = os.clock() + 3 -- vừa bấm/triệu hồi: đứng chờ boss xuất hiện, đừng bay đi ngay
         if e.cn == "ProximityPrompt" then
             for _ = 1, 2 do
                 firePrompt(d)
@@ -9394,6 +9395,239 @@ do
         return true
     end
 
+    ------------------------------------------------------------------ DESERT: cứu Hasan · 8 bia đá · xương rồng
+    local function free() return active() and HQ.Chain and not HQ.Picked end
+
+    local function partIn(o)
+        if o:IsA("BasePart") then return o end
+        if o:IsA("Model") then return o.PrimaryPart or o:FindFirstChildWhichIsA("BasePart", true) end
+        return nil
+    end
+
+    -- vật thể quanh một điểm thoả điều kiện (bỏ người chơi / quái / NPC)
+    local function around(center, radius, pred)
+        local out = {}
+        local skip = { workspace:FindFirstChild("Characters"), workspace:FindFirstChild("Enemies"), workspace:FindFirstChild("NPCs") }
+        for _, o in ipairs(workspace:GetDescendants()) do
+            if o:IsA("BasePart") or o:IsA("Model") then
+                local part = partIn(o)
+                if part and (part.Position - center).Magnitude <= radius then
+                    local bad = false
+                    for _, f in pairs(skip) do
+                        if o:IsDescendantOf(f) then bad = true break end
+                    end
+                    if not bad and pred(o, part, lower(o.Name)) then out[#out + 1] = { obj = o, part = part, pos = part.Position } end
+                end
+            end
+        end
+        return out
+    end
+
+    local function has(n, words)
+        for _, w in ipairs(words) do
+            if string.find(n, w, 1, true) then return true end
+        end
+        return false
+    end
+
+    -- bia đá đen có hoa văn xanh: nhận theo tên, không được thì theo màu; phải đứng thành cụm ≥ 6
+    local function findTablets(center)
+        local function cluster(list)
+            local kept = {}
+            for _, e in ipairs(list) do
+                local dup = false
+                for _, k in ipairs(kept) do
+                    if (k.pos - e.pos).Magnitude < 9 then dup = true break end
+                end
+                if not dup then kept[#kept + 1] = e end
+            end
+            local best = {}
+            for _, a in ipairs(kept) do
+                local group = {}
+                for _, b in ipairs(kept) do
+                    if (a.pos - b.pos).Magnitude < 110 then group[#group + 1] = b end
+                end
+                if #group > #best then best = group end
+            end
+            return (#best >= 6 and #best <= 16) and best or {}
+        end
+        local list = cluster(around(center, 900, function(_, _, n)
+            return has(n, { "rune", "monolith", "tablet", "obelisk" })
+        end))
+        if #list > 0 then return list end
+        local function cyan(c) return c.B > 0.6 and c.G > 0.6 and c.R < 0.5 end
+        local function dark(c) return c.R < 0.3 and c.G < 0.3 and c.B < 0.35 end
+        return cluster(around(center, 900, function(o, part)
+            if o ~= part or not dark(part.Color) or math.max(part.Size.X, part.Size.Y, part.Size.Z) < 5 then return false end
+            if part:FindFirstChildWhichIsA("Decal") or part:FindFirstChildWhichIsA("SurfaceGui") then return true end
+            local m = part.Parent
+            if m and m:IsA("Model") then
+                for _, d in ipairs(m:GetChildren()) do
+                    if d:IsA("BasePart") and cyan(d.Color) then return true end
+                end
+            end
+            return false
+        end))
+    end
+
+    -- đứng sát vật, quay mặt vào rồi đấm thường
+    local function hit(e, times, from)
+        if not e.part.Parent then return end
+        local out = from and Vector3.new(from.X - e.pos.X, 0, from.Z - e.pos.Z) or Vector3.new(1, 0, 0)
+        out = out.Magnitude > 1 and out.Unit or Vector3.new(1, 0, 0)
+        local stand = e.pos + out * (math.min(e.part.Size.X, e.part.Size.Z) / 2 + 3)
+        questState.WaterOk = os.clock() + 8 -- sa mạc thấp: cho phép đứng dưới mức 12
+        if not goTo(stand, "Desert") then return end
+        for _ = 1, times do
+            if not free() or not e.part.Parent then break end
+            local r = hrp()
+            if not r then break end
+            r.CFrame = CFrame.lookAt(stand, Vector3.new(e.pos.X, stand.Y, e.pos.Z))
+            questState.Pin(stand, 2)
+            questState.WaterOk = os.clock() + 4
+            punchCloud(e.part)
+            task.wait(0.35)
+        end
+    end
+
+    local YES = { "help", "accept", "sure", "i'll", "giúp", "đồng ý", "chấp nhận", "được thôi", "nhận" }
+    local function chat(patterns)
+        local npc = findNpcModel(patterns)
+        local r = npc and (npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart)
+        if not r then return false end
+        questState.WaterOk = os.clock() + 8
+        if not goTo(r.Position + Vector3.new(0, 3, 4), npc.Name) then return false end
+        for _ = 1, 3 do
+            if not free() then break end
+            talkTo(npc, 1)
+            if not clickOption(YES) then break end
+            task.wait(0.8)
+        end
+        return true
+    end
+
+    local function killSkeletons(center)
+        local quiet, t0 = os.clock(), os.clock()
+        while free() and os.clock() - t0 < 90 and os.clock() - quiet < 6 do
+            local folder, target = workspace:FindFirstChild("Enemies"), nil
+            for _, m in ipairs(folder and folder:GetChildren() or {}) do
+                local r = m:FindFirstChild("HumanoidRootPart")
+                if r and isRealAliveMob(m) and string.find(lower(m.Name), "skeleton", 1, true)
+                    and (r.Position - center).Magnitude < 150 then target = m break end
+            end
+            if target then
+                quiet = os.clock()
+                questState.WaterOk = os.clock() + 4
+                local pos = target.HumanoidRootPart.Position + Vector3.new(0, 6, 0)
+                questState.Tp = { name = target.Name, pos = pos, hq = true }
+                local me = hrp()
+                if me and (me.Position - pos).Magnitude < 15 then doFastAttack({ target }, target) end
+            end
+            task.wait(0.2)
+        end
+        if questState.Tp and questState.Tp.hq then questState.Tp = nil end
+    end
+
+    local function runDesert(center)
+        HQ.DesertDone = HQ.DesertDone or {}
+        local done = HQ.DesertDone
+
+        if not done.hasan and free() then -- 1) giẫm rương bạc trước Kim Tự Tháp → đánh xương → nói chuyện Hasan
+            status("Desert: cứu Hasan")
+            local chests = around(center, 900, function(_, _, n)
+                return string.find(n, "silver", 1, true) ~= nil and string.find(n, "chest", 1, true) ~= nil
+            end)
+            if chests[1] then
+                local c = chests[1]
+                questState.WaterOk = os.clock() + 8
+                if goTo(c.pos + Vector3.new(0, 3, 0), "Silver Chest") then
+                    local r = hrp()
+                    if r then
+                        r.CFrame = CFrame.new(c.pos + Vector3.new(0, 1.5, 0))
+                        if firetouchinterest then
+                            pcall(firetouchinterest, r, c.part, 0)
+                            pcall(firetouchinterest, r, c.part, 1)
+                        end
+                    end
+                    task.wait(2)
+                end
+            end
+            local npc = findNpcModel({ "hasan" })
+            local r = npc and (npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart)
+            if r then
+                questState.WaterOk = os.clock() + 8
+                if goTo(r.Position + Vector3.new(0, 5, 0), "Hasan") then
+                    killSkeletons(r.Position)
+                    if chat({ "hasan" }) then done.hasan = chat({ "desert merchant" }) end
+                end
+            end
+        end
+
+        if not done.runes and free() then -- 2) đấm sạch cát trên 8 bia đá → nhận thưởng ở Desert Adventurer
+            status("Desert: đấm 8 bia đá")
+            local tablets = findTablets(center)
+            if #tablets > 0 then
+                local mid = Vector3.zero
+                for _, e in ipairs(tablets) do mid += e.pos end
+                mid /= #tablets
+                for _, e in ipairs(tablets) do
+                    if not free() then break end
+                    hit(e, 8, mid)
+                end
+                if free() then
+                    task.wait(8) -- chờ đoạn phim
+                    done.runes = chat({ "desert adventurer", "adventurer" })
+                end
+            else
+                notifyBanner("Desert", "Không tìm thấy 8 bia đá. Gửi file BananaOtter_HQ_dump.txt để mình chỉnh.", Color3.fromRGB(255, 112, 125), 8)
+            end
+        end
+
+        if not done.cactus and free() then -- 3) xương rồng ra hoa: đấm lấy 10 cánh
+            local cacti = around(center, 700, function(o, _, n)
+                if not string.find(n, "cactus", 1, true) then return false end
+                for _, d in ipairs(o:GetDescendants()) do
+                    if has(lower(d.Name), { "flower", "bloom", "petal" }) then return true end
+                end
+                return false
+            end)
+            if #cacti > 0 then
+                status("Desert: xương rồng")
+                chat({ "desert merchant" })
+                for i = 1, math.min(#cacti, 14) do
+                    if not free() then break end
+                    hit(cacti[i], 4)
+                end
+                if free() then done.cactus = chat({ "desert merchant" }) end
+            end
+        end
+    end
+
+    -- ghi tên vật thể quanh đảo vào file (mỗi đảo 1 lần) để chỉnh đúng tên trong game
+    local dumped = {}
+    local function dumpArea(label)
+        if dumped[label] or not appendfile then return end
+        dumped[label] = true
+        pcall(function()
+            local r = hrp()
+            if not r then return end
+            local lines, seen = { "=== " .. label .. " ===" }, {}
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if #lines > 500 then break end
+                local part = (o:IsA("BasePart") or o:IsA("Model")) and partIn(o)
+                if part and (part.Position - r.Position).Magnitude < 300 then
+                    local key = o.ClassName .. " " .. o:GetFullName()
+                    if not seen[key] then
+                        seen[key] = true
+                        local p = part.Position
+                        lines[#lines + 1] = ("%s | %d,%d,%d"):format(key, p.X, p.Y, p.Z)
+                    end
+                end
+            end
+            appendfile("BananaOtter_HQ_dump.txt", table.concat(lines, "\n") .. "\n")
+        end)
+    end
+
     local function visitStop(stop, dwell)
         status(T("hid_st_go", stop.label))
         local npc, npos = nil, nil
@@ -9401,13 +9635,17 @@ do
         local target = npc and questState.NpcPos(npc) or islandPos(stop.islands, stop.sky)
         if not target then status(stop.label .. " ✗") return end
         if not goTo(target, stop.label) then return end
-        questState.Pin(target, 6)
+        questState.Pin(target, 2)
+        dumpArea(stop.label)
+        if stop.label == "Desert" then
+            local ok, err = pcall(runDesert, target)
+            if not ok then warn("[BananaOtter][Desert] " .. tostring(err)) end
+        end
         if #stop.npcs > 0 and active() and not HQ.Picked then
             local n2 = findNpcModel(stop.npcs)
             if n2 and talkTo(n2, 5) > 0 then -- 5 lần = fix thiếu level ẩn, làm luôn trong chuỗi
                 task.wait(0.6)
                 clickOption({ "rumor", "tin đồn" })
-                HQ.GraceUntil = os.clock() + 12
             end
         end
         local t0 = os.clock()
@@ -9493,7 +9731,7 @@ do
                 if HQ.Chain then
                     local idx = HQ.NextStop or nextStop() or 1
                     HQ.NextStop = nil
-                    visitStop(ROUTE[idx], 20)
+                    visitStop(ROUTE[idx], 3)
                     HQ.Visited = HQ.Visited or {}
                     HQ.Visited[idx] = true
                     local n = 0
