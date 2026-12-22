@@ -3786,7 +3786,13 @@ local function readQuestText(obj)
     if not obj or not obj.Parent or not obj:IsA("TextLabel") then return nil end
     local txt = obj.ContentText
     -- string.lower không hạ được chữ "Đ" nên so phần phía sau
-    if not (string.find(txt, "ánh bại", 1, true) or string.find(txt, "efeat", 1, true)) then return nil end
+    local inQuest, up = false, obj.Parent
+    while up and up ~= playerGui do
+        if string.find(string.lower(up.Name), "quest", 1, true) then inQuest = true break end
+        up = up.Parent
+    end
+    if not (inQuest or string.find(txt, "ánh bại", 1, true) or string.find(txt, "efeat", 1, true)
+        or string.find(txt, "iêu diệt", 1, true)) then return nil end
     local cur, req = string.match(txt, "(%d+)%s*/%s*(%d+)")
     if not cur then return nil end
     local node = obj
@@ -3926,9 +3932,10 @@ local FruitState = { Target = nil, StartedAt = 0, BestDist = math.huge, Progress
 local function isFruitObject(obj)
     if not obj or obj.Parent ~= workspace then return false end
     if not (obj:IsA("Tool") or obj:IsA("Model")) then return false end
-    if not string.find(string.lower(obj.Name), "fruit", 1, true) then return false end
+    -- trái thật: tên kết thúc bằng "Fruit" và có Handle (tượng trang trí "Fruit1" không tính)
+    if not string.match(string.lower(obj.Name), "fruit%s*$") then return false end
     if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then return false end
-    return obj:FindFirstChild("Handle") ~= nil or obj:FindFirstChildWhichIsA("BasePart") ~= nil
+    return obj:FindFirstChild("Handle") ~= nil
 end
 
 local function getFruitHandle(fruitObj)
@@ -4003,18 +4010,19 @@ local function collectFruit(fruitObj, seaNum)
         FruitState.StartedAt = now
         FruitState.BestDist = math.huge
         FruitState.ProgressAt = now
+        FruitState.LastPos = nil
         FruitState.Touches = 0
         FruitState.LastDist = math.huge
     end
 
     local dist = (root.Position - pos).Magnitude
     FruitState.LastDist = dist
-    if dist < FruitState.BestDist - 4 then
-        FruitState.BestDist = dist
+    if not FruitState.LastPos or (root.Position - FruitState.LastPos).Magnitude > 10 then
+        FruitState.LastPos = root.Position
         FruitState.ProgressAt = now
     end
 
-    if (now - FruitState.ProgressAt) > 8 or (now - FruitState.StartedAt) > 45 then
+    if (now - FruitState.ProgressAt) > 12 or (now - FruitState.StartedAt) > 240 then
         return "stuck"
     end
 
@@ -5002,7 +5010,7 @@ end
 -- ═══════════ CỔNG ĐẢO TRỜI (Sea 1): tự nhớ chỗ dịch chuyển lên / xuống ═══════════
 do
     local sea = (getCurrentSea())
-    local FILE = sea == 1 and "BananaOtter_SkyPortals.json" or ("BananaOtter_Portals_Sea" .. sea .. ".json")
+    local FILE = "BananaOtter_Portals2_Sea" .. sea .. ".json" -- file mới: bỏ các cổng ghi nhầm trước đây
     local Http = game:GetService("HttpService")
     local links, lastPos, lastChar = {}, nil, nil
 
@@ -5070,6 +5078,52 @@ do
         end)
     end
 
+    -- chưa biết cổng mà phải đổi tầng cao: thử chạm các cổng quanh đây (đi được thì tự nhớ)
+    local probe = { list = {}, at = -100, tried = {}, part = nil, since = nil }
+    local function isPortalName(n)
+        n = string.lower(n)
+        if string.find(n, "raid", 1, true) or string.find(n, "boat", 1, true) or string.find(n, "shop", 1, true) then return false end
+        return string.find(n, "portal", 1, true) or string.find(n, "entrance", 1, true) or string.find(n, "teleport", 1, true)
+    end
+    function questState.ProbePortal(myPos, targetPos)
+        if math.abs(targetPos.Y - myPos.Y) < 1500 then return nil end
+        local now = os.clock()
+        if now - probe.at > 10 then
+            probe.at, probe.list = now, {}
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if o:IsA("TouchTransmitter") then
+                    local part = o.Parent
+                    if part and part:IsA("BasePart")
+                        and (isPortalName(part.Name) or (part.Parent and isPortalName(part.Parent.Name))) then
+                        probe.list[#probe.list + 1] = part
+                    end
+                end
+            end
+        end
+        local part = probe.part
+        if not part or not part.Parent or (probe.tried[part] or 0) > now then
+            part, probe.since = nil, nil
+            local bd = 1500
+            for _, c in ipairs(probe.list) do
+                local d = (c.Position - myPos).Magnitude
+                if c.Parent and (probe.tried[c] or 0) < now and d < bd then part, bd = c, d end
+            end
+            probe.part = part
+        end
+        if not part then return nil end
+        if (myPos - part.Position).Magnitude < 12 then
+            probe.since = probe.since or now
+            local ch = player.Character
+            local r = ch and ch:FindFirstChild("HumanoidRootPart")
+            if r and firetouchinterest then
+                pcall(firetouchinterest, r, part, 0)
+                pcall(firetouchinterest, r, part, 1)
+            end
+            if now - probe.since > 3 then probe.tried[part] = now + 300 end
+        end
+        return part.Position
+    end
+
     -- trả về điểm cổng cần bay tới nếu đi qua cổng gần hơn bay thẳng
     function questState.SkyRoute(myPos, targetPos)
         local now = os.clock()
@@ -5080,7 +5134,7 @@ do
                 if cost < bestCost then best, bestCost = l, cost end
             end
         end
-        if not best then return nil end
+        if not best then return questState.ProbePortal(myPos, targetPos) end
         if (myPos - best.from).Magnitude < 12 then
             best.since = best.since or now
             if sea == 1 and now - best.since > 1.5 and best.to.Y > best.from.Y then breakPit() end
@@ -5095,7 +5149,7 @@ do
                 return nil
             end
             -- nhấp lên xuống để chạm vào cổng
-            return best.from + Vector3.new(0, (math.floor(now * 2) % 2 == 0) and 6 or -6, 0)
+            return best.from + Vector3.new(0, (math.floor(now * 2) % 2 == 0) and 4 or 0, 0)
         end
         best.since = nil
         return best.from
@@ -5133,6 +5187,12 @@ function moveTo(targetPos, seaNum)
         end
     end
 
+    -- không bao giờ đặt đích sát / dưới mặt biển (trừ thành phố dưới nước và lúc vào xoáy nước)
+    if targetPos.X < 50000 and targetPos.Y < 8 and os.clock() >= (questState.WaterOk or 0) then
+        targetPos = Vector3.new(targetPos.X, 8, targetPos.Z)
+    end
+    travel.hoverUntil = math.max(travel.hoverUntil or 0, os.clock() + 0.6)
+
     local dist = (root.Position - targetPos).Magnitude
     if dist < 4.5 then
         stopTween()
@@ -5151,7 +5211,7 @@ function moveTo(targetPos, seaNum)
     local function buildPath(from, to)
         local hd = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude
         if hd < 60 then return { to } end
-        local cruise = math.max(from.Y, to.Y, 30)
+        local cruise = math.max(from.Y, to.Y, 60)
         local path = {}
         if from.Y < cruise - 3 then table.insert(path, Vector3.new(from.X, cruise, from.Z)) end
         if to.Y < cruise - 3 then table.insert(path, Vector3.new(to.X, cruise, to.Z)) end
@@ -5362,7 +5422,8 @@ player.CharacterAdded:Connect(function()
 end)
 
 RunService.Stepped:Connect(function()
-    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.FindFruit or getgenv().NghungConfig.AutoChest or questState.Tp or questState.Hunting or currentTween ~= nil or os.clock() < (travel.hoverUntil or 0) then
+    if getgenv().NghungConfig.AutoFarm or getgenv().NghungConfig.AutoChest or questState.Tp or questState.Hunting or currentTween ~= nil or os.clock() < (travel.hoverUntil or 0) then
+        questState.Noclipped = true
         local char = player.Character
         if char then
             for _, part in ipairs(char:GetDescendants()) do
@@ -5375,8 +5436,25 @@ RunService.Stepped:Connect(function()
                 root.AssemblyLinearVelocity = Vector3.zero
             end
         end
+    elseif questState.Noclipped then
+        questState.Noclipped = false
+        local char = player.Character
+        for _, n in ipairs({ "HumanoidRootPart", "UpperTorso", "LowerTorso", "Torso", "Head" }) do
+            local part = char and char:FindFirstChild(n)
+            if part then part.CanCollide = true end
+        end
     end
 end)
+
+-- tắt chế độ nào: xoá sạch trạng thái bay / farm đang giữ
+function questState.Release()
+    stopTween()
+    travel.final, travel.hoverUntil = nil, 0
+    if questState.Tp and not questState.Tp.hq then questState.Tp = nil end
+    questState.Hunting, questState.Locked, questState.NeedSwitch = false, nil, false
+    questState.Assume, questState.AcceptTries, questState.NpcWaitSince = nil, 0, nil
+end
+
 
 local function isRealAliveMob(mob)
     if not mob or not mob.Parent then return false end
@@ -6009,13 +6087,11 @@ end
 questState.Header(farmTab, "hdr_farm")
 questState.FarmSet = makeToggle(farmTab, "farm_auto", getgenv().NghungConfig.AutoFarm, function(v)
     getgenv().NghungConfig.AutoFarm = v
-    if not v and not getgenv().NghungConfig.FindFruit then
-        holdPosition()
-    end
+    if not v then questState.Release() end
 end)
 makeToggle(farmTab, "farm_chest", getgenv().NghungConfig.AutoChest, function(v)
     getgenv().NghungConfig.AutoChest = v
-    if not v then holdPosition() end
+    if not v then questState.Release() end
 end)
 
 -- ═══ NHIỆM VỤ ẨN · giao diện (logic ở khối "HIDDEN QUEST" gần main loop) ═══
@@ -6477,9 +6553,7 @@ makeToggle(fruitTab, "fruit_find", getgenv().NghungConfig.FindFruit, function(v)
     getgenv().NghungConfig.FindFruit = v
     if not v then
         FruitState.Target = nil
-        if not getgenv().NghungConfig.AutoFarm then
-            holdPosition()
-        end
+        questState.Release()
     end
 end)
 makeToggle(fruitTab, "fruit_store", getgenv().NghungConfig.AutoStoreFruit, function(v)
@@ -6654,7 +6728,7 @@ do
     end
     stop.MouseButton1Click:Connect(function()
         questState.Tp = nil
-        holdPosition()
+        questState.Release()
     end)
     head.MouseButton1Click:Connect(function()
         open = not open
@@ -6738,7 +6812,7 @@ do
     auto.MouseButton1Click:Connect(function()
         questState.AutoBoss = not questState.AutoBoss
         paintAuto()
-        if not questState.AutoBoss then holdPosition() end
+        if not questState.AutoBoss then questState.Release() end
     end)
     drop(hunt, function() return T("hunt_server") end, function()
         local list = {}
@@ -6763,8 +6837,9 @@ do
     onLang(function() stopBtn.Text = T("hunt_stop") end)
     stopBtn.MouseButton1Click:Connect(function()
         questState.AutoBoss, questState.BossPick, questState.Material = false, nil, nil
+        questState.Nearest = nil
         paintAuto()
-        holdPosition()
+        questState.Release()
     end)
 
     local function pdata(name)
@@ -8138,6 +8213,13 @@ do
         for _, p in ipairs(seen[key]) do
             if (p - anchor).Magnitude < 2000 then addPoint(points, p) end
         end
+        if #points == 0 then -- toạ độ cũ lệch: lấy điểm sinh thật ở bất cứ đâu
+            for _, m in ipairs(origin and origin:FindFirstChild("EnemySpawns") and origin.EnemySpawns:GetChildren() or {}) do
+                if want[cname(m.Name)] and (m:IsA("BasePart") or m:IsA("Model")) then
+                    addPoint(points, m:IsA("BasePart") and m.Position or m:GetPivot().Position)
+                end
+            end
+        end
         local real = #points > 0
         if #points < 3 then -- ít điểm quá: thêm vòng 6 hướng cho phủ hết khu
             local center = points[1] or anchor
@@ -9504,6 +9586,8 @@ task.spawn(function()
             StatusBar.Text = T("farm_chest")
             chestStep(seaNum)
         elseif not getgenv().NghungConfig.AutoFarm then
+            stopTween()
+            questState.Hunting = false
             activeMobList = {}
             primaryMob = nil
             if getgenv().NghungConfig.FindFruit then
@@ -9585,6 +9669,12 @@ task.spawn(function()
                     questState.DoneSince = nil
                 end
 
+                if qStatus == "YES" then questState.AcceptTries, questState.Assume = 0, nil end
+                local a = questState.Assume
+                if needQuest and not questState.NeedSwitch and a and a.name == q.QuestName and os.clock() < a.untilT then
+                    needQuest = false -- đã gửi nhận nhiều lần nhưng không đọc được bảng: cứ đi đánh
+                end
+
                 if needQuest then
                     activeMobList = {}
                     primaryMob = nil
@@ -9622,6 +9712,11 @@ task.spawn(function()
                             questState.Geo.onAcceptTry(q, geo)
                             questState.NeedSwitch = false
                             questState.Locked = q
+                            questState.AcceptTries = (questState.AcceptTries or 0) + 1
+                            if questState.AcceptTries >= 3 then
+                                questState.AcceptTries = 0
+                                questState.Assume = { name = q.QuestName, untilT = os.clock() + 45 }
+                            end
                         end
                     end
                 else
@@ -9679,8 +9774,6 @@ task.spawn(function()
                         local patrolR, patrolH = 110, getgenv().NghungConfig.FarmHeight
                         if geoBad then
                             patrolR = 200
-                            local sp = questState.Geo.sweepPos(geo.npc, q.MobPos)
-                            if sp then centerPos, patrolR = sp, 150 end
                             stateTag = stateTag .. T("farm_fb_tag")
                         elseif geo.mobSrc == "static" and root and (root.Position - centerPos).Magnitude <= patrolR + 150 then
                             -- đã tới đúng chỗ toạ độ cứng mà 8 giây không thấy mob → coi như toạ độ lệch
@@ -9698,10 +9791,6 @@ task.spawn(function()
                             moveTo(bossRoot.Position + Vector3.new(0, patrolH, 0), seaNum)
                             StatusBar.Text = T("status_goto", q.Enemies[1], stateTag, fruitListText)
                         elseif root then
-                            -- không có điểm thật và toạ độ lệch: phủ quanh điểm đang dò
-                            if geoBad and not realPoints then
-                                points = questState.Coverage(q.Enemies, centerPos, coverKey .. "|sweep")
-                            end
                             local nextPos = questState.CoverNext(points, coverKey, root.Position, patrolH)
                             if not nextPos then
                                 holdPosition()
