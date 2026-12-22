@@ -2053,8 +2053,8 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         ToggleBubble.AnchorPoint = Vector2.new(0.5, 0.5)
         ToggleBubble.Size = UDim2.new(0, BUBBLE_BIG, 0, BUBBLE_BIG)
         ToggleBubble.Position = UDim2.new(0, 14 + BUBBLE_BASE / 2, 0.24, BUBBLE_BASE / 2)
-        ToggleBubble.BackgroundColor3 = BO.C.Bg
-        ToggleBubble.BackgroundTransparency = 1
+        ToggleBubble.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        ToggleBubble.BackgroundTransparency = 0.12
         ToggleBubble.Text = ""
         ToggleBubble.AutoButtonColor = false
         ToggleBubble.Active = true
@@ -2065,7 +2065,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
         local bubbleLogo = Instance.new("ImageLabel")
         bubbleLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-        bubbleLogo.Size = UDim2.new(1, -8, 1, -8)
+        bubbleLogo.Size = UDim2.new(1, -4, 1, -4)
         bubbleLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
         bubbleLogo.BackgroundTransparency = 1
         bubbleLogo.ScaleType = Enum.ScaleType.Fit
@@ -2076,10 +2076,11 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         local function setBubbleOpen(isOpen)
             local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
             TweenService:Create(ToggleBubble, info, {
-                BackgroundTransparency = 1,
+                BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 224),
+        BackgroundTransparency = isOpen and 0.12 or 0.5
             }):Play()
             TweenService:Create(bubbleLogo, info, {
-                Size = isOpen and UDim2.new(1, -8, 1, -8) or UDim2.new(1, -18, 1, -18),
+                Size = isOpen and UDim2.new(1, -4, 1, -4) or UDim2.new(1, -14, 1, -14),
             }):Play()
         end
 
@@ -2285,18 +2286,26 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             btn.TextTruncate = Enum.TextTruncate.AtEnd
             btn.LayoutOrder = #tabOrder + 1
             btn.Parent = TabList
-            BO.corner(btn, 6)
+            BO.corner(btn, 10)
             Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 13)
             onLang(function() btn.Text = txt(label) end)
 
             local mark = Instance.new("Frame")
-            mark.Size = UDim2.new(0, 3, 0, 14)
-            mark.Position = UDim2.new(0, -10, 0.5, -7)
-            mark.BackgroundColor3 = Accent
-            mark.BorderSizePixel = 0
+            mark.Size = UDim2.new(0, 12, 1, 0) -- chỉ hiện phần cong bên trái của viền
+            mark.Position = UDim2.new(0, -13, 0, 0)
+            mark.BackgroundTransparency = 1
+            mark.ClipsDescendants = true
             mark.Visible = false
             mark.Parent = btn
-            BO.corner(mark, 2)
+            do
+                local ring = Instance.new("Frame")
+                ring.Position = UDim2.new(0, 2, 0, 2)
+                ring.Size = UDim2.new(0, 100, 1, -4)
+                ring.BackgroundTransparency = 1
+                ring.Parent = mark
+                BO.corner(ring, 10)
+                BO.stroke(ring, Color3.fromRGB(255, 205, 40), 2)
+            end
             btn.MouseEnter:Connect(function()
                 if not mark.Visible then BO.tween(btn, 0.1, { BackgroundTransparency = 0.55 }) end
             end)
@@ -3352,7 +3361,7 @@ for k, v in pairs({
 
 for k, v in pairs({
     tab_farm = "Cày cấp", tab_combat = "Chiến đấu", tab_event = "Event", tab_hunt = "Săn boss", tab_tp = "Di chuyển",
-    tab_fruit = "Trái ác quỷ", tab_esp = "ESP", tab_shop = "Cửa hàng", tab_item = "Võ & Sea", tab_race = "Tộc", tab_settings = "Cài đặt",
+    tab_fruit = "Trái ác quỷ", tab_esp = "ESP", tab_shop = "Cửa hàng", tab_item = "Võ & Sea", tab_race = "Tộc", tab_raid = "Raid", tab_settings = "Cài đặt",
     farm_auto = "Tự động cày cấp", farm_on = "Đã bật cày cấp.", farm_off = "Đã tắt cày cấp.",
     combat_height = "Độ cao khi cày", combat_autoclick = "Tự bấm đánh (không cần bật cày)",
     hdr_farm = "CÀY CẤP", hdr_stats = "TỰ CỘNG ĐIỂM", hdr_weapon = "VŨ KHÍ & ĐÁNH", hdr_fly = "TỐC ĐỘ BAY",
@@ -3377,7 +3386,7 @@ for k, v in pairs({
 }) do I18N.vi[k] = v end
 for k, v in pairs({
     tab_farm = "Farm", tab_combat = "Combat", tab_event = "Event", tab_hunt = "Hunt", tab_tp = "Travel",
-    tab_fruit = "Fruit", tab_esp = "ESP", tab_shop = "Shop", tab_item = "Styles & Seas", tab_race = "Race", tab_settings = "Settings",
+    tab_fruit = "Fruit", tab_esp = "ESP", tab_shop = "Shop", tab_item = "Styles & Seas", tab_race = "Race", tab_raid = "Raid", tab_settings = "Settings",
     combat_autoclick = "Auto Click (no farm needed)",
     hdr_farm = "LEVEL FARM", hdr_stats = "AUTO STATS", hdr_weapon = "WEAPON & ATTACK", hdr_fly = "FLY SPEED",
     hdr_run = "RUN SPEED", hdr_tp = "TELEPORT", hdr_fruit_find = "FIND & COLLECT",
@@ -3864,7 +3873,9 @@ local function evaluateQuestComplete(expectedQuestName)
     end
 
     questState.HiddenSince = questState.HiddenSince or now
-    if (now - questState.HiddenSince) < 2 then
+    local left = questState.Cur and questState.Req and (questState.Req - questState.Cur)
+    local grace = (left and left <= 4) and 0.15 or 1
+    if (now - questState.HiddenSince) < grace then
         questState.Status = "UNKNOWN"
         return "UNKNOWN", false, questState.Cur, questState.Req
     end
@@ -5846,8 +5857,8 @@ local ToggleBubble = Instance.new("TextButton")
 ToggleBubble.AnchorPoint = Vector2.new(0.5, 0.5)
 ToggleBubble.Size = UDim2.new(0, BUBBLE_BIG, 0, BUBBLE_BIG)
 ToggleBubble.Position = UDim2.new(0, 14 + BUBBLE_BASE / 2, 0.24, BUBBLE_BASE / 2)
-ToggleBubble.BackgroundColor3 = BO.C.Bg
-ToggleBubble.BackgroundTransparency = 1
+ToggleBubble.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+ToggleBubble.BackgroundTransparency = 0.12
 ToggleBubble.Text = ""
 ToggleBubble.AutoButtonColor = false
 ToggleBubble.Active = true
@@ -5858,7 +5869,7 @@ BO.corner(ToggleBubble, 40)
 
 local bubbleLogo = Instance.new("ImageLabel")
 bubbleLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-bubbleLogo.Size = UDim2.new(1, -8, 1, -8)
+bubbleLogo.Size = UDim2.new(1, -4, 1, -4)
 bubbleLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
 bubbleLogo.BackgroundTransparency = 1
 bubbleLogo.ScaleType = Enum.ScaleType.Fit
@@ -5868,10 +5879,11 @@ bindLogo(bubbleLogo)
 local function setBubbleOpen(isOpen)
     local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
     TweenService:Create(ToggleBubble, info, {
-        BackgroundTransparency = 1
+        BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 224),
+        BackgroundTransparency = isOpen and 0.12 or 0.5
     }):Play()
     TweenService:Create(bubbleLogo, info, {
-        Size = isOpen and UDim2.new(1, -8, 1, -8) or UDim2.new(1, -18, 1, -18)
+        Size = isOpen and UDim2.new(1, -4, 1, -4) or UDim2.new(1, -14, 1, -14)
     }):Play()
 end
 
@@ -6044,6 +6056,7 @@ QuestBarFill.Parent = QuestBarBg
 local pages, tabBtns = {}, {}
 
 local function selectTab(name)
+    if questState.PopupClose then questState.PopupClose() end
     for n, p in pairs(pages) do p.Visible = (n == name) end
     for n, b in pairs(tabBtns) do
         local on = (n == name)
@@ -6052,6 +6065,89 @@ local function selectTab(name)
         BO.tween(b, 0.14, { BackgroundTransparency = on and 0 or 1, TextColor3 = on and TextMain or TextSub })
     end
 end
+-- Cửa sổ nổi chọn danh sách: cố định góc phải, mỗi lúc chỉ một danh sách
+;(function()
+    local pop = Instance.new("Frame")
+    pop.AnchorPoint = Vector2.new(1, 0)
+    pop.Position = UDim2.new(1, -8, 0, 56)
+    pop.Size = UDim2.new(0, 184, 0, 250)
+    pop.BackgroundColor3 = BO.C.Bg
+    pop.BorderSizePixel = 0
+    pop.Active = true
+    pop.Visible = false
+    pop.Parent = ScreenGui
+    BO.corner(pop, 14)
+    BO.stroke(pop, BO.C.Line, 1)
+    local title = BO.label(pop, "", 12, Enum.Font.GothamBold, TextMain)
+    title.Position = UDim2.new(0, 12, 0, 6)
+    title.Size = UDim2.new(1, -46, 0, 26)
+    title.TextTruncate = Enum.TextTruncate.AtEnd
+    local close = Instance.new("TextButton")
+    close.Position = UDim2.new(1, -32, 0, 6)
+    close.Size = UDim2.new(0, 26, 0, 26)
+    close.BackgroundTransparency = 1
+    close.Text = "✕"
+    close.TextColor3 = TextSub
+    close.Font = Enum.Font.GothamBold
+    close.TextSize = 13
+    close.Parent = pop
+    local list = Instance.new("ScrollingFrame")
+    list.Position = UDim2.new(0, 8, 0, 38)
+    list.Size = UDim2.new(1, -16, 1, -46)
+    list.BackgroundTransparency = 1
+    list.BorderSizePixel = 0
+    list.ScrollBarThickness = 3
+    list.CanvasSize = UDim2.new(0, 0, 0, 0)
+    list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    list.Parent = pop
+    local layout = Instance.new("UIListLayout", list)
+    layout.Padding = UDim.new(0, 4)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local current
+    local function hide()
+        current = nil
+        pop.Visible = false
+    end
+    local function fill(entries)
+        for _, c in ipairs(list:GetChildren()) do
+            if c:IsA("TextButton") then c:Destroy() end
+        end
+        for i, e in ipairs(entries()) do
+            local b = Instance.new("TextButton")
+            BO.listButton(b)
+            b.Text = e[1]
+            b.TextSize = 11
+            b.LayoutOrder = i
+            b.Parent = list
+            if e.chosen ~= nil then BO.jobMark(b)(e.chosen) end
+            b.MouseButton1Click:Connect(function()
+                if e.keep then
+                    e[2](b)
+                    if e.redraw then fill(entries) end
+                else
+                    hide()
+                    e[2](b)
+                end
+            end)
+        end
+    end
+    close.MouseButton1Click:Connect(hide)
+    -- bấm lại nút đang mở thì đóng; bấm nút khác thì thay danh sách
+    function questState.Popup(key, name, entries)
+        if current == key then return hide() end
+        current = key
+        title.Text = name
+        list.CanvasPosition = Vector2.new(0, 0)
+        fill(entries)
+        pop.Visible = true
+    end
+    questState.PopupClose = hide
+    Main:GetPropertyChangedSignal("Visible"):Connect(function()
+        if not Main.Visible then hide() end
+    end)
+end)()
+
 questState.SelectTab = selectTab
 
 local function makeTab(name, labelKey)
@@ -6085,17 +6181,25 @@ local function makeTab(name, labelKey)
     btn.TextXAlignment = Enum.TextXAlignment.Left
     btn.TextTruncate = Enum.TextTruncate.AtEnd
     btn.Parent = Sidebar
-    BO.corner(btn, 6)
+    BO.corner(btn, 10)
     Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 13)
     local mark = Instance.new("Frame")
     mark.Name = "Mark"
-    mark.Size = UDim2.new(0, 3, 0, 14)
-    mark.Position = UDim2.new(0, -10, 0.5, -7)
-    mark.BackgroundColor3 = Accent
-    mark.BorderSizePixel = 0
+    mark.Size = UDim2.new(0, 12, 1, 0) -- chỉ hiện phần cong bên trái của viền
+    mark.Position = UDim2.new(0, -13, 0, 0)
+    mark.BackgroundTransparency = 1
+    mark.ClipsDescendants = true
     mark.Visible = false
     mark.Parent = btn
-    BO.corner(mark, 2)
+    do
+        local ring = Instance.new("Frame")
+        ring.Position = UDim2.new(0, 2, 0, 2)
+        ring.Size = UDim2.new(0, 100, 1, -4)
+        ring.BackgroundTransparency = 1
+        ring.Parent = mark
+        BO.corner(ring, 10)
+        BO.stroke(ring, Color3.fromRGB(255, 205, 40), 2)
+    end
     onLang(function() btn.Text = T(labelKey) end)
 
     btn.MouseEnter:Connect(function()
@@ -6182,6 +6286,7 @@ questState.EspTab = makeTab("ESP", "tab_esp") -- lưu trong questState để kh�
 questState.ShopTab = makeTab("Shop", "tab_shop")
 questState.ItemTab = makeTab("Items", "tab_item")
 if (getCurrentSea()) == 2 then questState.RaceTab = makeTab("Race", "tab_race") end
+if (getCurrentSea()) >= 2 then questState.RaidTab = makeTab("Raid", "tab_raid") end
 local settingsTab = makeTab("Settings", "tab_settings")
 
 ;(function() -- thanh tìm kiếm: lọc tab, nhóm mục và chức năng
@@ -6357,35 +6462,20 @@ if (getCurrentSea()) == 1 then questState.Header(farmTab, "hdr_hidden") end
             { "Underwater City", "Cưỡi bong bóng" }, { "Underwater City", "Xoay pha lê", true }, { "Underwater City", "Fishman Lord thức tỉnh" },
             { "Fountain City", "Xoay ống nước", true }, { "Fountain City", "Cống ngầm" }, { "Fountain City", "Cyborg thức tỉnh" },
         }
-        local rows, open = {}, false
-        local head = BO.button(farmTab, "Nhiệm vụ đã làm / chưa làm  ▼", "accent", 34)
-        for _, item in ipairs(LIST) do
-            local title = item[2]
-            local row = BO.row(farmTab, 30, true)
-            row.Visible = false
-            rows[#rows + 1] = row
-            local lbl = BO.label(row, item[1] .. " · " .. title, 11, Enum.Font.Gotham, TextMain)
-            lbl.Size = UDim2.new(1, -96, 1, 0)
-            lbl.Position = UDim2.new(0, 10, 0, 0)
-            lbl.TextTruncate = Enum.TextTruncate.AtEnd
-            local mark = BO.label(row, "", 11, Enum.Font.GothamBold, TextMain, Enum.TextXAlignment.Right)
-            mark.Size = UDim2.new(0, 80, 1, 0)
-            mark.Position = UDim2.new(1, -90, 0, 0)
-            paints[title] = function()
-                local v = HQ.State[title]
-                mark.Text = v == 1 and "xong" or v == 2 and "đã thử" or item[3] and "tự làm" or "chưa"
-                mark.TextColor3 = v == 1 and Color3.fromRGB(190, 128, 0) or v == 2 and Color3.fromRGB(210, 90, 40)
-                    or Color3.fromRGB(150, 150, 150)
-            end
-            paints[title]()
-            row.MouseButton1Click:Connect(function() -- bấm: chưa → xong → chưa
-                HQ.Mark(title, not HQ.State[title] and 1 or nil)
-            end)
-        end
+        local head = BO.button(farmTab, "Nhiệm vụ đã làm / chưa làm  ›", "accent", 34)
         head.MouseButton1Click:Connect(function()
-            open = not open
-            head.Text = "Nhiệm vụ đã làm / chưa làm  " .. (open and "▲" or "▼")
-            for _, row in ipairs(rows) do row.Visible = open end
+            questState.Popup(head, "Nhiệm vụ Sea 1", function()
+                local out = {}
+                for _, item in ipairs(LIST) do
+                    local title = item[2]
+                    local v = HQ.State[title]
+                    local status = v == 1 and "xong" or v == 2 and "đã thử" or item[3] and "tự làm" or "chưa"
+                    out[#out + 1] = { item[1] .. " · " .. title .. " (" .. status .. ")", function()
+                        HQ.Mark(title, not HQ.State[title] and 1 or nil)
+                    end, chosen = v == 1, keep = true, redraw = true }
+                end
+                return out
+            end)
         end)
     end
     makeToggle(questState.TpTab, "tool_water", false, function(v) questState.WalkWater = v end)
@@ -7195,35 +7285,24 @@ local statOptions = { "Melee", "Defense", "Sword", "Gun", "Demon Fruit" }
 
 local function makeList(parent, titleKey, options, key, prefix)
     local cfg = getgenv().NghungConfig
-    local open, items = false, {}
-    local function button()
-        local b = Instance.new("TextButton")
-        BO.listButton(b)
-        b.Parent = parent
-        return b
-    end
-    local head = button()
+    local head = Instance.new("TextButton")
+    BO.listButton(head)
+    head.Parent = parent
     local function refresh()
-        head.Text = T(titleKey) .. T(prefix .. tostring(cfg[key])) .. (open and "  ▲" or "  ▼")
-        for i, b in ipairs(items) do
-            local chosen = cfg[key] == options[i]
-            b.Visible = open
-            b.Text = (chosen and "● " or "○ ") .. T(prefix .. tostring(options[i]))
-            b.TextColor3 = chosen and Accent or TextSub
-        end
-    end
-    for i, v in ipairs(options) do
-        items[i] = button()
-        items[i].MouseButton1Click:Connect(function()
-            cfg[key] = v
-            open = false
-            refresh()
-            saveConfigNow()
-        end)
+        head.Text = T(titleKey) .. T(prefix .. tostring(cfg[key])) .. "  ›"
     end
     head.MouseButton1Click:Connect(function()
-        open = not open
-        refresh()
+        questState.Popup(head, T(titleKey), function()
+            local out = {}
+            for _, v in ipairs(options) do
+                out[#out + 1] = { T(prefix .. tostring(v)), function()
+                    cfg[key] = v
+                    refresh()
+                    saveConfigNow()
+                end, chosen = cfg[key] == v }
+            end
+            return out
+        end)
     end)
     onLang(refresh)
 end
@@ -7247,7 +7326,6 @@ end)
 
 do
     local tab = questState.TpTab
-    local open, items = false, {}
     local function button()
         local b = Instance.new("TextButton")
         BO.listButton(b)
@@ -7255,48 +7333,34 @@ do
         return b
     end
     local stop, head = button(), button()
-    local function clear()
-        for _, b in ipairs(items) do b:Destroy() end
-        items = {}
-    end
     local function refresh()
         stop.Text = T("tp_stop")
-        head.Text = T("tp_pick") .. (open and "  ▲" or "  ▼")
+        head.Text = T("tp_pick") .. "  ›"
     end
     stop.MouseButton1Click:Connect(function()
         questState.Tp = nil
         questState.Release()
     end)
     head.MouseButton1Click:Connect(function()
-        open = not open
-        clear()
-        refresh()
-        if not open then return end
-        local origin = workspace:FindFirstChild("_WorldOrigin")
-        local folder = origin and origin:FindFirstChild("Locations")
-        local islands, seen = {}, {}
-        for _, isl in ipairs(folder and folder:GetChildren() or {}) do
-            if isl:IsA("BasePart") and isl.Name ~= "Sea" then
-                local label = questState.IslandName(isl, folder)
-                if not seen[label] then
-                    seen[label] = true
-                    table.insert(islands, { label, isl.Position })
+        questState.Popup(head, T("tp_pick"), function()
+            local origin = workspace:FindFirstChild("_WorldOrigin")
+            local folder = origin and origin:FindFirstChild("Locations")
+            local out, seen = {}, {}
+            for _, isl in ipairs(folder and folder:GetChildren() or {}) do
+                if isl:IsA("BasePart") and isl.Name ~= "Sea" then
+                    local label = questState.IslandName(isl, folder)
+                    if not seen[label] then
+                        seen[label] = true
+                        local pos = isl.Position
+                        out[#out + 1] = { label, function()
+                            questState.Tp = { name = label, pos = pos + Vector3.new(0, 60, 0) }
+                        end }
+                    end
                 end
             end
-        end
-        table.sort(islands, function(a, b) return a[1] < b[1] end)
-        for _, isl in ipairs(islands) do
-            local name, pos = isl[1], isl[2]
-            local b = button()
-            b.Text = name
-            b.MouseButton1Click:Connect(function()
-                questState.Tp = { name = name, pos = pos + Vector3.new(0, 60, 0) }
-                open = false
-                clear()
-                refresh()
-            end)
-            table.insert(items, b)
-        end
+            table.sort(out, function(a, b) return a[1] < b[1] end)
+            return out
+        end)
     end)
     onLang(refresh)
 end
@@ -7311,38 +7375,21 @@ do
     end
     -- danh sách xổ xuống; mỗi mục là { chữ, hàm khi bấm }
     local function drop(tab, title, entries)
-        local box = Instance.new("Frame")
-        box.Size = UDim2.new(1, -2, 0, 0)
-        box.AutomaticSize = Enum.AutomaticSize.Y
-        box.BackgroundTransparency = 1
-        box.Parent = tab
-        local layout = Instance.new("UIListLayout", box)
-        layout.Padding = UDim.new(0, 4)
-        layout.SortOrder = Enum.SortOrder.LayoutOrder
-        local head, open, items = button(box, ""), false, {}
+        local head = button(tab, "")
         questState.DropText = questState.DropText or {}
-        questState.DropText[box] = function()
+        questState.DropText[head] = function()
             local t = {}
             for _, e in ipairs(entries()) do t[#t + 1] = e[1] end
             return table.concat(t, " ")
         end
-        local function paintHead()
-            head.Text = (type(title) == "function" and title() or title) .. (open and "  ▲" or "  ▼")
-        end
-        onLang(paintHead)
+        local function name() return type(title) == "function" and title() or title end
+        onLang(function() head.Text = name() .. "  ›" end)
         head.MouseButton1Click:Connect(function()
-            open = not open
-            paintHead()
-            for _, b in ipairs(items) do b:Destroy() end
-            items = {}
-            if not open then return end
-            for i, e in ipairs(entries()) do
-                local b = button(box, e[1])
-                b.LayoutOrder = i
-                b.TextColor3 = TextSub
-                b.MouseButton1Click:Connect(function() e[2](b) end)
-                table.insert(items, b)
-            end
+            questState.Popup(head, name(), function()
+                local out = entries()
+                for _, e in ipairs(out) do e.keep = tab == questState.ShopTab end
+                return out
+            end)
         end)
     end
     local function sea() local n = getCurrentSea() return n end
@@ -8025,6 +8072,223 @@ do
         return false
     end, { [2] = true })
 
+    -- ───────── Raid (Sea 2, Sea 3) ─────────
+    if questState.RaidTab then
+        local tab = questState.RaidTab
+        local CHIPS = { "Flame", "Ice", "Quake", "Light", "Dark", "Spider", "Magma", "Buddha", "Sand", "Phoenix", "Dough" }
+        local cfg = getgenv().NghungConfig
+        cfg.RaidChip = cfg.RaidChip or "Flame"
+
+        local head, info
+        local note = ""
+        local function paintHead()
+            head.Text = L("Chip muốn mua: ", "Chip to buy: ") .. cfg.RaidChip .. "  ›"
+        end
+        local function show(vi, en)
+            note = L(vi, en)
+            info.Text = L("Trạng thái: ", "Status: ") .. note
+        end
+        head = btn(tab, "", function()
+            questState.Popup(head, L("Chọn chip", "Pick a chip"), function()
+                local out = {}
+                for _, name in ipairs(CHIPS) do
+                    out[#out + 1] = { name, function()
+                        cfg.RaidChip = name
+                        paintHead()
+                    end, chosen = cfg.RaidChip == name }
+                end
+                return out
+            end)
+        end)
+
+        local function inRaid()
+            local gui = player:FindFirstChild("PlayerGui")
+            local main = gui and gui:FindFirstChild("Main")
+            if not main then return false end
+            local timer = main:FindFirstChild("Timer")
+            if timer and timer.Visible then return true end
+            local top = main:FindFirstChild("TopHUDList")
+            local raid = top and top:FindFirstChild("RaidTimer")
+            return raid ~= nil and raid.Visible
+        end
+        local current -- đảo đang đánh (1..5), chỉ tăng trong một lượt raid
+        -- vị trí 5 đảo của đúng phòng raid mình đang đứng
+        local function islandSpots(ref)
+            local origin = workspace:FindFirstChild("_WorldOrigin")
+            local folder = origin and origin:FindFirstChild("Locations")
+            local spots, dist = {}, {}
+            for _, o in ipairs(folder and folder:GetChildren() or {}) do
+                local n = tonumber(string.match(o.Name, "^Island (%d)$"))
+                if n and o:IsA("BasePart") then
+                    local d = (o.Position - ref).Magnitude
+                    if d < 4500 and d < (dist[n] or math.huge) then spots[n], dist[n] = o.Position, d end
+                end
+            end
+            return spots
+        end
+        local function nearestSpot(spots, pos)
+            local best, dist = nil, math.huge
+            for n, p in pairs(spots) do
+                local d = (p - pos).Magnitude
+                if d < dist then best, dist = n, d end
+            end
+            return best, dist
+        end
+        local function isCasting(boss)
+            local hum = boss:FindFirstChildOfClass("Humanoid")
+            local animator = hum and hum:FindFirstChildOfClass("Animator")
+            for _, track in ipairs(animator and animator:GetPlayingAnimationTracks() or {}) do
+                if string.sub(track.Priority.Name, 1, 6) == "Action" then return true end
+            end
+            return false
+        end
+        local function fight(active)
+            local start = myRoot()
+            if not start then return end
+            local anchor = start.Position
+            local seen, since, lastMob = false, os.clock(), os.clock()
+            local dodgeUntil, dodgeFrom, rest, lastHealth = 0, nil, 0, nil
+            while active() and inRaid() and not unloaded do
+                local me = myRoot()
+                local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                if not me or not hum or hum.Health <= 0 then break end
+                local spots = islandSpots(anchor)
+                current = current or nearestSpot(spots, me.Position) or 1
+                if spots[current] then anchor = spots[current] end
+
+                -- quái ở đảo hiện tại hoặc đảo phía trước, bỏ qua đảo cũ
+                local mobs, ahead = {}, current
+                local folder = workspace:FindFirstChild("Enemies")
+                for _, m in ipairs(folder and folder:GetChildren() or {}) do
+                    local part, h = m:FindFirstChild("HumanoidRootPart"), m:FindFirstChildOfClass("Humanoid")
+                    if part and h and h.Health > 0 then
+                        local n, d = nearestSpot(spots, part.Position)
+                        if n and n >= current and d < 1500 then
+                            mobs[#mobs + 1] = { m = m, part = part, hum = h, n = n }
+                        end
+                    end
+                end
+                local target, best, boss = nil, math.huge, nil
+                if #mobs > 0 then
+                    ahead = math.huge
+                    for _, e in ipairs(mobs) do ahead = math.min(ahead, e.n) end
+                    if ahead > current then current, since = ahead, os.clock() end
+                    for _, e in ipairs(mobs) do
+                        if e.n == current then
+                            local d = (e.part.Position - me.Position).Magnitude
+                            if d < best then target, best = e, d end
+                            if string.find(e.m.Name, "Boss", 1, true)
+                                or (current == 5 and (not boss or e.hum.MaxHealth > boss.hum.MaxHealth)) then
+                                boss = e
+                            end
+                        end
+                    end
+                end
+
+                if target then
+                    seen, lastMob = true, os.clock()
+                    local now = os.clock()
+                    local hurt = lastHealth and (lastHealth - hum.Health) > hum.MaxHealth * 0.06
+                    if boss and now > rest and (hurt or isCasting(boss.m)) then
+                        dodgeFrom = dodgeFrom or now
+                        dodgeUntil = now + 0.8
+                        if now - dodgeFrom > 4 then dodgeUntil, rest, dodgeFrom = 0, now + 2, nil end
+                    elseif now > dodgeUntil then
+                        dodgeFrom = nil
+                    end
+                    if boss and now < dodgeUntil then
+                        questState.Tp = { name = "Dodge", pos = boss.part.Position + Vector3.new(0, 80, 0), hq = true }
+                        show("Đảo " .. current .. "/5 · đang né chiêu boss", "Island " .. current .. "/5 · dodging")
+                    else
+                        local aim = boss or target
+                        local at = aim.part.Position + Vector3.new(0, 15, 0)
+                        questState.Tp = { name = aim.m.Name, pos = at, hq = true }
+                        if (me.Position - at).Magnitude < 30 then doFastAttack({ aim.m }, aim.m) end
+                        show("Đảo " .. current .. "/5 · còn " .. #mobs .. " quái", "Island " .. current .. "/5 · " .. #mobs .. " enemies")
+                    end
+                else
+                    local cleared = (seen and os.clock() - lastMob > 2) or (not seen and os.clock() - since > 12)
+                    if cleared and current < 5 and spots[current + 1] then
+                        current, seen, since = current + 1, false, os.clock()
+                        anchor = spots[current]
+                    end
+                    if spots[current] then
+                        questState.Tp = { name = "Island " .. current, pos = spots[current] + Vector3.new(0, 60, 0), hq = true }
+                    end
+                    show("Đảo " .. current .. "/5 · chờ quái", "Island " .. current .. "/5 · waiting")
+                end
+                lastHealth = hum.Health
+                task.wait(0.15)
+            end
+            questState.Tp = nil
+            holdPosition()
+        end
+
+        job(tab, "raid", "Auto Raid", function()
+            local function active() return jobs.raid end
+            if cfg.AutoFarm then return L("Hãy tắt Tự động cày cấp trước khi bật Auto Raid", "Turn off Auto Farm first") end
+            if inRaid() then
+                fight(active)
+                show("Đã xong lượt raid", "Raid finished")
+                return false
+            end
+            current = nil -- ngoài raid: lượt sau bắt đầu lại
+            local chip = findTool("Special Microchip")
+            if not chip then
+                local lv = data("Level")
+                if lv < 1100 then
+                    return L("Thiếu cấp để tự mở Raid: " .. lv .. "/1100. Vẫn có thể vào Raid của người khác rồi bật Auto Raid",
+                        "Level " .. lv .. "/1100 to host. You can still join someone's raid and turn this on")
+                end
+                local advanced = cfg.RaidChip == "Phoenix" or cfg.RaidChip == "Dough"
+                if advanced and data("Fragments") < 1000 then
+                    return L("Thiếu Fragment: " .. data("Fragments") .. "/1000", "Fragments: " .. data("Fragments") .. "/1000")
+                end
+                show("Đang mua chip " .. cfg.RaidChip, "Buying " .. cfg.RaidChip .. " chip")
+                local res = call("RaidsNpc", "Select", cfg.RaidChip)
+                task.wait(1.5)
+                chip = findTool("Special Microchip")
+                if not chip then
+                    local why = type(res) == "string" and ("\n" .. res) or ""
+                    return L("Chưa mua được chip " .. cfg.RaidChip .. ". Cần 100.000 Beli hoặc cầm trái ác quỷ, và hết thời gian chờ 2 giờ",
+                        "Couldn't buy the chip. Needs 100,000 Beli or a fruit, and the 2 hour cooldown over") .. why
+                end
+            end
+            local sea = getCurrentSea()
+            local island = sea == 2 and "CircleIsland" or "Boat Castle"
+            local button = mapPart(island, "RaidSummon2", "Button", "Main")
+            if not button then
+                show("Đang bay tới phòng Raid", "Flying to the raid room")
+                local pos, name = questState.FindNpc({ "mysterious scientist" })
+                if pos then go(pos, name) end
+                task.wait(1)
+                button = mapPart(island, "RaidSummon2", "Button", "Main")
+            end
+            if not button then return L("Không tìm thấy nút mở Raid", "Raid button not found") end
+            if not jobs.raid then return false end
+            go(button.Position, "Raid")
+            local click = button:FindFirstChildOfClass("ClickDetector")
+            if not (click and fireclickdetector) then
+                return L("Máy của bạn không tự bấm nút được, hãy bấm nút mở Raid bằng tay", "Press the raid button by hand")
+            end
+            show("Đã bấm nút, chờ vào Raid", "Button pressed, waiting")
+            pcall(fireclickdetector, click)
+            local t = os.clock()
+            while jobs.raid and not inRaid() and os.clock() - t < 40 do task.wait(0.5) end
+            if jobs.raid and not inRaid() then
+                return L("Chưa vào được Raid: phòng đang có người khác dùng hoặc chip không hợp lệ",
+                    "Raid didn't start: the room may be in use")
+            end
+            fight(active)
+            return false
+        end)
+        info = btn(tab, "")
+        onLang(function()
+            paintHead()
+            info.Text = L("Trạng thái: ", "Status: ") .. (note ~= "" and note or L("chưa chạy", "idle"))
+        end)
+    end
+
     -- ───────── Race V2 / V3 (Sea 2) ─────────
     do
         local function goNpc(...)
@@ -8356,33 +8620,29 @@ do
     end
 
     -- Teleport NPC
-    local open, items = false, {}
     local head
     local function paintHead()
-        if head then head.Text = L("Dịch chuyển tới NPC", "Teleport to NPC") .. (open and "  ▲" or "  ▼") end
+        if head then head.Text = L("Dịch chuyển tới NPC", "Teleport to NPC") .. "  ›" end
     end
     head = btn(questState.TpTab, "", function()
-        open = not open
-        paintHead()
-        for _, b in ipairs(items) do b:Destroy() end
-        items = {}
-        if not open then return end
-        local found = {}
-        for _, place in ipairs({ workspace, ReplicatedStorage }) do
-            local folder = place:FindFirstChild("NPCs")
-            for _, npc in ipairs(folder and folder:GetChildren() or {}) do
-                local r = npc:FindFirstChild("HumanoidRootPart")
-                if r and not found[npc.Name] then found[npc.Name] = r.Position end
+        questState.Popup(head, L("Dịch chuyển tới NPC", "Teleport to NPC"), function()
+            local out, found = {}, {}
+            for _, place in ipairs({ workspace, ReplicatedStorage }) do
+                local folder = place:FindFirstChild("NPCs")
+                for _, npc in ipairs(folder and folder:GetChildren() or {}) do
+                    local r = npc:FindFirstChild("HumanoidRootPart")
+                    if r and not found[npc.Name] then
+                        found[npc.Name] = true
+                        local name, pos = npc.Name, r.Position
+                        out[#out + 1] = { name, function()
+                            questState.Tp = { name = name, pos = pos + Vector3.new(0, 4, 0) }
+                        end }
+                    end
+                end
             end
-        end
-        local names = {}
-        for name in pairs(found) do table.insert(names, name) end
-        table.sort(names)
-        for _, name in ipairs(names) do
-            table.insert(items, btn(questState.TpTab, name, function()
-                questState.Tp = { name = name, pos = found[name] + Vector3.new(0, 4, 0) }
-            end))
-        end
+            table.sort(out, function(a, b) return a[1] < b[1] end)
+            return out
+        end)
     end)
     onLang(paintHead)
 end
@@ -11143,7 +11403,7 @@ task.spawn(function()
                         holdPosition()
                         local commF = getCommF()
                         -- chờ server cập nhật vị trí, thử lại mỗi 3 giây tới khi bảng nhiệm vụ hiện
-                        if commF and os.clock() - questState.AcceptRequestedAt > 3 then
+                        if commF and (not questState.AwaitingAcceptConfirm or os.clock() - questState.AcceptRequestedAt > 3) then
                             task.wait(0.6)
                             if questState.NeedSwitch then
                                 pcall(function()
@@ -11165,6 +11425,12 @@ task.spawn(function()
                             end
                         end
                     end
+                elseif isDone and getgenv().NghungConfig.AutoAcceptQuest then
+                    activeMobList = {}
+                    primaryMob = nil
+                    farmCenter = nil
+                    StatusBar.Text = T("status_quest", level, q.QuestName, fruitListText)
+                    moveTo(geo.npc + Vector3.new(0, 4.5, 0), seaNum)
                 else
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
