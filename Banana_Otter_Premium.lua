@@ -4656,7 +4656,13 @@ do
             for name, list in pairs(quests) do
                 if type(list) == "table" then
                     for idx, info in pairs(list) do
-                        if type(info) == "table" and type(info.LevelReq) == "number" and info.LevelReq <= level
+                        local solo = type(info) == "table" and type(info.Task) == "table" -- nhiệm vụ boss (chỉ cần giết 1)
+                        if solo then
+                            for _, count in pairs(info.Task) do
+                                if count ~= 1 then solo = false break end
+                            end
+                        end
+                        if not solo and type(info) == "table" and type(info.LevelReq) == "number" and info.LevelReq <= level
                             and lvHas[info.LevelReq] and type(info.Task) == "table"
                             and (not bReq or info.LevelReq > bReq) then
                             bName, bIdx, bReq = name, idx, info.LevelReq
@@ -4948,7 +4954,8 @@ local function handleSpecialIslandTravel(targetPos, seaNum)
 end
 
 local PORTALS = {
-    [1] = { Vector3.new(4079, 6, -1815), Vector3.new(61163, 11, 1819) },
+    [1] = { Vector3.new(4079, 6, -1815), Vector3.new(61163, 11, 1819),
+            Vector3.new(-4607.8, 872.5, -1667.6), Vector3.new(-7894.6, 5547.1, -380.3) },
     [2] = { Vector3.new(-6508, 89, -132), Vector3.new(923, 126, 32852), Vector3.new(2284, 15, 905), Vector3.new(-288, 306, 598) },
     [3] = { Vector3.new(-12463, 375, -7549), Vector3.new(5749, 611, -276), Vector3.new(-5085, 316, -3156) },
 }
@@ -4994,7 +5001,8 @@ end
 
 -- ═══════════ CỔNG ĐẢO TRỜI (Sea 1): tự nhớ chỗ dịch chuyển lên / xuống ═══════════
 do
-    local FILE = "BananaOtter_SkyPortals.json"
+    local sea = (getCurrentSea())
+    local FILE = sea == 1 and "BananaOtter_SkyPortals.json" or ("BananaOtter_Portals_Sea" .. sea .. ".json")
     local Http = game:GetService("HttpService")
     local links, lastPos, lastChar = {}, nil, nil
 
@@ -5016,15 +5024,16 @@ do
         end)
     end
 
-    -- bị đưa đi xa theo chiều cao trong 1 khung hình = vừa đi qua cổng (bay thường không nhảy được như vậy)
+    -- bị đưa đi xa trong 1 khung hình = vừa đi qua cổng (bay thường không nhảy được như vậy)
     RunService.Heartbeat:Connect(function()
-        if game.PlaceId ~= 2753915549 then return end
         local ch = player.Character
         local r = ch and ch:FindFirstChild("HumanoidRootPart")
         local hum = ch and ch:FindFirstChildOfClass("Humanoid")
         if not r or not hum or hum.Health <= 0 then lastPos = nil return end
         local pos = r.Position
-        if ch == lastChar and lastPos and (pos - lastPos).Magnitude > 800 and math.abs(pos.Y - lastPos.Y) > 1000 then
+        local jump = (ch == lastChar and lastPos) and (pos - lastPos).Magnitude or 0
+        local byRemote = portalPending ~= nil or os.clock() - lastTeleportTry < 4 -- dịch chuyển bằng lệnh: không phải cổng chạm
+        if not byRemote and (jump > 1500 or (jump > 800 and math.abs(pos.Y - lastPos.Y) > 500)) then
             local found
             for _, l in ipairs(links) do
                 if (l.from - lastPos).Magnitude < 150 then found = l break end
@@ -5033,7 +5042,7 @@ do
                 found = {}
                 links[#links + 1] = found
             end
-            found.from, found.to, found.since, found.off = lastPos, pos, nil, nil
+            found.from, found.to, found.since, found.off, found.fails = lastPos, pos, nil, nil, 0
             travel.scale, travel.cool = 1, 0
             save()
         end
@@ -5074,9 +5083,15 @@ do
         if not best then return nil end
         if (myPos - best.from).Magnitude < 12 then
             best.since = best.since or now
-            if now - best.since > 1.5 and best.to.Y > best.from.Y then breakPit() end
+            if sea == 1 and now - best.since > 1.5 and best.to.Y > best.from.Y then breakPit() end
             if now - best.since > 15 then
                 best.off, best.since = now + 90, nil -- cổng không ăn: tạm bỏ, bay thường
+                best.fails = (best.fails or 0) + 1
+                if best.fails >= 3 then -- không phải cổng thật: xoá luôn
+                    local i = table.find(links, best)
+                    if i then table.remove(links, i) end
+                    save()
+                end
                 return nil
             end
             -- nhấp lên xuống để chạm vào cổng
@@ -5102,7 +5117,7 @@ function moveTo(targetPos, seaNum)
     end
     local skipPortal = inSpace and (os.clock() - travel.spaceSince) > 6
 
-    if seaNum == 1 then
+    if seaNum then
         local via = questState.SkyRoute(root.Position, targetPos)
         if via then targetPos, seaNum = via, nil end
     end
@@ -5527,6 +5542,45 @@ local function doFastAttack(mobList, primaryTarget, held)
             local hitPart = primaryTarget:FindFirstChild("Head") or primaryTarget:FindFirstChild("HumanoidRootPart")
             if shoot and hitPart then shoot:FireServer(hitPart.Position, { hitPart }) end
         end)
+    end
+
+    -- đánh mà máu quái không tụt: chuyển sang bấm M1 thật + chiêu Z X C (võ nào cũng ăn)
+    local dmg = questState.Dmg or {}
+    questState.Dmg = dmg
+    local tHum = primaryTarget and primaryTarget:FindFirstChildOfClass("Humanoid")
+    local tRoot = primaryTarget and primaryTarget:FindFirstChild("HumanoidRootPart")
+    if tHum and tRoot and (tRoot.Position - root.Position).Magnitude <= getgenv().NghungConfig.ReachRadius then
+        if dmg.hum ~= tHum or nowT - (dmg.seen or 0) > 1 then
+            dmg.hum, dmg.hp, dmg.at = tHum, tHum.Health, nowT
+        elseif tHum.Health < dmg.hp then
+            dmg.hp, dmg.at = tHum.Health, nowT
+        end
+        dmg.seen = nowT
+        if nowT - dmg.at > 3 then
+            dmg.fallback = dmg.fallback or {}
+            dmg.fallback[tool.Name] = true
+        end
+    end
+
+    if dmg.fallback and dmg.fallback[tool.Name] then
+        pcall(function()
+            local vim = game:GetService("VirtualInputManager")
+            local cam = workspace.CurrentCamera
+            if tRoot then cam.CFrame = CFrame.new(cam.CFrame.Position, tRoot.Position) end
+            local vp = cam.ViewportSize
+            local x, y = vp.X * 0.5, vp.Y * 0.5
+            vim:SendMouseButtonEvent(x, y, 0, true, game, 0)
+            task.delay(0.05, function() vim:SendMouseButtonEvent(x, y, 0, false, game, 0) end)
+            if tRoot and nowT - (dmg.skillAt or 0) > 1.5 then
+                dmg.skillAt = nowT
+                local keys = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C }
+                dmg.key = (dmg.key or 0) % #keys + 1
+                local key = keys[dmg.key]
+                vim:SendKeyEvent(true, key, false, game)
+                task.delay(0.1, function() vim:SendKeyEvent(false, key, false, game) end)
+            end
+        end)
+        return -- không gửi remote đánh nhanh nữa để khỏi chặn đòn M1 thật
     end
 
     pcall(function()
@@ -8047,6 +8101,96 @@ do
         return pts[(math.floor(os.clock() / 15) % #pts) + 1] -- nhiều điểm thì đổi chỗ mỗi 15 giây
     end
 
+    -- ═══ BAY BAO QUÁT: đi qua mọi điểm quái sinh của khu ═══
+    local seen, cache, walk = {}, {}, {}
+    local function cname(n)
+        return (string.lower(n):gsub("%s*%[.-%]", ""):gsub("%s*%(.-%)", ""):gsub("%s*%d+$", ""))
+    end
+    local function addPoint(list, p)
+        for _, o in ipairs(list) do
+            if (o - p).Magnitude < 70 then return end
+        end
+        list[#list + 1] = p
+    end
+
+    -- trả về: danh sách điểm, có điểm thật hay không, bán kính tính từ anchor
+    function questState.Coverage(names, anchor, key)
+        local c = cache[key]
+        if c and os.clock() - c.at < 2 and (c.anchor - anchor).Magnitude < 50 then
+            return c.points, c.real, c.radius
+        end
+        local want = {}
+        for _, n in ipairs(names) do want[cname(n)] = true end
+        seen[key] = seen[key] or {}
+        local points = {}
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        for _, folder in ipairs({ origin and origin:FindFirstChild("EnemySpawns") or false,
+                                  workspace:FindFirstChild("Enemies") or false }) do
+            for _, m in ipairs(folder and folder:GetChildren() or {}) do
+                if want[cname(m.Name)] then
+                    local pos = m:IsA("BasePart") and m.Position or (m:IsA("Model") and m:GetPivot().Position)
+                    if pos and pos.Y > -500 and (pos - anchor).Magnitude < 2000 then
+                        if folder.Name == "Enemies" then addPoint(seen[key], pos) else addPoint(points, pos) end
+                    end
+                end
+            end
+        end
+        for _, p in ipairs(seen[key]) do
+            if (p - anchor).Magnitude < 2000 then addPoint(points, p) end
+        end
+        local real = #points > 0
+        if #points < 3 then -- ít điểm quá: thêm vòng 6 hướng cho phủ hết khu
+            local center = points[1] or anchor
+            addPoint(points, center)
+            for i = 0, 5 do
+                local a = i * math.pi / 3
+                addPoint(points, center + Vector3.new(math.cos(a) * 130, 0, math.sin(a) * 130))
+            end
+        end
+        local radius = 0
+        for _, p in ipairs(points) do radius = math.max(radius, (p - anchor).Magnitude) end
+        cache[key] = { at = os.clock(), anchor = anchor, points = points, real = real, radius = radius }
+        return points, real, radius
+    end
+
+    -- điểm cần bay tới tiếp theo (gần nhất chưa ghé); nil = đang dừng nghỉ ở một điểm
+    function questState.CoverNext(points, key, myPos, height)
+        local now = os.clock()
+        local w = walk[key]
+        if not w then w = { visited = {}, rest = 0 } walk[key] = w end
+        local up = Vector3.new(0, height, 0)
+        if w.cur then
+            local d = (myPos - (w.cur + up)).Magnitude
+            if d > 150 then w.since = now end
+            if d < 12 or now - w.since > 15 then
+                table.insert(w.visited, w.cur)
+                w.cur, w.rest = nil, now + 0.6
+            end
+        end
+        if now < w.rest then return nil end
+        if not w.cur then
+            local function pick()
+                local best, bd
+                for _, p in ipairs(points) do
+                    local done = false
+                    for _, v in ipairs(w.visited) do
+                        if (v - p).Magnitude < 35 then done = true break end
+                    end
+                    local d = (p + up - myPos).Magnitude
+                    if not done and (not bd or d < bd) then best, bd = p, d end
+                end
+                return best
+            end
+            w.cur = pick()
+            if not w.cur then -- đã đi hết một vòng: làm vòng mới
+                w.visited = { w.last }
+                w.cur = pick() or points[1]
+            end
+            w.last, w.since = w.cur, now
+        end
+        return w.cur + up
+    end
+
     -- chỗ quái sinh ra, lấy từ bảng nhiệm vụ của script
     function questState.SpawnOf(names, seaNum)
         for level = 1, 2800, 5 do
@@ -9131,6 +9275,12 @@ local function huntStep(seaNum)
             end
         end
         spot = questState.SpawnOf(m[2], seaNum)
+        if not target and spot then
+            local key = "mat|" .. m[1]
+            local points = questState.Coverage(m[2], spot, key)
+            local nextPos = questState.CoverNext(points, key, root.Position, 30)
+            spot = nextPos and (nextPos - Vector3.new(0, 30, 0)) or (root.Position - Vector3.new(0, 30, 0))
+        end
     elseif questState.Nearest then
         local enemies = workspace:FindFirstChild("Enemies")
         local best = 1500
@@ -9480,6 +9630,12 @@ task.spawn(function()
                     local geoBad = questState.Geo.bad[geo.key] or geo.mobSrc == "static" -- không có điểm hồi sinh thật → dò quanh NPC nhiệm vụ
                     local mobAnchor, mobRange = geo.mob, 900
                     if geoBad then mobAnchor, mobRange = geo.npc, 1800 end -- toạ độ mob lệch → dò mob quanh NPC nhiệm vụ
+                    local coverKey = q.QuestName .. "|" .. q.QuestIndex
+                    -- boss đang sống: lấy luôn chỗ boss (kể cả khi boss chưa load)
+                    local bossRoot = q.Boss and q.Boss.Parent and q.Boss:FindFirstChild("HumanoidRootPart")
+                    if bossRoot then mobAnchor = bossRoot.Position end
+                    local points, realPoints, coverRadius = questState.Coverage(q.Enemies, mobAnchor, coverKey)
+                    if realPoints then mobRange = math.max(mobRange, coverRadius + 250) end
                     local target, mobList = findEnemies(q.Enemies, mobAnchor, mobRange)
                     -- toạ độ mob chưa chắc đúng (đảo đã đổi chỗ) → có mob cùng tên đang sống ở đâu thì bay thẳng tới đó
                     if not target and root and (geoBad or geo.mobSrc == "learned") then
@@ -9538,47 +9694,26 @@ task.spawn(function()
                                 patrolIdx = 1
                             end
                         end
-                        do -- tâm và bán kính theo các điểm hồi sinh của đúng loại quái
-                            local origin = workspace:FindFirstChild("_WorldOrigin")
-                            local folder = origin and origin:FindFirstChild("EnemySpawns")
-                            local spots, sum = {}, Vector3.new()
-                            for _, sp in ipairs(folder and folder:GetChildren() or {}) do
-                                local n = string.lower((sp.Name:gsub("%s*%[.-%]", ""):gsub("%s*%d+$", "")))
-                                for _, e in ipairs(q.Enemies) do
-                                    if n == string.lower(e) and sp:IsA("BasePart")
-                                        and (sp.Position - centerPos).Magnitude < 600 then
-                                        table.insert(spots, sp.Position)
-                                        sum += sp.Position
-                                        break
-                                    end
-                                end
-                            end
-                            if #spots > 0 then
-                                centerPos, patrolR = sum / #spots, 100
-                                for _, p in ipairs(spots) do
-                                    patrolR = math.max(patrolR, (p - centerPos).Magnitude + 45)
-                                end
-                            end
-                        end
-                        if root and (root.Position - centerPos).Magnitude > patrolR + 120 then
+                        if bossRoot then
+                            moveTo(bossRoot.Position + Vector3.new(0, patrolH, 0), seaNum)
                             StatusBar.Text = T("status_goto", q.Enemies[1], stateTag, fruitListText)
-                            moveTo(centerPos + Vector3.new(patrolR, patrolH, patrolR), seaNum)
-                        else
-                            -- đi tuần 4 góc hình vuông, nghỉ 0.75s ở mỗi góc
-                            local corners = { {0, 1}, {-0.87, -0.5}, {0.87, -0.5} } -- tam giác
-                            local function corner(i)
-                                return centerPos + Vector3.new(corners[i][1] * patrolR, patrolH, corners[i][2] * patrolR)
+                        elseif root then
+                            -- không có điểm thật và toạ độ lệch: phủ quanh điểm đang dò
+                            if geoBad and not realPoints then
+                                points = questState.Coverage(q.Enemies, centerPos, coverKey .. "|sweep")
                             end
-                            if os.clock() >= patrolRestUntil then
-                                if root and (root.Position - corner(patrolIdx)).Magnitude < 10 then
-                                    holdPosition()
-                                    patrolRestUntil = os.clock() + 0.75
-                                    patrolIdx = patrolIdx % 3 + 1
+                            local nextPos = questState.CoverNext(points, coverKey, root.Position, patrolH)
+                            if not nextPos then
+                                holdPosition()
+                                StatusBar.Text = T("status_wait", stateTag, fruitListText)
+                            else
+                                moveTo(nextPos, seaNum)
+                                if (root.Position - nextPos).Magnitude > 300 then
+                                    StatusBar.Text = T("status_goto", q.Enemies[1], stateTag, fruitListText)
                                 else
-                                    moveTo(corner(patrolIdx), seaNum)
+                                    StatusBar.Text = T("status_wait", stateTag, fruitListText)
                                 end
                             end
-                            StatusBar.Text = T("status_wait", stateTag, fruitListText)
                         end
                     end
                 end
