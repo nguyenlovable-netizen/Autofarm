@@ -5799,6 +5799,35 @@ local function doFastAttack(mobList, primaryTarget, held)
         tool:Activate()
     end)
 
+    -- Võ không ăn đòn của script (máu quái không giảm 1.5s) -> bấm thêm đòn M1 thật như đấm tay
+    local hum = primaryTarget and primaryTarget:FindFirstChildOfClass("Humanoid")
+    local hitRoot = primaryTarget and primaryTarget:FindFirstChild("HumanoidRootPart")
+    if tool.ToolTip == "Melee" and hum and hitRoot and (hitRoot.Position - root.Position).Magnitude <= 60 then
+        questState.ClickStyles = questState.ClickStyles or {}
+        local w = questState.HitWatch
+        if not w or w.hum ~= hum or nowT - w.seen > 1 then
+            w = { hum = hum, hp = hum.Health, at = nowT }
+            questState.HitWatch = w
+        end
+        w.seen = nowT
+        if hum.Health < w.hp then w.hp, w.at = hum.Health, nowT end
+        if string.find(tool.Name, "Sanguine", 1, true) or nowT - w.at > 1.5 then
+            questState.ClickStyles[tool.Name] = true
+        end
+        if questState.ClickStyles[tool.Name] and nowT - (questState.ClickAt or 0) > 0.35
+            and not (questState.PopupShown and questState.PopupShown()) then
+            questState.ClickAt = nowT
+            pcall(function()
+                local vim = game:GetService("VirtualInputManager")
+                local vp = workspace.CurrentCamera.ViewportSize
+                vim:SendMouseButtonEvent(vp.X * 0.8, vp.Y * 0.25, 0, true, game, 0)
+                task.delay(0.05, function()
+                    pcall(function() vim:SendMouseButtonEvent(vp.X * 0.8, vp.Y * 0.25, 0, false, game, 0) end)
+                end)
+            end)
+        end
+    end
+
     pcall(function()
         local modules = ReplicatedStorage:FindFirstChild("Modules")
         local net = modules and modules:FindFirstChild("Net")
@@ -6143,6 +6172,7 @@ end
         pop.Visible = true
     end
     questState.PopupClose = hide
+    questState.PopupShown = function() return pop.Visible end
     Main:GetPropertyChangedSignal("Visible"):Connect(function()
         if not Main.Visible then hide() end
     end)
