@@ -4978,7 +4978,7 @@ local function tryPortal(root, targetPos, seaNum)
         end
         portalPending = nil
     end
-    local best, bestDist = nil, (root.Position - targetPos).Magnitude - 1500
+    local best, bestDist = nil, (root.Position - targetPos).Magnitude - 300
     for _, pos in ipairs(PORTALS[seaNum] or {}) do
         local d = (pos - targetPos).Magnitude
         if d < bestDist and (portalFailed[pos] or 0) < now then
@@ -5013,6 +5013,7 @@ do
     local FILE = "BananaOtter_Portals2_Sea" .. sea .. ".json" -- file mới: bỏ các cổng ghi nhầm trước đây
     local Http = game:GetService("HttpService")
     local links, lastPos, lastChar = {}, nil, nil
+    local trail = {}
 
     pcall(function()
         if isfile and readfile and isfile(FILE) then
@@ -5041,7 +5042,14 @@ do
         local pos = r.Position
         local jump = (ch == lastChar and lastPos) and (pos - lastPos).Magnitude or 0
         local byRemote = portalPending ~= nil or os.clock() - lastTeleportTry < 4 -- dịch chuyển bằng lệnh: không phải cổng chạm
-        if not byRemote and (jump > 1500 or (jump > 800 and math.abs(pos.Y - lastPos.Y) > 500)) then
+        local now = os.clock()
+        local pulledBack = false -- bị kéo về chỗ vừa đi qua: không phải cổng
+        if jump > 500 then
+            for _, h in ipairs(trail) do
+                if now - h.t < 5 and (h.pos - pos).Magnitude < 150 then pulledBack = true break end
+            end
+        end
+        if not byRemote and not pulledBack and jump > 500 then
             local found
             for _, l in ipairs(links) do
                 if (l.from - lastPos).Magnitude < 150 then found = l break end
@@ -5055,6 +5063,10 @@ do
             save()
         end
         lastPos, lastChar = pos, ch
+        if not trail[1] or now - trail[#trail].t > 0.4 then
+            trail[#trail + 1] = { pos = pos, t = now }
+            if #trail > 14 then table.remove(trail, 1) end
+        end
     end)
 
     -- chưa biết cổng mà phải đổi tầng cao: thử chạm các cổng quanh đây (đi được thì tự nhớ)
@@ -5106,7 +5118,7 @@ do
     -- trả về điểm cổng cần bay tới nếu đi qua cổng gần hơn bay thẳng
     function questState.SkyRoute(myPos, targetPos)
         local now = os.clock()
-        local best, bestCost = nil, (myPos - targetPos).Magnitude - 800
+        local best, bestCost = nil, (myPos - targetPos).Magnitude - 150
         for _, l in ipairs(links) do
             if (l.off or 0) < now then
                 local cost = (myPos - l.from).Magnitude + (l.to - targetPos).Magnitude
@@ -5653,7 +5665,7 @@ local function doFastAttack(mobList, primaryTarget, held)
     end)
 end
 
-questState.Version = "1.0.3"
+questState.Version = "1.0.4"
 
 local BUBBLE_BASE = 44
 local BUBBLE_BIG = 54
@@ -6206,6 +6218,19 @@ do
         end
     end
 
+    -- nhiều đảo cùng tên Skylands: đánh số 1, 2, 3... từ thấp lên cao
+    function questState.IslandName(isl, folder)
+        if not string.find(string.lower(isl.Name), "sky", 1, true) then return isl.Name end
+        local rank = 1
+        for _, o in ipairs(folder:GetChildren()) do
+            if o ~= isl and o:IsA("BasePart") and string.find(string.lower(o.Name), "sky", 1, true)
+                and o.Position.Y < isl.Position.Y then
+                rank += 1
+            end
+        end
+        return "Skylands " .. rank
+    end
+
     local function updateIslands(root)
         if not cfg.IslandESP then
             if next(islandBoards) then clearBoards(islandBoards) end
@@ -6227,7 +6252,7 @@ do
                     islandBoards[isl] = b
                 end
                 local dist = root and (isl.Position - root.Position).Magnitude or 0
-                setText(b, string.format("%s\n%d m", isl.Name, math.floor(dist / 10) * 10))
+                setText(b, string.format("%s\n%d m", questState.IslandName(isl, folder), math.floor(dist / 10) * 10))
             end
         end
         for isl, b in pairs(islandBoards) do
@@ -6671,14 +6696,17 @@ do
         local folder = origin and origin:FindFirstChild("Locations")
         local islands, seen = {}, {}
         for _, isl in ipairs(folder and folder:GetChildren() or {}) do
-            if isl:IsA("BasePart") and isl.Name ~= "Sea" and not seen[isl.Name] then
-                seen[isl.Name] = true
-                table.insert(islands, isl)
+            if isl:IsA("BasePart") and isl.Name ~= "Sea" then
+                local label = questState.IslandName(isl, folder)
+                if not seen[label] then
+                    seen[label] = true
+                    table.insert(islands, { label, isl.Position })
+                end
             end
         end
-        table.sort(islands, function(a, b) return a.Name < b.Name end)
+        table.sort(islands, function(a, b) return a[1] < b[1] end)
         for _, isl in ipairs(islands) do
-            local name, pos = isl.Name, isl.Position
+            local name, pos = isl[1], isl[2]
             local b = button()
             b.Text = name
             b.MouseButton1Click:Connect(function()
@@ -9747,4 +9775,4 @@ task.delay(0.6, function()
     notifyBanner(T("loaded_title"), T("loaded_body", player.Name), Accent, 3.5)
 end)
 
-print("[Banana Otter by Nghung Dev - v1.0.3 [Premium]] loaded")
+print("[Banana Otter by Nghung Dev - v1.0.4 [Premium]] loaded")
