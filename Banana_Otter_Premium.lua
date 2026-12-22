@@ -264,19 +264,19 @@ do
     local UIS = game:GetService("UserInputService")
 
     local C = {
-        Bg = Color3.fromRGB(16, 15, 13),
-        Panel = Color3.fromRGB(23, 22, 19),
-        Row = Color3.fromRGB(30, 29, 25),
-        RowHover = Color3.fromRGB(39, 37, 31),
-        Field = Color3.fromRGB(44, 41, 35),
-        Line = Color3.fromRGB(56, 52, 45),
-        Text = Color3.fromRGB(243, 239, 228),
-        Sub = Color3.fromRGB(154, 148, 132),
-        Accent = Color3.fromRGB(250, 204, 21),
-        AccentDim = Color3.fromRGB(122, 100, 22),
-        OnAccent = Color3.fromRGB(26, 21, 6),
+        Bg = Color3.fromRGB(255, 255, 255),
+        Panel = Color3.fromRGB(246, 247, 249),
+        Row = Color3.fromRGB(255, 255, 255),
+        RowHover = Color3.fromRGB(236, 238, 242),
+        Field = Color3.fromRGB(228, 230, 235),
+        Line = Color3.fromRGB(214, 217, 224),
+        Text = Color3.fromRGB(30, 32, 38),
+        Sub = Color3.fromRGB(98, 102, 112),
+        Accent = Color3.fromRGB(190, 128, 0),
+        AccentDim = Color3.fromRGB(232, 204, 130),
+        OnAccent = Color3.fromRGB(255, 255, 255),
         Danger = Color3.fromRGB(226, 84, 74),
-        DangerDim = Color3.fromRGB(112, 50, 45),
+        DangerDim = Color3.fromRGB(242, 184, 178),
     }
     BO.C = C
 
@@ -319,6 +319,7 @@ do
         local row = Instance.new(clickable and "TextButton" or "Frame")
         row.Size = UDim2.new(1, -4, 0, h or 36)
         row.BackgroundColor3 = C.Row
+        row.BackgroundTransparency = 0.15
         row.BorderSizePixel = 0
         if clickable then
             row.Text = ""
@@ -393,6 +394,7 @@ do
         local btn = Instance.new("TextButton")
         btn.Size = UDim2.new(1, -4, 0, h or 34)
         btn.BackgroundColor3 = C.Row
+        btn.BackgroundTransparency = 0.15
         btn.BorderSizePixel = 0
         btn.AutoButtonColor = false
         btn.Text = text or ""
@@ -411,8 +413,8 @@ do
             tw(btn, 0.12, { BackgroundColor3 = C.Row, TextColor3 = fg })
             tw(st, 0.12, { Color = edge })
         end)
-        btn.MouseButton1Down:Connect(function() tw(btn, 0.06, { BackgroundTransparency = 0.25 }) end)
-        btn.MouseButton1Up:Connect(function() tw(btn, 0.1, { BackgroundTransparency = 0 }) end)
+        btn.MouseButton1Down:Connect(function() tw(btn, 0.06, { BackgroundTransparency = 0.35 }) end)
+        btn.MouseButton1Up:Connect(function() tw(btn, 0.1, { BackgroundTransparency = 0.15 }) end)
         return btn
     end
 
@@ -421,6 +423,7 @@ do
         b.Size = UDim2.new(1, -4, 0, 34)
         b.AutomaticSize = Enum.AutomaticSize.Y
         b.BackgroundColor3 = C.Row
+        b.BackgroundTransparency = 0.15
         b.BorderSizePixel = 0
         b.AutoButtonColor = false
         b.TextColor3 = C.Text
@@ -488,7 +491,7 @@ do
         b.MouseEnter:Connect(function()
             tw(b, 0.1, { BackgroundColor3 = hoverBg })
             tw(st, 0.1, { Color = kind == "min" and C.Sub or C.Danger })
-            for _, f in ipairs(bars) do tw(f, 0.1, { BackgroundColor3 = Color3.fromRGB(255, 255, 255) }) end
+            for _, f in ipairs(bars) do tw(f, 0.1, { BackgroundColor3 = kind == "min" and C.Text or Color3.fromRGB(255, 255, 255) }) end
         end)
         b.MouseLeave:Connect(function()
             tw(b, 0.1, { BackgroundColor3 = C.Row })
@@ -506,6 +509,7 @@ do
         bar.Name = "Header"
         bar.Size = UDim2.new(1, 0, 0, h)
         bar.BackgroundColor3 = C.Panel
+        bar.BackgroundTransparency = 1
         bar.BorderSizePixel = 0
         bar.Active = true
         bar.Parent = Main
@@ -514,6 +518,7 @@ do
         fill.Size = UDim2.new(1, 0, 0, r)
         fill.Position = UDim2.new(0, 0, 1, -r)
         fill.BackgroundColor3 = C.Panel
+        fill.BackgroundTransparency = 1
         fill.BorderSizePixel = 0
         fill.Parent = bar
         local rule = Instance.new("Frame")
@@ -536,7 +541,6 @@ do
         plate.BorderSizePixel = 0
         plate.Parent = bar
         corner(plate, 8)
-        stroke(plate, C.AccentDim, 1)
         local img = Instance.new("ImageLabel")
         img.AnchorPoint = Vector2.new(0.5, 0.5)
         img.Position = UDim2.new(0.5, 0, 0.5, 0)
@@ -734,7 +738,7 @@ do
         local bar = BO.label(Main, text or "", 11, Enum.Font.GothamMedium, C.Text)
         bar.Size = UDim2.new(1, -20, 0, 24)
         bar.Position = UDim2.new(0, 10, 1, -32)
-        bar.BackgroundTransparency = 0
+        bar.BackgroundTransparency = 0.15
         bar.BackgroundColor3 = C.Panel
         bar.TextTruncate = Enum.TextTruncate.AtEnd
         corner(bar, 6)
@@ -889,7 +893,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         }
         local function rarityColor(name)
             if name and RarityColors[name:lower()] then return RarityColors[name:lower()] end
-            return TextMain
+            return Color3.fromRGB(235, 235, 235)
         end
 
         -- ═════════ Tiện ích chung ═════════
@@ -2057,11 +2061,10 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         ToggleBubble.ZIndex = 50
         ToggleBubble.Parent = ScreenGui
         BO.corner(ToggleBubble, 40)
-        local bStroke = BO.stroke(ToggleBubble, BO.C.Accent, 2)
 
         local bubbleLogo = Instance.new("ImageLabel")
         bubbleLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-        bubbleLogo.Size = UDim2.new(1, -12, 1, -12)
+        bubbleLogo.Size = UDim2.new(1, -2, 1, -2)
         bubbleLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
         bubbleLogo.BackgroundTransparency = 1
         bubbleLogo.ScaleType = Enum.ScaleType.Fit
@@ -2070,16 +2073,14 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         bindLogo(bubbleLogo)
 
         local function setBubbleOpen(isOpen)
-            local size = isOpen and BUBBLE_BIG or BUBBLE_BASE
             local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
             TweenService:Create(ToggleBubble, info, {
-                Size = UDim2.new(0, size, 0, size),
-                BackgroundTransparency = isOpen and 0 or 0.35,
+                BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(226, 228, 233),
+                BackgroundTransparency = isOpen and 0 or 0.45,
             }):Play()
             TweenService:Create(bubbleLogo, info, {
-                Size = isOpen and UDim2.new(1, -12, 1, -12) or UDim2.new(1, -16, 1, -16),
+                Size = isOpen and UDim2.new(1, -2, 1, -2) or UDim2.new(1, -16, 1, -16),
             }):Play()
-            BO.tween(bStroke, 0.25, { Color = isOpen and BO.C.Accent or BO.C.Line, Thickness = isOpen and 2 or 1.5 })
         end
 
         -- Cửa sổ chính
@@ -2090,7 +2091,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         Main.AnchorPoint = Vector2.new(0.5, 0.5)
         Main.Position = UDim2.new(0.5, 0, 0.5, 0)
         Main.BackgroundColor3 = GlassBg
-        Main.BackgroundTransparency = 0
+        Main.BackgroundTransparency = 0.18
         Main.BorderSizePixel = 0
         Main.Active = true
         Main.Parent = ScreenGui
@@ -2133,7 +2134,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             mainOpen = true
             Main.Visible = true
             setBubbleOpen(true)
-            TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0 }):Play()
+            TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.18 }):Play()
         end
         local function minimizeMain()
             mainOpen = false
@@ -2216,6 +2217,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
         Sidebar.Size = UDim2.new(0, 150, 1, -128)
         Sidebar.Position = UDim2.new(0, 10, 0, 86)
         Sidebar.BackgroundColor3 = SideBg
+        Sidebar.BackgroundTransparency = 0.35
         Sidebar.BorderSizePixel = 0
         Sidebar.Parent = Main
         BO.corner(Sidebar, 8)
@@ -2591,7 +2593,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             nameLbl.Position = UDim2.new(0, 10, 0, 5)
             nameLbl.BackgroundTransparency = 1
             nameLbl.Text = e.name .. (e.rarity and ("  [" .. e.rarity .. "]") or "")
-            nameLbl.TextColor3 = rarityColor(e.rarity)
+            nameLbl.TextColor3 = rarityColor(e.rarity):Lerp(Color3.new(0, 0, 0), 0.35)
             nameLbl.Font = Enum.Font.GothamBold
             nameLbl.TextSize = 12
             nameLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -3126,6 +3128,7 @@ getgenv().NghungConfig = {
     PlayerESP = false,
     IslandESP = false,
     ChestESP = false,
+    FlowerESP = false,
     EspRange = 3000,      -- 0 = không giới hạn khoảng cách
     EspInterval = 0.5,    -- giây giữa 2 lần cập nhật ESP (càng lớn càng nhẹ)
     FixLag = false,
@@ -3140,7 +3143,7 @@ local SAVE_KEYS = {
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
     "AttackSpeed", "AutoChest", "HeightV2", "UiSize", "TweenSpeed",
-    "PlayerESP", "IslandESP", "ChestESP", "EspRange", "EspInterval", "FixLag", "FixLagHard", "WalkSpeed", "JumpBoost"
+    "PlayerESP", "IslandESP", "ChestESP", "FlowerESP", "EspRange", "EspInterval", "FixLag", "FixLagHard", "WalkSpeed", "JumpBoost"
 }
 
 local function loadSavedConfig()
@@ -3334,14 +3337,14 @@ for k, v in pairs({
 
 for k, v in pairs({
     tab_esp = "ESP", hdr_esp = "— ESP —", hdr_lag = "— FIX LAG —",
-    esp_player = "ESP người chơi", esp_island = "ESP đảo", esp_chest = "ESP rương",
+    esp_player = "ESP người chơi", esp_island = "ESP đảo", esp_chest = "ESP rương", esp_flower = "ESP 3 hoa (tộc V2)",
     esp_range = "Tầm ESP (người chơi, rương)", esp_speed = "Tốc độ cập nhật ESP",
     lag_fix = "Fix lag (giảm đồ hoạ, tắt hiệu ứng)", lag_hard = "Fix lag mạnh (bỏ texture)",
     farm_fb_tag = " • dò theo NPC",
 }) do I18N.vi[k] = v end
 for k, v in pairs({
     tab_esp = "ESP", hdr_esp = "— ESP —", hdr_lag = "— FIX LAG —",
-    esp_player = "Player ESP", esp_island = "Island ESP", esp_chest = "Chest ESP",
+    esp_player = "Player ESP", esp_island = "Island ESP", esp_chest = "Chest ESP", esp_flower = "Flower ESP (Race V2)",
     esp_range = "ESP range (players, chests)", esp_speed = "ESP update speed",
     lag_fix = "Fix lag (lower graphics, no effects)", lag_hard = "Hard fix lag (remove textures)",
     farm_fb_tag = " • searching via NPC",
@@ -3349,7 +3352,7 @@ for k, v in pairs({
 
 for k, v in pairs({
     tab_farm = "Cày cấp", tab_combat = "Chiến đấu", tab_event = "Event", tab_hunt = "Săn boss", tab_tp = "Di chuyển",
-    tab_fruit = "Trái ác quỷ", tab_esp = "ESP", tab_shop = "Cửa hàng", tab_item = "Võ & Sea", tab_settings = "Cài đặt",
+    tab_fruit = "Trái ác quỷ", tab_esp = "ESP", tab_shop = "Cửa hàng", tab_item = "Võ & Sea", tab_race = "Tộc", tab_settings = "Cài đặt",
     farm_auto = "Tự động cày cấp", farm_on = "Đã bật cày cấp.", farm_off = "Đã tắt cày cấp.",
     combat_height = "Độ cao khi cày", combat_autoclick = "Tự bấm đánh (không cần bật cày)",
     hdr_farm = "CÀY CẤP", hdr_stats = "TỰ CỘNG ĐIỂM", hdr_weapon = "VŨ KHÍ & ĐÁNH", hdr_fly = "TỐC ĐỘ BAY",
@@ -3374,7 +3377,7 @@ for k, v in pairs({
 }) do I18N.vi[k] = v end
 for k, v in pairs({
     tab_farm = "Farm", tab_combat = "Combat", tab_event = "Event", tab_hunt = "Hunt", tab_tp = "Travel",
-    tab_fruit = "Fruit", tab_esp = "ESP", tab_shop = "Shop", tab_item = "Styles & Seas", tab_settings = "Settings",
+    tab_fruit = "Fruit", tab_esp = "ESP", tab_shop = "Shop", tab_item = "Styles & Seas", tab_race = "Race", tab_settings = "Settings",
     combat_autoclick = "Auto Click (no farm needed)",
     hdr_farm = "LEVEL FARM", hdr_stats = "AUTO STATS", hdr_weapon = "WEAPON & ATTACK", hdr_fly = "FLY SPEED",
     hdr_run = "RUN SPEED", hdr_tp = "TELEPORT", hdr_fruit_find = "FIND & COLLECT",
@@ -5847,11 +5850,10 @@ ToggleBubble.Draggable = true
 ToggleBubble.Visible = true
 ToggleBubble.Parent = ScreenGui
 BO.corner(ToggleBubble, 40)
-local bStroke = BO.stroke(ToggleBubble, BO.C.Accent, 2)
 
 local bubbleLogo = Instance.new("ImageLabel")
 bubbleLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-bubbleLogo.Size = UDim2.new(1, -12, 1, -12)
+bubbleLogo.Size = UDim2.new(1, -2, 1, -2)
 bubbleLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
 bubbleLogo.BackgroundTransparency = 1
 bubbleLogo.ScaleType = Enum.ScaleType.Fit
@@ -5859,16 +5861,14 @@ bubbleLogo.Parent = ToggleBubble
 bindLogo(bubbleLogo)
 
 local function setBubbleOpen(isOpen)
-    local size = isOpen and BUBBLE_BIG or BUBBLE_BASE
     local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
     TweenService:Create(ToggleBubble, info, {
-        Size = UDim2.new(0, size, 0, size),
-        BackgroundTransparency = isOpen and 0 or 0.35
+        BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(226, 228, 233),
+        BackgroundTransparency = isOpen and 0 or 0.45
     }):Play()
     TweenService:Create(bubbleLogo, info, {
-        Size = isOpen and UDim2.new(1, -12, 1, -12) or UDim2.new(1, -16, 1, -16)
+        Size = isOpen and UDim2.new(1, -2, 1, -2) or UDim2.new(1, -16, 1, -16)
     }):Play()
-    BO.tween(bStroke, 0.25, { Color = isOpen and BO.C.Accent or BO.C.Line, Thickness = isOpen and 2 or 1.5 })
 end
 
 local Main = Instance.new("Frame")
@@ -5877,7 +5877,7 @@ Main.Size = UDim2.new(0, 500, 0, 300)
 Main.AnchorPoint = Vector2.new(0.5, 0.5)
 Main.Position = UDim2.new(0.5, 0, 0.5, 0)
 Main.BackgroundColor3 = GlassBg
-Main.BackgroundTransparency = 0
+Main.BackgroundTransparency = 0.18
 Main.BorderSizePixel = 0
 Main.Active = true
 Main.Parent = ScreenGui
@@ -5923,7 +5923,7 @@ local function openMain()
     Main.Visible = true
     setBubbleOpen(true)
     TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        BackgroundTransparency = 0
+        BackgroundTransparency = 0.18
     }):Play()
 end
 
@@ -5984,6 +5984,7 @@ Sidebar.ClipsDescendants = true
 Sidebar.Size = UDim2.new(0, 128, 1, -92)
 Sidebar.Position = UDim2.new(0, 10, 0, 52)
 Sidebar.BackgroundColor3 = BO.C.Panel
+Sidebar.BackgroundTransparency = 0.35
 Sidebar.BorderSizePixel = 0
 Sidebar.Parent = Main
 BO.corner(Sidebar, 8)
@@ -6176,6 +6177,7 @@ local fruitTab = makeTab("Fruit", "tab_fruit")
 questState.EspTab = makeTab("ESP", "tab_esp") -- lưu trong questState để không vượt giới hạn 200 biến local
 questState.ShopTab = makeTab("Shop", "tab_shop")
 questState.ItemTab = makeTab("Items", "tab_item")
+if (getCurrentSea()) == 2 then questState.RaceTab = makeTab("Race", "tab_race") end
 local settingsTab = makeTab("Settings", "tab_settings")
 local statsTab = farmTab -- "Chỉ số" gộp vào Farm cho gọn
 
@@ -6206,7 +6208,7 @@ end)
 -- ═══ NHIỆM VỤ ẨN · giao diện (logic ở khối "HIDDEN QUEST" gần main loop) ═══
 questState.Hidden = { Chain = false, Master = false, Boss = false, Scan = false, Radius = 500, ExtraBoss = {}, Idx = 1, Count = 0 }
 if (getCurrentSea()) == 1 then questState.Header(farmTab, "hdr_hidden") end
-do
+;(function()
     local HQ = questState.Hidden
     local setChain
     HQ.SetFlags = function(chain)  -- 1 công tắc cho cả chuỗi: hỏi Secret Master, nhặt đồ, fix, đánh boss
@@ -6220,19 +6222,82 @@ do
                 HQ.Visited, HQ.NextStop = nil, nil
             else
                 HQ.Pending, HQ.GraceUntil, questState.PinAt = nil, nil, nil
+                questState.BoltStop, questState.BoltPos = true, nil
                 if questState.Tp and questState.Tp.hq then questState.Tp = nil end
             end
         end)
         HQ.StatusLbl = makeInfoRow(farmTab, "hid_status", T("hid_st_idle"))
         HQ.StatusLbl.TextTruncate = Enum.TextTruncate.AtEnd
     end
+
+    -- 1 = xong, 2 = đã thử (không thấy tăng cấp), nil = chưa làm. Lưu file để lần sau không làm lại
+    HQ.State = {}
+    local file = "BananaOtter_secrets_" .. player.UserId .. ".json"
+    local http = game:GetService("HttpService")
+    pcall(function()
+        if isfile and readfile and isfile(file) then HQ.State = http:JSONDecode(readfile(file)) end
+    end)
+    local paints = {}
+    function HQ.Mark(title, value)
+        HQ.State[title] = value
+        if paints[title] then paints[title]() end
+        if writefile then pcall(function() writefile(file, http:JSONEncode(HQ.State)) end) end
+    end
+    if (getCurrentSea()) == 1 then
+        local LIST = { -- true = phải tự làm tay
+            { "Middle Town", "Janus (Early Access)", true }, { "Middle Town", "Canh buồm", true }, { "Middle Town", "Bản đồ kho báu", true },
+            { "Jungle", "Nối zipline", true }, { "Jungle", "Khỉ trộm mũ" }, { "Jungle", "Gorilla King thức tỉnh" },
+            { "Pirate Village", "Cối xay gió" }, { "Pirate Village", "Loạn quán rượu" }, { "Pirate Village", "Chef thức tỉnh", true },
+            { "Desert", "Cứu Hasan" }, { "Desert", "8 bia đá" }, { "Desert", "Xương rồng" },
+            { "Frozen Village", "Phá băng cứu thầy" }, { "Frozen Village", "Người tuyết", true }, { "Frozen Village", "Yeti thức tỉnh" },
+            { "Marine Fortress", "Kéo cờ" }, { "Marine Fortress", "Hải tặc tấn công", true }, { "Marine Fortress", "Vice Admiral thức tỉnh", true },
+            { "Lower Skylands", "Tia sét" }, { "Lower Skylands", "Lâu đài bị chiếm" }, { "Lower Skylands", "Mây bí mật" },
+            { "Upper Skylands", "Đền cổ", true }, { "Upper Skylands", "Sky Warlord thức tỉnh" }, { "Upper Skylands", "Lightning God (chuông)", true },
+            { "Prison", "Chặn tù vượt ngục" }, { "Prison", "Chìa khoá và áo khoác" }, { "Prison", "Warden thức tỉnh" },
+            { "Colosseum", "4 bức tượng" }, { "Colosseum", "Đấu sĩ 3 đợt" }, { "Colosseum", "Bắn bia", true },
+            { "Magma Village", "Tổ magma" }, { "Magma Village", "Phá máy khoan" }, { "Magma Village", "Magma General thức tỉnh" },
+            { "Underwater City", "Cưỡi bong bóng" }, { "Underwater City", "Xoay pha lê", true }, { "Underwater City", "Fishman Lord thức tỉnh" },
+            { "Fountain City", "Xoay ống nước", true }, { "Fountain City", "Cống ngầm" }, { "Fountain City", "Cyborg thức tỉnh" },
+        }
+        local rows, open = {}, false
+        local head = BO.button(farmTab, "Nhiệm vụ đã làm / chưa làm  ▼", "accent", 34)
+        for _, item in ipairs(LIST) do
+            local title = item[2]
+            local row = BO.row(farmTab, 30, true)
+            row.Visible = false
+            rows[#rows + 1] = row
+            local lbl = BO.label(row, item[1] .. " · " .. title, 11, Enum.Font.Gotham, TextMain)
+            lbl.Size = UDim2.new(1, -96, 1, 0)
+            lbl.Position = UDim2.new(0, 10, 0, 0)
+            lbl.TextTruncate = Enum.TextTruncate.AtEnd
+            local mark = BO.label(row, "", 11, Enum.Font.GothamBold, TextMain, Enum.TextXAlignment.Right)
+            mark.Size = UDim2.new(0, 80, 1, 0)
+            mark.Position = UDim2.new(1, -90, 0, 0)
+            paints[title] = function()
+                local v = HQ.State[title]
+                mark.Text = v == 1 and "✓ xong" or v == 2 and "đã thử" or item[3] and "tự làm" or "chưa"
+                mark.TextColor3 = v == 1 and Color3.fromRGB(190, 128, 0) or v == 2 and Color3.fromRGB(210, 90, 40)
+                    or Color3.fromRGB(150, 150, 150)
+            end
+            paints[title]()
+            row.MouseButton1Click:Connect(function() -- bấm: chưa → xong → chưa
+                HQ.Mark(title, not HQ.State[title] and 1 or nil)
+            end)
+        end
+        head.MouseButton1Click:Connect(function()
+            open = not open
+            head.Text = "Nhiệm vụ đã làm / chưa làm  " .. (open and "▲" or "▼")
+            for _, row in ipairs(rows) do row.Visible = open end
+        end)
+    end
     makeToggle(questState.TpTab, "tool_water", false, function(v) questState.WalkWater = v end)
     makeToggle(questState.TpTab, "tool_lava", false, function(v) questState.NoLava = v end)
-end
+end)()
 
 -- ═══════════ SỰ KIỆN SEA 1: nghe chat / thông báo, báo tên + cách làm, bay tới đảo ═══════════
 questState.SeaEvents = function() -- hàm riêng: tránh vượt giới hạn 200 biến local
     local EVENTS = {
+        { "Jungle · Khỉ trộm mũ", "Jungle", { "footprint", "dấu chân" }, "Đánh cây có dấu chân, hạ khỉ, trả mũ cho Adventurer." },
         { "Pirate Village · Loạn quán rượu", "Pirate Village", { "broken out at the tavern", "quán rượu" }, "Vào cửa quán rượu đang rung, hạ 3 tên cướp, nói chuyện chủ quán lấy thuốc, rồi nhận thưởng ở Pirate Adventurer." },
         { "Frozen · Người tuyết", "Frozen Village", { "snow heavily", "tuyết rơi" }, "Chạm đống tuyết, lăn 3 quả cầu tuyết chụm lại." },
         { "Marine Fortress · Hải tặc tấn công", "Marine Fortress", { "pirate sails", "buồm" }, "5 phút sau tàu tới: dùng pháo pháo đài, mỗi tàu 2 phát; chìm hết thì nhận ở NPC nhiệm vụ Marine." },
@@ -6266,6 +6331,7 @@ questState.SeaEvents = function() -- hàm riêng: tránh vượt giới hạn 20
 
     -- cách tự làm: fight = đánh quái quanh đảo · npcs = nói chuyện NPC · objs = vật thể cần chạm / đấm
     local PLAN = {
+        ["Jungle · Khỉ trộm mũ"] = { fight = true, objs = { "footprint" }, npcs = { "adventurer" } },
         ["Pirate Village · Loạn quán rượu"] = { fight = true, npcs = { "bartender", "tavern", "pirate adventurer" } },
         ["Frozen · Người tuyết"] = { objs = { "snowball", "snowpile", "snow pile" } },
         ["Marine Fortress · Hải tặc tấn công"] = { objs = { "cannon" }, npcs = { "marine" } },
@@ -6569,7 +6635,7 @@ do
             if next(playerBoards) then clearBoards(playerBoards) end
             return
         end
-        local range = cfg.EspRange or 0
+        local range = 0 -- không giới hạn
         local seen, count = {}, 0
         for _, plr in ipairs(Players:GetPlayers()) do
             if plr ~= player then
@@ -6666,7 +6732,7 @@ do
                 end
             end
         end
-        local range = cfg.EspRange or 0
+        local range = 0 -- không giới hạn
         local cand = {}
         for _, c in ipairs(chestList) do
             if c.Parent and c:IsDescendantOf(workspace) and c.CanTouch and not c:GetAttribute("IsDisabled") then
@@ -6699,15 +6765,60 @@ do
         end
     end
 
+    -- Hoa tộc V2: Flower1 (xanh), Flower2 (đỏ) nằm trên map; hoa vàng rớt từ quái (Swan Pirate)
+    local flowerBoards = {}
+    local function updateFlowers(root)
+        if not cfg.FlowerESP or (getCurrentSea()) ~= 2 then
+            if next(flowerBoards) then clearBoards(flowerBoards) end
+            return
+        end
+        local en = cfg.Language == "en"
+        local seen = {}
+        local function mark(obj, part, text, color)
+            seen[obj] = true
+            local b = flowerBoards[obj]
+            if not b or not b.gui.Parent then
+                b = newBoard(color, 170, 3)
+                b.gui.Adornee = part
+                flowerBoards[obj] = b
+            end
+            local d = root and math.floor((part.Position - root.Position).Magnitude) or 0
+            setText(b, string.format("%s\n%d m", text, d))
+        end
+        for _, f in ipairs({
+            { "Flower1", en and "Blue flower" or "Hoa xanh", Color3.fromRGB(80, 160, 255) },
+            { "Flower2", en and "Red flower" or "Hoa đỏ", Color3.fromRGB(255, 80, 80) },
+        }) do
+            local obj = workspace:FindFirstChild(f[1])
+            local part = obj and (obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true))
+            if part and part.Transparency < 1 then mark(obj, part, f[2], f[3]) end
+        end
+        local folder = workspace:FindFirstChild("Enemies")
+        for _, mob in ipairs(folder and folder:GetChildren() or {}) do
+            local hum = mob:FindFirstChildOfClass("Humanoid")
+            local r = mob:FindFirstChild("HumanoidRootPart")
+            if hum and r and hum.Health > 0 and string.find(mob.Name, "Swan Pirate", 1, true) then
+                mark(mob, r, en and "Yellow flower (kill)" or "Hoa vàng (đánh)", Color3.fromRGB(255, 220, 60))
+            end
+        end
+        for k, b in pairs(flowerBoards) do
+            if not seen[k] then
+                pcall(function() b.gui:Destroy() end)
+                flowerBoards[k] = nil
+            end
+        end
+    end
+
     task.spawn(function()
         while not unloaded do
-            task.wait(math.max(cfg.EspInterval or 0.5, 0.2))
-            if cfg.PlayerESP or cfg.IslandESP or cfg.ChestESP or next(playerBoards) or next(islandBoards) or next(chestBoards) then
+            task.wait(0.1)
+            if cfg.PlayerESP or cfg.IslandESP or cfg.ChestESP or cfg.FlowerESP or next(flowerBoards) or next(playerBoards) or next(islandBoards) or next(chestBoards) then
                 local ch = player.Character
                 local root = ch and ch:FindFirstChild("HumanoidRootPart")
                 pcall(updatePlayers, root)
                 pcall(updateIslands, root)
                 pcall(updateChests, root)
+                pcall(updateFlowers, root)
             end
         end
     end)
@@ -6838,13 +6949,12 @@ do
         clearBoards(playerBoards)
         clearBoards(islandBoards)
         clearBoards(chestBoards)
+        clearBoards(flowerBoards)
         applyHard(false)
         applyFixLag(false)
     end
 
     -- ───────── giao diện tab ESP ─────────
-    local rangeOpts = { 1000, 2000, 3000, 5000, 0 }
-    local speedOpts = { 0.3, 0.5, 1, 2 }
     questState.Header(espTab, "hdr_esp")
     makeToggle(espTab, "esp_player", cfg.PlayerESP, function(v)
         cfg.PlayerESP = v
@@ -6858,16 +6968,16 @@ do
         cfg.ChestESP = v
         if not v then clearBoards(chestBoards) end
     end)
+    if (getCurrentSea()) == 2 then
+        makeToggle(espTab, "esp_flower", cfg.FlowerESP, function(v)
+            cfg.FlowerESP = v
+            if not v then clearBoards(flowerBoards) end
+        end)
+    end
     makeToggle(espTab, "esp_island", cfg.IslandESP, function(v)
         cfg.IslandESP = v
         if not v then clearBoards(islandBoards) end
     end)
-    makeCycleBtn(espTab, "esp_range", rangeOpts, indexOf(rangeOpts, cfg.EspRange, 3), function(val)
-        cfg.EspRange = val
-    end, function(v) return v == 0 and "∞" or (tostring(v) .. " m") end)
-    makeCycleBtn(espTab, "esp_speed", speedOpts, indexOf(speedOpts, cfg.EspInterval, 2), function(val)
-        cfg.EspInterval = val
-    end, function(v) return string.format("%.1fs", v) end)
 
     questState.Header(espTab, "hdr_lag")
     local setLight, setHard
@@ -7479,6 +7589,10 @@ do
         local function set(on)
             jobs[key] = on or nil
             paint()
+            if not on and questState.JobChest then
+                questState.JobChest = false
+                getgenv().NghungConfig.AutoChest = false
+            end
             if not on and questState.JobFarm then -- job tự bật Auto Farm thì tự tắt khi job dừng
                 questState.JobFarm = false
                 getgenv().NghungConfig.AutoFarm = false
@@ -7731,7 +7845,27 @@ do
 
     job(tab, "sea2", function() return L("Tự qua Sea 2", "Auto Second Sea") end, function()
         if getCurrentSea() ~= 1 then return L("Bạn đã qua Sea 1", "You are already past Sea 1") end
-        if data("Level") < 700 then return L("Cần cấp 700", "Need level 700") end
+        if data("Level") < 700 then -- chưa đủ cấp: tự cày, đủ 700 mới làm nhiệm vụ
+            if not getgenv().NghungConfig.AutoFarm then
+                questState.JobFarm = true
+                getgenv().NghungConfig.AutoFarm = true
+                if questState.FarmSet then questState.FarmSet(true) end
+            end
+            return false
+        end
+        -- đủ cấp: tắt cày và nhiệm vụ ẩn để không tranh nhau bay
+        if getgenv().NghungConfig.AutoFarm then
+            questState.JobFarm = false
+            getgenv().NghungConfig.AutoFarm = false
+            if questState.FarmSet then questState.FarmSet(false) end
+            questState.Release()
+        end
+        if questState.Hidden and questState.Hidden.Chain then questState.Hidden.SetFlags(false) end
+
+        local function npc(name, fallback, label)
+            local pos = questState.FindNpc({ name }) or fallback
+            return pos and go(pos, label)
+        end
         local door = mapPart("Ice", "Door")
         if not door then -- đảo tuyết chưa tải: bay tới rồi tìm lại
             if not go(Vector3.new(1389, 87, -1298), "Frozen Village") then return false end
@@ -7741,19 +7875,22 @@ do
         if door and door.CanCollide then
             questState.BossPick = nil
             local key = findTool("Key")
-            if not key then -- chỉ xin chìa khi chưa có
+            if not key then -- 1) lấy chìa ở Military Detective
+                npc("detective", nil, "Military Detective")
                 call("DressrosaQuestProgress", "Detective")
-                task.wait(0.5)
+                task.wait(1)
                 key = findTool("Key")
             end
             local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-            if key and hum then
-                if key.Parent ~= player.Character then hum:EquipTool(key) end -- đã cầm rồi thì không chọn lại
+            if key and hum then -- 2) mở cửa băng
+                if key.Parent ~= player.Character then hum:EquipTool(key) end
                 touch(door)
             end
-        elseif questState.Bosses()["Ice Admiral"] then
+        elseif questState.Bosses()["Ice Admiral"] then -- 3) hạ Ice Admiral
             fightBoss("Ice Admiral")
-        else
+        else -- 4) báo Experienced Captain rồi qua Sea 2
+            questState.BossPick = nil
+            npc("experienced captain", nil, "Experienced Captain")
             call("DressrosaQuestProgress", "Dressrosa")
             call("TravelDressrosa")
             say("Sea 2", L("Đang chờ Ice Admiral hoặc cửa mở", "Waiting for Ice Admiral or the door to open"))
@@ -7774,6 +7911,106 @@ do
         end
         return false
     end, { [2] = true })
+
+    -- ───────── Race V2 / V3 (Sea 2) ─────────
+    do
+        local function goNpc(...)
+            local pos, name = questState.FindNpc({ ... })
+            if pos then return go(pos, name) end
+            return true -- không thấy NPC: vẫn thử gọi máy chủ
+        end
+
+        job(questState.RaceTab, "racev2", "Race V2", function()
+            local state = call("Alchemist", "1")
+            if state == -2 then return L("Tộc đã V2 trở lên", "Race is already V2 or higher") end
+            if state == nil then return L("Máy chủ không phản hồi Alchemist", "No reply from the Alchemist") end
+            if data("Level") < 850 then return L("Cần cấp 850", "Need level 850") end
+            local f1, f2, f3 = findTool("Flower 1"), findTool("Flower 2"), findTool("Flower 3")
+            if state == 0 then
+                goNpc("alchemist")
+                call("Alchemist", "2")
+                say("Race V2", L("Đang nhận nhiệm vụ hoa (cần xong Colosseum)", "Taking the flower quest (Colosseum quest required)"))
+                return false
+            end
+            if f1 and f2 and f3 then
+                questState.Material = nil
+                if data("Beli") < 500000 then return L("Cần 500.000 Beli để trả nhiệm vụ", "Need 500,000 Beli to turn in") end
+                goNpc("alchemist")
+                call("Alchemist", "3")
+                return false
+            end
+            for _, f in ipairs({ { "Flower1", f1 }, { "Flower2", f2 } }) do
+                local obj = not f[2] and workspace:FindFirstChild(f[1])
+                local part = obj and (obj:IsA("BasePart") and obj or obj:FindFirstChildWhichIsA("BasePart", true))
+                if part and part.Transparency < 1 then
+                    questState.Material = nil
+                    touch(part)
+                    return false
+                end
+            end
+            if not f3 then
+                questState.Material = { L("Hoa vàng", "Yellow flower"), { "Swan Pirate" } }
+                say("Race V2", L("Đang đánh Swan Pirate lấy hoa vàng", "Killing Swan Pirates for the yellow flower"))
+            else
+                questState.Material = nil
+                say("Race V2", L("Chờ hoa xanh (ban đêm) / hoa đỏ (ban ngày) mọc", "Waiting for the blue (night) / red (day) flower"))
+            end
+            return false
+        end, { [2] = true })
+
+        local killed, seenBoss = {}, {}
+        job(questState.RaceTab, "racev3", "Race V3", function()
+            if call("Alchemist", "1") ~= -2 then return L("Cần lên tộc V2 trước", "Get Race V2 first") end
+            local state = call("Wenlocktoad", "1")
+            if state == -2 then return L("Tộc đã V3", "Race is already V3") end
+            if state == nil then return L("Máy chủ không phản hồi Arowe", "No reply from Arowe") end
+            if data("Beli") < 2000000 then return L("Cần 2.000.000 Beli", "Need 2,000,000 Beli") end
+            if state == 0 then
+                killed, seenBoss = {}, {}
+                goNpc("arowe", "wenlocktoad")
+                call("Wenlocktoad", "2")
+                say("Race V3", L("Đang nhận nhiệm vụ Arowe (cần đã hạ Don Swan)", "Taking Arowe's quest (Don Swan must be defeated)"))
+                return false
+            end
+            local d = player:FindFirstChild("Data")
+            local rv = d and d:FindFirstChild("Race")
+            local race = rv and tostring(rv.Value) or ""
+            if race == "Human" then
+                local alive = questState.Bosses()
+                local target
+                for _, name in ipairs({ "Diamond", "Jeremy", "Fajita", "Orbitus" }) do
+                    if alive[name] then
+                        seenBoss[name] = true
+                        target = target or name
+                    elseif seenBoss[name] then
+                        killed[name] = true
+                    end
+                end
+                questState.BossPick = target
+                if not target then say("Race V3", L("Chờ Diamond / Jeremy / Fajita hồi sinh", "Waiting for Diamond / Jeremy / Fajita")) end
+            elseif race == "Mink" or race == "Rabbit" then
+                questState.JobChest = true
+                getgenv().NghungConfig.AutoChest = true
+                say("Race V3", L("Đang nhặt 30 rương", "Collecting 30 chests"))
+            elseif race == "Cyborg" then
+                local fruit
+                for _, box in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+                    for _, t in ipairs(box and box:GetChildren() or {}) do
+                        if t:IsA("Tool") and string.find(t.Name, "Fruit", 1, true) then fruit = fruit or t end
+                    end
+                end
+                if not fruit then return L("Cần cầm 1 trái ác quỷ trong túi", "You need a physical fruit in your backpack") end
+                local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                if hum then hum:EquipTool(fruit) end
+                goNpc("arowe", "wenlocktoad")
+            else
+                say("Race V3", L("Tộc này phải tự làm: Shark hạ Sea Beast, Angel hạ người tộc Angel, Ghoul hạ 5 người chơi. Xong script sẽ tự trả",
+                    "Do this one yourself: Shark kills a Sea Beast, Angel kills an Angel player, Ghoul kills 5 players. The script turns it in"))
+            end
+            call("Wenlocktoad", "3")
+            return false
+        end, { [2] = true })
+    end
 
     -- Auto Fighting Style: thiếu gì tự đi farm cái đó (Beli → farm cấp, mastery → farm bằng Melee,
     -- nguyên liệu → săn quái rớt đồ), đủ hết thì tự mua. Chỉ hiện ở sea bán võ đó.
@@ -8072,7 +8309,7 @@ task.spawn(function()
 end)
 
 task.spawn(function()
-    while task.wait(math.max(getgenv().NghungConfig.EspInterval or 0.5, 0.2)) and not unloaded do
+    while task.wait(0.1) and not unloaded do
         pcall(updateFruitEsp)
     end
 end)
@@ -8489,7 +8726,8 @@ do
         local alive = questState.Bosses()
         for index, info in pairs(list) do
             for mob, count in pairs(info.Task or {}) do
-                if count == 1 and level >= (info.LevelReq or math.huge) and alive[mob] then
+                if count == 1 and level >= (info.LevelReq or math.huge) and alive[mob]
+                    and not (mob == "Ice Admiral" and level < 700) then
                     return { QuestName = q.QuestName, QuestIndex = index, Enemies = { mob },
                              NPCPos = q.NPCPos, NPCName = q.NPCName, Exact = q.Exact, MobPos = q.MobPos, Boss = alive[mob] }
                 end
@@ -8756,6 +8994,30 @@ do
     local function talkTo(npc, times)
         if isBad(npc.Name) then return 0 end -- vd. Experienced Captain: có thể đổi Sea nên chỉ bay tới, không bấm
         local n = 0
+        local body = npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart
+        local me = hrp()
+        if body and me and (me.Position - body.Position).Magnitude < 60 then
+            local stand = body.Position + body.CFrame.LookVector * 4 -- ngay trước mặt, không đứng trên đầu
+            stopTween()
+            questState.WaterOk = os.clock() + 6
+            me.CFrame = CFrame.lookAt(stand, body.Position)
+            questState.Pin(stand, 5)
+            task.wait(0.5)
+            if not npc:FindFirstChildWhichIsA("ProximityPrompt", true) and not npc:FindFirstChildWhichIsA("ClickDetector", true) then
+                pcall(function() -- NPC chỉ nói chuyện khi chạm vào: quay cam rồi chạm đúng NPC
+                    local cam = workspace.CurrentCamera
+                    cam.CFrame = CFrame.lookAt(stand + body.CFrame.LookVector * 4 + Vector3.new(0, 3, 0), body.Position)
+                    task.wait(0.2)
+                    local at = cam:WorldToScreenPoint(body.Position)
+                    local inset = game:GetService("GuiService"):GetGuiInset()
+                    local vim = game:GetService("VirtualInputManager")
+                    vim:SendMouseButtonEvent(at.X, at.Y + inset.Y, 0, true, game, 0)
+                    task.wait(0.08)
+                    vim:SendMouseButtonEvent(at.X, at.Y + inset.Y, 0, false, game, 0)
+                end)
+                task.wait(0.8)
+            end
+        end
         for _ = 1, times do
             if not active() or HQ.Picked then break end
             for _, d in ipairs(npc:GetDescendants()) do
@@ -9088,7 +9350,7 @@ do
         local root = hrp()
         local best, bestD
         for i, stop in ipairs(ROUTE) do
-            if not (HQ.Visited and HQ.Visited[i]) then
+            if not (HQ.Visited and HQ.Visited[i]) and (not HQ.HasWork or HQ.HasWork(stop.label)) then
                 local pos = islandPos(stop.islands, stop.sky)
                 local d = (root and pos) and (pos - root.Position).Magnitude or math.huge
                 if not best or d < bestD then best, bestD = i, d end
@@ -9102,7 +9364,13 @@ do
         local low = lower(string.gsub(tostring(raw or ""), "<[^>]->", ""))
         for i, stop in ipairs(ROUTE) do
             for _, key in ipairs(stop.live or {}) do
-                if string.find(low, key, 1, true) then HQ.NextStop = i return end
+                if string.find(low, key, 1, true) then
+                    HQ.Heard = HQ.Heard or {}
+                    if (not HQ.HasWork or HQ.HasWork(stop.label)) and os.clock() - (HQ.Heard[i] or -999) > 300 then
+                        HQ.Heard[i], HQ.NextStop = os.clock(), i
+                    end
+                    return
+                end
             end
         end
     end
@@ -9163,10 +9431,21 @@ do
         for _, w in ipairs(getgenv().BO_HQWords or {}) do words[#words + 1] = lower(w) end
         for _, w in ipairs(extra or {}) do words[#words + 1] = lower(w) end
         for _, d in ipairs(playerGui:GetDescendants()) do
-            if d:IsA("TextButton") and d.Visible and d.Text ~= "" and not d:IsDescendantOf(ScreenGui) then
+            if (d:IsA("TextButton") or d:IsA("TextLabel")) and d.Visible and d.Text ~= "" and not d:IsDescendantOf(ScreenGui) then
+                local btn = d:IsA("GuiButton") and d or d:FindFirstAncestorWhichIsA("GuiButton")
                 local l = lower(string.gsub(d.Text, "<[^>]+>", ""))
                 for _, w in ipairs(words) do
-                    if string.find(l, w, 1, true) and not isBad(l) and pressGui(d) then
+                    if btn and btn.Visible and string.find(l, w, 1, true) and not isBad(l) then
+                        if not pressGui(btn) then
+                            pcall(function()
+                                local vim = game:GetService("VirtualInputManager")
+                                local mid = btn.AbsolutePosition + btn.AbsoluteSize / 2
+                                local inset = game:GetService("GuiService"):GetGuiInset()
+                                vim:SendMouseButtonEvent(mid.X, mid.Y + inset.Y, 0, true, game, 0)
+                                task.wait(0.08)
+                                vim:SendMouseButtonEvent(mid.X, mid.Y + inset.Y, 0, false, game, 0)
+                            end)
+                        end
                         return true, d.Text
                     end
                 end
@@ -9314,7 +9593,7 @@ do
                 local dock = questState.FindNpc({ "mad scientist" }) or Vector3.new(-5024, 794, -640)
                 notifyBanner("Electric", L("Đang bay dọc rìa đảo tìm mây đen", "Patrolling island edges for the dark cloud"), Accent, 5)
                 local points, idx, t0 = lowerSkyRoute(dock), 1, os.clock()
-                while bolts() < 1 and os.clock() - t0 < 600 and not unloaded and not questState.BoltStop do
+                while bolts() < 1 and os.clock() - t0 < 90 and not unloaded and not questState.BoltStop do
                     local cloud = findStormCloud()
                     if cloud then
                         questState.Tp = nil
@@ -9512,8 +9791,7 @@ do
             local folder, target = workspace:FindFirstChild("Enemies"), nil
             for _, m in ipairs(folder and folder:GetChildren() or {}) do
                 local r = m:FindFirstChild("HumanoidRootPart")
-                if r and isRealAliveMob(m) and string.find(lower(m.Name), "skeleton", 1, true)
-                    and (r.Position - center).Magnitude < 150 then target = m break end
+                if r and isRealAliveMob(m) and (r.Position - center).Magnitude < 80 then target = m break end
             end
             if target then
                 quiet = os.clock()
@@ -9529,11 +9807,14 @@ do
     end
 
     local function runDesert(center)
-        HQ.DesertDone = HQ.DesertDone or {}
-        local done = HQ.DesertDone
+        local function finish(title, before)
+            task.wait(3)
+            HQ.Mark(title, getLevel() > before and 1 or 2)
+        end
 
-        if not done.hasan and free() then -- 1) giẫm rương bạc trước Kim Tự Tháp → đánh xương → nói chuyện Hasan
+        if not HQ.State["Cứu Hasan"] and free() then -- 1) giẫm rương bạc trước Kim Tự Tháp → đánh xương → nói chuyện Hasan
             status("Desert: cứu Hasan")
+            local level = getLevel()
             local chests = around(center, 900, function(_, _, n)
                 return string.find(n, "silver", 1, true) ~= nil and string.find(n, "chest", 1, true) ~= nil
             end)
@@ -9558,13 +9839,14 @@ do
                 questState.WaterOk = os.clock() + 8
                 if goTo(r.Position + Vector3.new(0, 5, 0), "Hasan") then
                     killSkeletons(r.Position)
-                    if chat({ "hasan" }) then done.hasan = chat({ "desert merchant" }) end
+                    if chat({ "hasan" }) and chat({ "desert merchant" }) then finish("Cứu Hasan", level) end
                 end
             end
         end
 
-        if not done.runes and free() then -- 2) đấm sạch cát trên 8 bia đá → nhận thưởng ở Desert Adventurer
+        if not HQ.State["8 bia đá"] and free() then -- 2) đấm sạch cát trên 8 bia đá → nhận thưởng ở Desert Adventurer
             status("Desert: đấm 8 bia đá")
+            local level = getLevel()
             local tablets = findTablets(center)
             if #tablets > 0 then
                 local mid = Vector3.zero
@@ -9576,14 +9858,15 @@ do
                 end
                 if free() then
                     task.wait(8) -- chờ đoạn phim
-                    done.runes = chat({ "desert adventurer", "adventurer" })
+                    chat({ "desert adventurer", "adventurer" })
+                    finish("8 bia đá", level) -- đã đấm rồi thì không đấm lại nữa
                 end
             else
                 notifyBanner("Desert", "Không tìm thấy 8 bia đá. Gửi file BananaOtter_HQ_dump.txt để mình chỉnh.", Color3.fromRGB(255, 112, 125), 8)
             end
         end
 
-        if not done.cactus and free() then -- 3) xương rồng ra hoa: đấm lấy 10 cánh
+        if not HQ.State["Xương rồng"] and free() then -- 3) xương rồng ra hoa: đấm lấy 10 cánh
             local cacti = around(center, 700, function(o, _, n)
                 if not string.find(n, "cactus", 1, true) then return false end
                 for _, d in ipairs(o:GetDescendants()) do
@@ -9593,12 +9876,13 @@ do
             end)
             if #cacti > 0 then
                 status("Desert: xương rồng")
+                local level = getLevel()
                 chat({ "desert merchant" })
                 for i = 1, math.min(#cacti, 14) do
                     if not free() then break end
                     hit(cacti[i], 4)
                 end
-                if free() then done.cactus = chat({ "desert merchant" }) end
+                if free() and chat({ "desert merchant" }) then finish("Xương rồng", level) end
             end
         end
     end
@@ -9628,6 +9912,301 @@ do
         end)
     end
 
+    ------------------------------------------------------------------ SEA 1: tự làm theo từng đảo
+    -- hit = đấm vật · use = bấm / chạm · kill = đánh quái · talk = nói chuyện NPC · stand = đứng vào chỗ đó
+    -- Bước đầu (hit / use / stand) không thấy vật thì bỏ qua nhiệm vụ đó, lần sau thử lại
+    local ISLAND = {
+        ["Jungle"] = {
+            { "Khỉ trộm mũ", { "hit", { "footprint" }, times = 6 }, { "kill", { "monkey thief", "thief" } }, { "talk", { "adventurer" } } },
+            { "Gorilla King thức tỉnh", { "hit", { "bananatree", "banana tree" }, times = 14, max = 2 } },
+        },
+        ["Pirate Village"] = {
+            { "Cối xay gió", { "hit", { "rope" }, weapon = "Sword", times = 5, max = 8 }, { "talk", { "pirate adventurer" } } },
+            { "Loạn quán rượu", { "hit", { "taverndoor", "tavern door" }, times = 6, max = 2 }, { "kill", { "tavern pirate" } },
+              { "talk", { "tavern" } }, { "talk", { "pirate adventurer" } } },
+        },
+        ["Frozen Village"] = {
+            { "Phá băng cứu thầy", { "hit", { "iceblock", "ice block", "breakableice" }, times = 10, max = 2 }, { "talk", { "ability teacher" } } },
+            { "Yeti thức tỉnh", { "hit", { "greenice", "green ice", "yeticrystal" }, times = 8, max = 3 } },
+        },
+        ["Marine Fortress"] = {
+            { "Kéo cờ", { "use", { "rope" }, max = 2 }, { "talk", { "parlus" } }, { "stand", { "flagpole", "flag pole" }, seconds = 25 } },
+        },
+        ["Lower Skylands"] = {
+            { "Lâu đài bị chiếm", { "hit", { "hatch" }, times = 8, max = 1 }, { "kill" }, { "talk", { "angel guard" } } },
+            { "Mây bí mật", { "hit", { "secretcloud", "secret cloud", "goldcloud", "golden cloud" }, times = 3, max = 1, skill = true },
+              { "kill" }, { "use", { "chest" }, max = 3 } },
+        },
+        ["Upper Skylands"] = {
+            { "Sky Warlord thức tỉnh", { "hit", { "lightningcloud", "lightning cloud", "stormcloud", "storm cloud" }, times = 5, max = 6 } },
+        },
+        ["Prison"] = {
+            { "Chặn tù vượt ngục", { "hit", { "prisoner" }, times = 4, max = 3, npc = true }, { "talk", { "jail keeper" } } },
+            { "Chìa khoá và áo khoác", { "use", { "cellblockkey", "cell block key" }, max = 1 }, { "use", { "celldoor", "cell door", "keydoor" }, max = 2 },
+              { "kill", { "megalo" } }, { "use", { "coat" }, max = 1 } },
+            { "Warden thức tỉnh", { "levers" } },
+        },
+        ["Colosseum"] = {
+            { "4 bức tượng", { "hit", { "statue" }, times = 3, max = 4, every = true }, { "talk", { "gladiator", "colosseum" } } },
+            { "Đấu sĩ 3 đợt", { "talk", { "emperor" } }, { "kill" } },
+        },
+        ["Magma Village"] = {
+            { "Tổ magma", { "hit", { "lavageyser", "lava geyser", "geyser" }, times = 8, max = 1 }, { "kill" }, { "talk", { "mayor" } } },
+            { "Phá máy khoan", { "hit", { "drill" }, times = 15, max = 1 }, { "use", { "elevator" }, max = 2 } },
+            { "Magma General thức tỉnh", { "hit", { "geyser", "vent" }, times = 5, max = 5 } },
+        },
+        ["Underwater City"] = {
+            { "Cưỡi bong bóng", { "use", { "bubble" }, max = 1 }, { "use", { "darkchest", "dark chest" }, max = 1 }, { "kill" } },
+            { "Fishman Lord thức tỉnh", { "use", { "clam" }, max = 20 }, { "talk", { "neptune" } } },
+        },
+        ["Fountain City"] = {
+            { "Cống ngầm", { "use", { "manhole", "sewer" }, max = 2 }, { "kill" } },
+            { "Cyborg thức tỉnh", { "hit", { "wire" }, times = 5, max = 8 } },
+        },
+    }
+    -- mini-game phải tự bấm (script chưa làm được)
+    local MANUAL = {
+        ["Middle Town"] = "Janus, canh buồm, bản đồ kho báu",
+        ["Jungle"] = "bắn móc nối zipline",
+        ["Pirate Village"] = "nấu vạc (Chef)",
+        ["Frozen Village"] = "lăn người tuyết",
+        ["Marine Fortress"] = "bắn pháo, phá toà nhà Vice Admiral",
+        ["Lower Skylands"] = "nhập mã hầm kho báu",
+        ["Upper Skylands"] = "đền cổ, rung chuông",
+        ["Colosseum"] = "bắn 18 bia",
+        ["Underwater City"] = "xoay pha lê",
+        ["Fountain City"] = "xoay ống nước",
+    }
+
+    local function mobsNear(names, center, radius)
+        local folder = workspace:FindFirstChild("Enemies")
+        for _, m in ipairs(folder and folder:GetChildren() or {}) do
+            local r = m:FindFirstChild("HumanoidRootPart")
+            if r and isRealAliveMob(m) and (r.Position - center).Magnitude < radius
+                and (not names or has(lower(m.Name), names)) then return m end
+        end
+        return nil
+    end
+
+    local function fight(names, center, radius)
+        local quiet, t0, any = os.clock(), os.clock(), false
+        while free() and os.clock() - t0 < 120 and os.clock() - quiet < 6 do
+            local target = mobsNear(names, center, radius)
+            if target then
+                quiet, any = os.clock(), true
+                questState.WaterOk = os.clock() + 4
+                local pos = target.HumanoidRootPart.Position + Vector3.new(0, 6, 0)
+                questState.Tp = { name = target.Name, pos = pos, hq = true }
+                local me = hrp()
+                if me and (me.Position - pos).Magnitude < 15 then doFastAttack({ target }, target) end
+            end
+            task.wait(0.2)
+        end
+        if questState.Tp and questState.Tp.hq then questState.Tp = nil end
+        return any
+    end
+
+    local function goBeside(pos, name)
+        questState.WaterOk = os.clock() + 8
+        if not goTo(pos, name) then return false end
+        questState.Pin(pos, 2)
+        return true
+    end
+
+    local function strike(part, weapon, skill)
+        if not weapon then punchCloud(part) else
+            local tool = equipWeapon(weapon)
+            local root = hrp()
+            if not tool or not root then return end
+            local dir = part.Position - root.Position
+            dir = dir.Magnitude > 0.5 and dir.Unit or Vector3.new(0, -1, 0)
+            pcall(function() tool:Activate() end)
+            pcall(function() tool.LeftClickRemote:FireServer(dir, 1) end)
+            pcall(function()
+                local net = ReplicatedStorage.Modules.Net
+                net["RE/RegisterAttack"]:FireServer(0)
+                net["RE/RegisterHit"]:FireServer(part, {})
+            end)
+        end
+        if skill then
+            pcall(function()
+                local vim = game:GetService("VirtualInputManager")
+                vim:SendKeyEvent(true, Enum.KeyCode.Z, false, game)
+                task.wait(0.1)
+                vim:SendKeyEvent(false, Enum.KeyCode.Z, false, game)
+            end)
+        end
+    end
+
+    local function beat(e, step)
+        local side = math.min(e.part.Size.X, e.part.Size.Z, 12) / 2 + 3
+        local stand = e.pos + Vector3.new(side, 0, 0)
+        if not goBeside(stand, "Secret") then return end
+        local weapons = step.every and { "Melee", "Sword", "Blox Fruit", "Gun" } or { step.weapon or false }
+        for _, w in ipairs(weapons) do
+            if w == "Blox Fruit" then w = "Fruit" end
+            for _ = 1, step.times or 4 do
+                if not free() or not e.part.Parent then return end
+                local r = hrp()
+                if not r then return end
+                r.CFrame = CFrame.lookAt(stand, Vector3.new(e.pos.X, stand.Y, e.pos.Z))
+                questState.Pin(stand, 2)
+                strike(e.part, w or nil, step.skill or step.every)
+                task.wait(0.35)
+            end
+        end
+    end
+
+    local function press(e)
+        if not goBeside(e.pos + Vector3.new(0, 3, 0), "Secret") then return end
+        for _, d in ipairs(e.obj:GetDescendants()) do
+            if d:IsA("ProximityPrompt") then firePrompt(d)
+            elseif d:IsA("ClickDetector") and fireclickdetector then pcall(fireclickdetector, d) end
+        end
+        local r = hrp()
+        if r then
+            r.CFrame = CFrame.new(e.pos + Vector3.new(0, 1.5, 0))
+            if firetouchinterest then
+                pcall(firetouchinterest, r, e.part, 0)
+                pcall(firetouchinterest, r, e.part, 1)
+            end
+        end
+        task.wait(0.8)
+    end
+
+    local function targets(step, center)
+        local found = around(center, 900, function(_, _, n) return has(n, step[2]) end)
+        if step.npc then -- mục tiêu là nhân vật (tù nhân...)
+            for _, folderName in ipairs({ "Enemies", "NPCs" }) do
+                local folder = workspace:FindFirstChild(folderName)
+                for _, m in ipairs(folder and folder:GetChildren() or {}) do
+                    local r = m:FindFirstChild("HumanoidRootPart")
+                    if r and has(lower(m.Name), step[2]) and (r.Position - center).Magnitude < 900 then
+                        found[#found + 1] = { obj = m, part = r, pos = r.Position }
+                    end
+                end
+            end
+        end
+        local out = {} -- bỏ các mảnh trùng chỗ
+        for _, e in ipairs(found) do
+            local dup = false
+            for _, k in ipairs(out) do
+                if (k.pos - e.pos).Magnitude < 6 then dup = true break end
+            end
+            if not dup then out[#out + 1] = e end
+            if #out >= (step.max or 6) then break end
+        end
+        return out
+    end
+
+    -- Warden: gạt đỏ → xanh dương → xanh lá → xanh dương
+    local function levers(center)
+        local list = around(center, 900, function(o, _, n) return o:IsA("Model") and string.find(n, "lever", 1, true) ~= nil end)
+        local function colored(kind)
+            for _, e in ipairs(list) do
+                for _, d in ipairs(e.obj:GetDescendants()) do
+                    if d:IsA("BasePart") then
+                        local c = d.Color
+                        if (kind == "r" and c.R > 0.5 and c.G < 0.35 and c.B < 0.35)
+                            or (kind == "g" and c.G > 0.45 and c.R < 0.4 and c.B < 0.45)
+                            or (kind == "b" and c.B > 0.5 and c.R < 0.35) then return e end
+                    end
+                end
+            end
+            return nil
+        end
+        if not (colored("r") and colored("g") and colored("b")) then return false end
+        for _, kind in ipairs({ "r", "b", "g", "b" }) do
+            if not free() then return false end
+            press(colored(kind))
+        end
+        return true
+    end
+
+    local function runIsland(label, center)
+        for _, quest in ipairs(ISLAND[label] or {}) do
+            local title = quest[1]
+            if not free() then return end
+            if not HQ.State[title] then
+                local ok, level = true, getLevel()
+                for i = 2, #quest do
+                    local step = quest[i]
+                    local kind = step[1]
+                    if not free() then return end
+                    status(label .. ": " .. title)
+                    if kind == "talk" then
+                        chat(step[2])
+                    elseif kind == "kill" then
+                        local me = hrp()
+                        fight(step[2], me and me.Position or center, step[2] and 500 or 120)
+                    elseif kind == "levers" then
+                        ok = levers(center)
+                    else
+                        local list = targets(step, center)
+                        if #list == 0 and i == 2 and not (quest[2][1] == "talk") then ok = false break end
+                        for _, e in ipairs(list) do
+                            if not free() then return end
+                            if kind == "hit" then
+                                beat(e, step)
+                            elseif kind == "use" then
+                                press(e)
+                            elseif kind == "stand" then
+                                if goBeside(e.pos + Vector3.new(0, 4, 0), title) then
+                                    local t = os.clock()
+                                    while free() and os.clock() - t < step.seconds do
+                                        questState.Pin(e.pos + Vector3.new(0, 4, 0), 2)
+                                        task.wait(0.5)
+                                    end
+                                end
+                                break
+                            end
+                        end
+                    end
+                end
+                if ok and free() then
+                    task.wait(3)
+                    HQ.Mark(title, getLevel() > level and 1 or 2)
+                elseif not ok then
+                    HQ.Missed[title] = true
+                end
+            end
+        end
+        if label == "Lower Skylands" and free() and not HQ.State["Tia sét"] and questState.ElectricBolt then
+            status(label .. ": tia sét cho Mad Scientist")
+            local level = getLevel()
+            questState.ElectricBolt()
+            if free() then
+                task.wait(3)
+                HQ.Mark("Tia sét", getLevel() > level and 1 or 2)
+            end
+        end
+    end
+
+    function HQ.HasWork(label)
+        if label == "Desert" then
+            return not (HQ.State["Cứu Hasan"] and HQ.State["8 bia đá"] and HQ.State["Xương rồng"])
+        end
+        if label == "Lower Skylands" and not HQ.State["Tia sét"] then return true end
+        for _, quest in ipairs(ISLAND[label] or {}) do
+            if not HQ.State[quest[1]] then return true end
+        end
+        return false
+    end
+
+    -- hết vòng: báo 1 lần những gì chưa làm được
+    local function report()
+        local lines = {}
+        local missed = {}
+        for title in pairs(HQ.Missed or {}) do
+            if not HQ.State[title] then missed[#missed + 1] = title end
+        end
+        if #missed > 0 then lines[#lines + 1] = "Chưa thấy vật: " .. table.concat(missed, ", ") end
+        local manual = {}
+        for island, text in pairs(MANUAL) do manual[#manual + 1] = island .. " (" .. text .. ")" end
+        lines[#lines + 1] = "Tự làm tay: " .. table.concat(manual, "; ")
+        notifyBanner("Nhiệm vụ ẩn còn thiếu", table.concat(lines, "\n"), Color3.fromRGB(255, 112, 125), 20)
+    end
+
     local function visitStop(stop, dwell)
         status(T("hid_st_go", stop.label))
         local npc, npos = nil, nil
@@ -9640,6 +10219,10 @@ do
         if stop.label == "Desert" then
             local ok, err = pcall(runDesert, target)
             if not ok then warn("[BananaOtter][Desert] " .. tostring(err)) end
+        else
+            HQ.Missed = HQ.Missed or {}
+            local ok, err = pcall(runIsland, stop.label, target)
+            if not ok then warn("[BananaOtter][" .. stop.label .. "] " .. tostring(err)) end
         end
         if #stop.npcs > 0 and active() and not HQ.Picked then
             local n2 = findNpcModel(stop.npcs)
@@ -9729,18 +10312,19 @@ do
 
             local ok, err = pcall(function()
                 if HQ.Chain then
-                    local idx = HQ.NextStop or nextStop() or 1
+                    local idx = HQ.NextStop or nextStop()
+                    if not idx then -- không còn đảo nào có việc: dừng, không bay qua bay lại
+                        HQ.Visited = nil
+                        HQ.SetFlags(false)
+                        report()
+                        return
+                    end
                     HQ.NextStop = nil
                     visitStop(ROUTE[idx], 3)
                     HQ.Visited = HQ.Visited or {}
                     HQ.Visited[idx] = true
                     local n = 0
                     for _ in pairs(HQ.Visited) do n += 1 end
-                    if n >= #ROUTE then -- hết một vòng thì dừng, không lặp vô hạn
-                        HQ.Visited = nil
-                        HQ.SetFlags(false)
-                        notifyBanner(T("hid_found_title"), T("hid_lap"), Accent, 5)
-                    end
                 elseif HQ.Master then
                     if os.clock() - (HQ.AskedAt or 0) > 120 then askSecretMaster() end
                 elseif HQ.Scan then
@@ -10025,8 +10609,9 @@ local function huntStep(seaNum)
             boss = questState.Hidden.PickedModel -- boss nhiệm vụ ẩn tên lạ không có trong danh sách boss
         end
         if not boss and questState.AutoBoss then
-            local _, first = next(alive)
-            boss = first
+            for name, m in pairs(alive) do
+                if not (name == "Ice Admiral" and getLevel() < 700) then boss = m break end
+            end
         end
     end
     if boss and not boss:IsDescendantOf(workspace) then boss = nil end -- mẫu trong ReplicatedStorage / chưa load: bay tới chỗ spawn
