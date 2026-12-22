@@ -5057,27 +5057,6 @@ do
         lastPos, lastChar = pos, ch
     end)
 
-    -- hố mây trong đền bị bịt lại: dùng chiêu Melee Z X C để phá
-    local lastBreak = 0
-    local function breakPit()
-        if os.clock() - lastBreak < 3 then return end
-        lastBreak = os.clock()
-        task.spawn(function()
-            pcall(function()
-                local tool = equipWeapon("Melee")
-                task.wait(0.3)
-                if tool then tool:Activate() end
-                local vim = game:GetService("VirtualInputManager")
-                for _, key in ipairs({ Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C }) do
-                    vim:SendKeyEvent(true, key, false, game)
-                    task.wait(0.15)
-                    vim:SendKeyEvent(false, key, false, game)
-                    task.wait(0.35)
-                end
-            end)
-        end)
-    end
-
     -- chưa biết cổng mà phải đổi tầng cao: thử chạm các cổng quanh đây (đi được thì tự nhớ)
     local probe = { list = {}, at = -100, tried = {}, part = nil, since = nil }
     local function isPortalName(n)
@@ -5137,8 +5116,7 @@ do
         if not best then return questState.ProbePortal(myPos, targetPos) end
         if (myPos - best.from).Magnitude < 12 then
             best.since = best.since or now
-            if sea == 1 and now - best.since > 1.5 and best.to.Y > best.from.Y then breakPit() end
-            if now - best.since > 15 then
+            if now - best.since > 6 then
                 best.off, best.since = now + 90, nil -- cổng không ăn: tạm bỏ, bay thường
                 best.fails = (best.fails or 0) + 1
                 if best.fails >= 3 then -- không phải cổng thật: xoá luôn
@@ -5622,54 +5600,8 @@ local function doFastAttack(mobList, primaryTarget, held)
         end)
     end
 
-    -- đánh mà máu quái không tụt: chuyển sang bấm M1 thật + chiêu Z X C (võ nào cũng ăn)
-    local dmg = questState.Dmg or {}
-    questState.Dmg = dmg
-    local tHum = primaryTarget and primaryTarget:FindFirstChildOfClass("Humanoid")
-    local tRoot = primaryTarget and primaryTarget:FindFirstChild("HumanoidRootPart")
-    if tHum and tRoot and (tRoot.Position - root.Position).Magnitude <= getgenv().NghungConfig.ReachRadius then
-        if dmg.hum ~= tHum or nowT - (dmg.seen or 0) > 1 then
-            dmg.hum, dmg.hp, dmg.at = tHum, tHum.Health, nowT
-        elseif tHum.Health < dmg.hp then
-            dmg.hp, dmg.at = tHum.Health, nowT
-        end
-        dmg.seen = nowT
-        if nowT - dmg.at > 3 then
-            dmg.fallback = dmg.fallback or {}
-            dmg.fallback[tool.Name] = true
-        end
-    end
-
-    if dmg.fallback and dmg.fallback[tool.Name] then
-        pcall(function()
-            local vim = game:GetService("VirtualInputManager")
-            local cam = workspace.CurrentCamera
-            if tRoot then cam.CFrame = CFrame.new(cam.CFrame.Position, tRoot.Position) end
-            local vp = cam.ViewportSize
-            local x, y = vp.X * 0.5, vp.Y * 0.5
-            vim:SendMouseButtonEvent(x, y, 0, true, game, 0)
-            task.delay(0.05, function() vim:SendMouseButtonEvent(x, y, 0, false, game, 0) end)
-            if tRoot and nowT - (dmg.skillAt or 0) > 1.5 then
-                dmg.skillAt = nowT
-                local keys = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C }
-                dmg.key = (dmg.key or 0) % #keys + 1
-                local key = keys[dmg.key]
-                vim:SendKeyEvent(true, key, false, game)
-                task.delay(0.1, function() vim:SendKeyEvent(false, key, false, game) end)
-            end
-        end)
-        return -- không gửi remote đánh nhanh nữa để khỏi chặn đòn M1 thật
-    end
-
     pcall(function()
         tool:Activate()
-    end)
-
-    pcall(function()
-        local cam = workspace.CurrentCamera
-        local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-        VirtualUser:CaptureController()
-        VirtualUser:ClickButton1(Vector2.new(vp.X * 0.5, vp.Y * 0.5), cam.CFrame)
     end)
 
     pcall(function()
