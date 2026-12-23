@@ -3122,7 +3122,7 @@ getgenv().NghungConfig = {
     AutoRandomFruit = false,
     AttackCooldown = 0.15,
     ReachRadius = 70,
-    FarmHeight = 20,
+    FarmHeight = 25,
     HeightV2 = false,
     AutoChest = false,
     TweenSpeed = 240,
@@ -3149,9 +3149,9 @@ getgenv().NghungConfig = {
 local SaveFile = "BananaOtter_Config_v1.json"
 local SAVE_KEYS = {
     "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick", "HopBoss",
-    "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "WeaponType",
+    "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "HeightV3", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
-    "AttackSpeed", "AutoChest", "HeightV2", "UiSize", "TweenSpeed",
+    "AttackSpeed", "AutoChest", "HeightV2", "HeightV3", "UiSize", "TweenSpeed",
     "PlayerESP", "IslandESP", "ChestESP", "FlowerESP", "EspRange", "EspInterval", "FixLag", "FixLagHard", "WalkSpeed", "JumpBoost"
 }
 
@@ -3182,7 +3182,7 @@ loadSavedConfig()
 do
     local cfg = getgenv().NghungConfig
     cfg.AutoAcceptQuest, cfg.BringMob = true, true -- đã gộp vào Auto Farm
-    if not cfg.HeightV2 then cfg.FarmHeight, cfg.HeightV2 = 20, true end
+    if not cfg.HeightV3 then cfg.FarmHeight, cfg.HeightV3 = 25, true end
 end
 
 local lastSavedJson = nil
@@ -5686,6 +5686,18 @@ function questState.NearBad(pos)
     return false
 end
 
+function questState.Resting()
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 or hum.MaxHealth <= 0 then
+        questState.LowHp = false
+        return false
+    end
+    local ratio = hum.Health / hum.MaxHealth
+    if ratio < 0.2 then questState.LowHp = true elseif ratio > 0.7 then questState.LowHp = false end
+    return questState.LowHp == true
+end
+
 local function findEnemies(enemyPatterns, areaAnchorPos, maxRange)
     local enemies = workspace:FindFirstChild("Enemies")
     local char = player.Character
@@ -5763,7 +5775,7 @@ local function doFastAttack(mobList, primaryTarget, held)
 
     -- Giới hạn tốc độ: tránh spam remote làm server bỏ qua đòn đánh
     local nowT = os.clock()
-    local gaps = { 0.45, 0.22, 0.1 }
+    local gaps = { 0.35, 0.17, 0.07 }
     if nowT - lastAttackAt < (gaps[getgenv().NghungConfig.AttackSpeed] or 0.22) then return end
     lastAttackAt = nowT
 
@@ -5828,11 +5840,10 @@ local function doFastAttack(mobList, primaryTarget, held)
         tool:Activate()
     end)
 
-    -- Võ không ăn đòn của script (máu quái không giảm 1.5s) -> bấm thêm đòn M1 thật như đấm tay
+    -- Theo dõi máu quái để phát hiện con bị lỗi
     local hum = primaryTarget and primaryTarget:FindFirstChildOfClass("Humanoid")
     local hitRoot = primaryTarget and primaryTarget:FindFirstChild("HumanoidRootPart")
     if hum and hitRoot and (hitRoot.Position - root.Position).Magnitude <= 60 then
-        questState.ClickStyles = questState.ClickStyles or {}
         local w = questState.HitWatch
         if not w or w.hum ~= hum or nowT - w.seen > 1 then
             w = { hum = hum, hp = hum.Health, at = nowT }
@@ -5846,23 +5857,6 @@ local function doFastAttack(mobList, primaryTarget, held)
         -- 6s không mất máu trong khi con khác vẫn ăn dame -> con này bị lỗi
         if nowT - w.at > 6 and nowT - (questState.LastDamage or -999) < 60 then
             questState.BadMobs[primaryTarget] = nowT
-        end
-        if string.find(tool.Name, "Sanguine", 1, true) or nowT - w.at > 1.5 then
-            questState.ClickStyles[tool.Name] = true
-        end
-        local cfg = getgenv().NghungConfig
-        local farming = cfg.AutoFarm or questState.Hunting or nowT - (questState.RaidAt or -9) < 1
-        if tool.ToolTip == "Melee" and farming and questState.ClickStyles[tool.Name] and nowT - (questState.ClickAt or 0) > 0.35
-            and not (questState.PopupShown and questState.PopupShown()) then
-            questState.ClickAt = nowT
-            pcall(function()
-                local vim = game:GetService("VirtualInputManager")
-                local vp = workspace.CurrentCamera.ViewportSize
-                vim:SendMouseButtonEvent(vp.X * 0.8, vp.Y * 0.25, 0, true, game, 0)
-                task.delay(0.05, function()
-                    pcall(function() vim:SendMouseButtonEvent(vp.X * 0.8, vp.Y * 0.25, 0, false, game, 0) end)
-                end)
-            end)
         end
     end
 
@@ -8301,7 +8295,11 @@ do
                     end
                 end
 
-                if target then
+                if questState.Resting() and spots[current] then
+                    lastMob = os.clock()
+                    questState.Tp = { name = "Rest", pos = spots[current] + Vector3.new(0, 120, 0), hq = true }
+                    show("Máu yếu, đang hồi máu trên cao", "Low health, healing above the island")
+                elseif target then
                     seen, lastMob = true, os.clock()
                     local now = os.clock()
                     local hurt = lastHealth and (lastHealth - hum.Health) > hum.MaxHealth * 0.06
@@ -8317,7 +8315,7 @@ do
                         show("Đảo " .. current .. "/5 · đang né chiêu boss", "Island " .. current .. "/5 · dodging")
                     else
                         local aim = boss or target
-                        local at = aim.part.Position + Vector3.new(0, 15, 0)
+                        local at = aim.part.Position + Vector3.new(0, 20, 0)
                         questState.Tp = { name = aim.m.Name, pos = at, hq = true }
                         questState.RaidAt = os.clock()
                         if (me.Position - at).Magnitude < 30 then doFastAttack({ aim.m }, aim.m) end
@@ -8330,7 +8328,7 @@ do
                         anchor = spots[current]
                     end
                     if spots[current] then
-                        questState.Tp = { name = "Island " .. current, pos = spots[current] + Vector3.new(0, 60, 0), hq = true }
+                        questState.Tp = { name = "Island " .. current, pos = spots[current] + Vector3.new(0, 90, 0), hq = true }
                     end
                     show("Đảo " .. current .. "/5 · chờ quái", "Island " .. current .. "/5 · waiting")
                 end
@@ -11261,6 +11259,10 @@ local function huntStep(seaNum)
     else
         return false -- không có gì để săn: để farm cấp chạy tiếp
     end
+    if target and questState.Resting() then
+        moveTo(target.HumanoidRootPart.Position + Vector3.new(0, 100, 0), seaNum)
+        return true, nil, {}, label
+    end
     if target then
         local pos = target.HumanoidRootPart.Position
         if not boss then bringMobs(mobList, pos) end
@@ -11651,8 +11653,14 @@ task.spawn(function()
                             questState.Geo.cache = {}
                         end
                         if farmCenter and questState.NearBad(farmCenter) then farmCenter = nil end
-                        if farmCenter then bringMobs(mobList, farmCenter) end
-                        moveTo(farmCenter + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
+                        local center = farmCenter or realTargetPos
+                        if questState.Resting() then
+                            activeMobList, primaryMob = {}, nil -- ngừng đánh, chờ hồi máu trên cao
+                            moveTo(center + Vector3.new(0, 100, 0), seaNum)
+                        else
+                            if farmCenter then bringMobs(mobList, farmCenter) end
+                            moveTo(center + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
+                        end
                         equipWeapon(getgenv().NghungConfig.WeaponType)
                         StatusBar.Text = string.format("  Lv.%d • %s%s (%d)%s", level, q.Enemies[1], stateTag, #mobList, fruitListText)
                     else
