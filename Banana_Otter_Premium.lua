@@ -4187,6 +4187,7 @@ local function tryRandomFruit()
         if pos then
             local farming = getgenv().NghungConfig.AutoFarm
             getgenv().NghungConfig.AutoFarm = false -- không để cày cấp kéo đi giữa chừng
+            local started = os.clock()
             if questState.GoTo(pos, npcName) then
                 for _ = 1, 3 do
                     questState.Pin(pos, 6)
@@ -4195,7 +4196,7 @@ local function tryRandomFruit()
                     task.wait(1)
                 end
             end
-            getgenv().NghungConfig.AutoFarm = farming
+            getgenv().NghungConfig.AutoFarm = farming and (questState.FarmOffAt or -1) < started
         end
     end
     questState.RfBusy = false
@@ -5672,6 +5673,19 @@ local function isBossMob(mob, enemyPatterns)
     return false
 end
 
+questState.BadMobs = {} -- bỏ qua vĩnh viễn, chỉ reset khi sang sea / server mới
+function questState.IsBad(mob)
+    local t = questState.BadMobs[mob]
+    return t ~= nil
+end
+function questState.NearBad(pos)
+    for mob in pairs(questState.BadMobs) do
+        local r = mob.Parent and questState.IsBad(mob) and mob:FindFirstChild("HumanoidRootPart")
+        if r and (r.Position - pos).Magnitude < 30 then return true end
+    end
+    return false
+end
+
 local function findEnemies(enemyPatterns, areaAnchorPos, maxRange)
     local enemies = workspace:FindFirstChild("Enemies")
     local char = player.Character
@@ -5683,11 +5697,13 @@ local function findEnemies(enemyPatterns, areaAnchorPos, maxRange)
     local referencePos = areaAnchorPos or root.Position
 
     for _, mob in ipairs(enemies:GetChildren()) do
-        if isRealAliveMob(mob) and matchMobName(mob, enemyPatterns) and not isBossMob(mob, enemyPatterns) then
+        if isRealAliveMob(mob) and not questState.IsBad(mob) and matchMobName(mob, enemyPatterns)
+            and not isBossMob(mob, enemyPatterns) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             if (mRoot.Position - referencePos).Magnitude <= (maxRange or 900) then
                 table.insert(list, mob)
                 local d = (root.Position - mRoot.Position).Magnitude
+                if questState.NearBad(mRoot.Position) then d = d + 100000 end -- ưu tiên con ở xa con lỗi
                 if d < closestDist then
                     closestDist = d
                     closest = mob
@@ -5720,11 +5736,12 @@ local function bringMobs(mobList, fixedCenter)
     params.FilterDescendantsInstances = skip
     local ground = workspace:Raycast(fixedCenter + Vector3.new(0, 4, 0), Vector3.new(0, -40, 0), params)
     if not ground or ground.Material == Enum.Material.Water then return end
+    if questState.NearBad(fixedCenter) then return end
     local under = string.lower(ground.Instance.Name)
     if string.find(under, "water", 1, true) or under == "sea" then return end
 
     for _, mob in ipairs(mobList) do
-        if isRealAliveMob(mob) then
+        if isRealAliveMob(mob) and not questState.IsBad(mob) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
             local distToCenter = (mRoot.Position - fixedCenter).Magnitude
             if distToCenter > 3 and distToCenter <= getgenv().NghungConfig.BringDistance then
@@ -5814,7 +5831,7 @@ local function doFastAttack(mobList, primaryTarget, held)
     -- Võ không ăn đòn của script (máu quái không giảm 1.5s) -> bấm thêm đòn M1 thật như đấm tay
     local hum = primaryTarget and primaryTarget:FindFirstChildOfClass("Humanoid")
     local hitRoot = primaryTarget and primaryTarget:FindFirstChild("HumanoidRootPart")
-    if tool.ToolTip == "Melee" and hum and hitRoot and (hitRoot.Position - root.Position).Magnitude <= 60 then
+    if hum and hitRoot and (hitRoot.Position - root.Position).Magnitude <= 60 then
         questState.ClickStyles = questState.ClickStyles or {}
         local w = questState.HitWatch
         if not w or w.hum ~= hum or nowT - w.seen > 1 then
@@ -5822,11 +5839,20 @@ local function doFastAttack(mobList, primaryTarget, held)
             questState.HitWatch = w
         end
         w.seen = nowT
-        if hum.Health < w.hp then w.hp, w.at = hum.Health, nowT end
+        if hum.Health < w.hp then
+            w.hp, w.at = hum.Health, nowT
+            questState.LastDamage = nowT
+        end
+        -- 6s không mất máu trong khi con khác vẫn ăn dame -> con này bị lỗi
+        if nowT - w.at > 6 and nowT - (questState.LastDamage or -999) < 60 then
+            questState.BadMobs[primaryTarget] = nowT
+        end
         if string.find(tool.Name, "Sanguine", 1, true) or nowT - w.at > 1.5 then
             questState.ClickStyles[tool.Name] = true
         end
-        if questState.ClickStyles[tool.Name] and nowT - (questState.ClickAt or 0) > 0.35
+        local cfg = getgenv().NghungConfig
+        local farming = cfg.AutoFarm or questState.Hunting or nowT - (questState.RaidAt or -9) < 1
+        if tool.ToolTip == "Melee" and farming and questState.ClickStyles[tool.Name] and nowT - (questState.ClickAt or 0) > 0.35
             and not (questState.PopupShown and questState.PopupShown()) then
             questState.ClickAt = nowT
             pcall(function()
@@ -6442,8 +6468,18 @@ end
 
 questState.Header(farmTab, "hdr_farm")
 questState.FarmSet = makeToggle(farmTab, "farm_auto", getgenv().NghungConfig.AutoFarm, function(v)
+    local byHand = not v and getgenv().NghungConfig.AutoFarm -- code tự tắt thì đã gán false trước
     getgenv().NghungConfig.AutoFarm = v
-    if not v then questState.Release() end
+    if not v then
+        questState.FarmOffAt = os.clock()
+        questState.Release()
+        -- chức năng đang tự bật farm cũng dừng luôn, không cho bật lại
+        if byHand and questState.FarmStopper then
+            local stop = questState.FarmStopper
+            questState.FarmStopper = nil
+            stop()
+        end
+    end
 end)
 makeToggle(farmTab, "farm_chest", getgenv().NghungConfig.AutoChest, function(v)
     getgenv().NghungConfig.AutoChest = v
@@ -7810,6 +7846,7 @@ do
             task.spawn(function()
                 while jobs[key] and not unloaded do
                     local ok, done = pcall(step)
+                    if questState.JobFarm then questState.FarmStopper = function() set(false) end end
                     if not ok then
                         notifyBanner(title(), tostring(done), Color3.fromRGB(255, 112, 125), 5)
                         set(false)
@@ -8240,7 +8277,7 @@ do
                 local folder = workspace:FindFirstChild("Enemies")
                 for _, m in ipairs(folder and folder:GetChildren() or {}) do
                     local part, h = m:FindFirstChild("HumanoidRootPart"), m:FindFirstChildOfClass("Humanoid")
-                    if part and h and h.Health > 0 then
+                    if part and h and h.Health > 0 and not questState.IsBad(m) then
                         local n, d = nearestSpot(spots, part.Position)
                         if n and n >= current and d < 1500 then
                             mobs[#mobs + 1] = { m = m, part = part, hum = h, n = n }
@@ -8282,6 +8319,7 @@ do
                         local aim = boss or target
                         local at = aim.part.Position + Vector3.new(0, 15, 0)
                         questState.Tp = { name = aim.m.Name, pos = at, hq = true }
+                        questState.RaidAt = os.clock()
                         if (me.Position - at).Magnitude < 30 then doFastAttack({ aim.m }, aim.m) end
                         show("Đảo " .. current .. "/5 · còn " .. #mobs .. " quái", "Island " .. current .. "/5 · " .. #mobs .. " enemies")
                     end
@@ -11324,7 +11362,7 @@ task.spawn(function()
             local list, best, bestD = {}, nil, cfg.ReachRadius
             local folder = workspace:FindFirstChild("Enemies")
             for _, mob in ipairs(folder and folder:GetChildren() or {}) do
-                if isRealAliveMob(mob) then
+                if isRealAliveMob(mob) and not questState.IsBad(mob) then
                     local d = (mob.HumanoidRootPart.Position - root.Position).Magnitude
                     if d <= cfg.ReachRadius then
                         table.insert(list, mob)
@@ -11612,7 +11650,8 @@ task.spawn(function()
                             getgenv().BO_LearnedMob[farmQuestName] = realTargetPos -- nhớ chỗ quái thật cho lần sau
                             questState.Geo.cache = {}
                         end
-                        bringMobs(mobList, farmCenter)
+                        if farmCenter and questState.NearBad(farmCenter) then farmCenter = nil end
+                        if farmCenter then bringMobs(mobList, farmCenter) end
                         moveTo(farmCenter + Vector3.new(0, getgenv().NghungConfig.FarmHeight, 0), seaNum)
                         equipWeapon(getgenv().NghungConfig.WeaponType)
                         StatusBar.Text = string.format("  Lv.%d • %s%s (%d)%s", level, q.Enemies[1], stateTag, #mobList, fruitListText)
