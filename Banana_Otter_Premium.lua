@@ -3116,7 +3116,6 @@ getgenv().NghungConfig = {
     StatAmount = 3,
     FastAttack = true,
     AutoClick = false,
-    HopBoss = "",
     BringMob = true,
     FindFruit = false,
     AutoRandomFruit = false,
@@ -3148,7 +3147,7 @@ getgenv().NghungConfig = {
 
 local SaveFile = "BananaOtter_Config_v1.json"
 local SAVE_KEYS = {
-    "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick", "HopBoss",
+    "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick", 
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "HeightV3", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
     "AttackSpeed", "AutoChest", "HeightV2", "HeightV3", "UiSize", "TweenSpeed",
@@ -3379,10 +3378,6 @@ for k, v in pairs({
     state_on = "BẬT", state_off = "TẮT",
     hunt_auto = "Tự săn boss", hunt_nearest = "Cày quái gần nhất", hunt_server = "Boss trong server",
     hunt_mats = "Nguyên liệu", hunt_stop = "Dừng săn",
-    hunt_hop_pick = "Boss cần tìm bằng đổi server: %s", hunt_hop_start = "Bắt đầu đổi server tìm boss",
-    hunt_hop_run = "Đang đổi server tìm %s (bấm để dừng)",
-    hop_title = "Đổi server", hop_found = "Đã thấy %s, đang tới đánh", hop_none = "Không có %s, đang đổi server",
-    hop_fail = "Chưa lấy được server, thử lại",
 }) do I18N.vi[k] = v end
 for k, v in pairs({
     tab_farm = "Farm", tab_combat = "Combat", tab_event = "Event", tab_hunt = "Hunt", tab_tp = "Travel",
@@ -3399,10 +3394,6 @@ for k, v in pairs({
     state_on = "ON", state_off = "OFF",
     hunt_auto = "Auto Farm Boss", hunt_nearest = "Farm Nearest", hunt_server = "Bosses in this server",
     hunt_mats = "Materials", hunt_stop = "Stop hunting",
-    hunt_hop_pick = "Server-hop target: %s", hunt_hop_start = "Start server hop for boss",
-    hunt_hop_run = "Hopping for %s (tap to stop)",
-    hop_title = "Server hop", hop_found = "Found %s, heading to fight", hop_none = "No %s here, switching server",
-    hop_fail = "Couldn't get a server, retrying",
 }) do I18N.en[k] = v end
 
 local function T(key, ...)
@@ -7868,85 +7859,6 @@ do
         return false
     end
 
-    -- Hop tìm boss: nhảy server tới khi có đúng boss đã chọn
-    do
-        local cfg = getgenv().NghungConfig
-        local list = ({
-            { "Saber Expert", "Mob Leader", "The Saw", "Greybeard" },
-            { "Don Swan", "Cursed Captain", "Darkbeard", "Order" },
-            { "rip_indra", "Dough King", "Cake Prince", "Soul Reaper", "Longma" },
-        })[(getCurrentSea())]
-        local idx = table.find(list, cfg.HopBoss) or 1
-        local running, toggle, pickBtn = false, nil, nil
-        local function paintHop()
-            if pickBtn then pickBtn.Text = T("hunt_hop_pick", list[idx]) end
-            if toggle then
-                toggle.Text = running and T("hunt_hop_run", list[idx]) or T("hunt_hop_start")
-                toggle.TextColor3 = running and Accent or TextMain
-            end
-        end
-
-        local function hop()
-            local http, ts = game:GetService("HttpService"), game:GetService("TeleportService")
-            local ok, data = pcall(function()
-                return http:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/" .. game.PlaceId
-                    .. "/servers/Public?sortOrder=Desc&excludeFullGames=true&limit=100"))
-            end)
-            if not ok or type(data) ~= "table" or not data.data then return false end
-            local seen = {}
-            pcall(function() seen = http:JSONDecode(readfile("BananaOtter_hop.json")) end)
-            if #seen > 60 then seen = {} end
-            local pool = {}
-            for _, sv in ipairs(data.data) do
-                if sv.id ~= game.JobId and sv.playing < sv.maxPlayers and not table.find(seen, sv.id) then
-                    table.insert(pool, sv.id)
-                end
-            end
-            if #pool == 0 then return false end
-            local id = pool[math.random(#pool)]
-            table.insert(seen, id)
-            pcall(function() writefile("BananaOtter_hop.json", http:JSONEncode(seen)) end)
-            return (pcall(function() ts:TeleportToPlaceInstance(game.PlaceId, id, player) end))
-        end
-
-        local function stop()
-            running, cfg.HopBoss = false, ""
-            paintHop()
-            pcall(saveConfigNow)
-        end
-
-        local function start()
-            running, cfg.HopBoss = true, list[idx]
-            paintHop()
-            pcall(saveConfigNow)
-            task.spawn(function()
-                local want = list[idx]
-                task.wait(10) -- chờ server tải boss
-                while running and cfg.HopBoss == want and not unloaded do
-                    if questState.Bosses()[want] then
-                        stop()
-                        questState.Material, questState.BossPick = nil, want
-                        notifyBanner(T("hop_title"), T("hop_found", want), Accent, 8)
-                        return
-                    end
-                    notifyBanner(T("hop_title"), T("hop_none", want), Color3.fromRGB(255, 112, 125), 4)
-                    if not hop() then notifyBanner(T("hop_title"), T("hop_fail"), Color3.fromRGB(255, 112, 125), 4) end
-                    task.wait(12)
-                end
-            end)
-        end
-
-        pickBtn = btn(questState.HuntTab, "", function()
-            if running then stop() end
-            idx = idx % #list + 1
-            paintHop()
-        end)
-        toggle = btn(questState.HuntTab, "", function()
-            if running then stop() else start() end
-        end)
-        onLang(paintHop)
-        if cfg.HopBoss ~= "" and table.find(list, cfg.HopBoss) then start() end
-    end
 
     do
         local nb, nbMark
@@ -8719,7 +8631,7 @@ do
                                 say(st.name, (L("Săn %s lấy %s", "Hunting %s for %s")):format(info.boss, name))
                                 return false
                             end
-                            return (L("Cần %s (rơi từ %s). Server này chưa có boss, dùng nút đổi server tìm boss", "Need %s (dropped by %s). This server has no such boss, use the server hop button")):format(name, info.boss)
+                            return (L("Cần %s (rơi từ %s). Server này chưa có boss", "Need %s (dropped by %s). This server has no such boss")):format(name, info.boss)
                         elseif info.bones then
                             if (inv["Bones"] or 0) >= 50 then
                                 call("Bones", "Buy", 1, 1)
