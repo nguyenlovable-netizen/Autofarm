@@ -3360,7 +3360,7 @@ for k, v in pairs({
 
 for k, v in pairs({
     tab_farm = "Cày cấp", tab_combat = "Chiến đấu", tab_event = "Event", tab_hunt = "Săn boss", tab_tp = "Di chuyển",
-    tab_fruit = "Trái ác quỷ", tab_esp = "ESP", tab_shop = "Cửa hàng", tab_item = "Võ & Sea", tab_race = "Tộc", tab_raid = "Raid", tab_settings = "Cài đặt",
+    tab_fruit = "Trái ác quỷ", tab_esp = "ESP", tab_shop = "Cửa hàng", tab_item = "Võ & Sea", tab_race = "Tộc", tab_raid = "Raid", tab_event = "Sự kiện", tab_settings = "Cài đặt",
     farm_auto = "Tự động cày cấp", farm_on = "Đã bật cày cấp.", farm_off = "Đã tắt cày cấp.",
     combat_height = "Độ cao khi cày", combat_autoclick = "Tự bấm đánh (không cần bật cày)",
     hdr_farm = "CÀY CẤP", hdr_stats = "TỰ CỘNG ĐIỂM", hdr_weapon = "VŨ KHÍ & ĐÁNH", hdr_fly = "TỐC ĐỘ BAY",
@@ -3381,7 +3381,7 @@ for k, v in pairs({
 }) do I18N.vi[k] = v end
 for k, v in pairs({
     tab_farm = "Farm", tab_combat = "Combat", tab_event = "Event", tab_hunt = "Hunt", tab_tp = "Travel",
-    tab_fruit = "Fruit", tab_esp = "ESP", tab_shop = "Shop", tab_item = "Styles & Seas", tab_race = "Race", tab_raid = "Raid", tab_settings = "Settings",
+    tab_fruit = "Fruit", tab_esp = "ESP", tab_shop = "Shop", tab_item = "Styles & Seas", tab_race = "Race", tab_raid = "Raid", tab_event = "Event", tab_settings = "Settings",
     combat_autoclick = "Auto Click (no farm needed)",
     hdr_farm = "LEVEL FARM", hdr_stats = "AUTO STATS", hdr_weapon = "WEAPON & ATTACK", hdr_fly = "FLY SPEED",
     hdr_run = "RUN SPEED", hdr_tp = "TELEPORT", hdr_fruit_find = "FIND & COLLECT",
@@ -6340,6 +6340,7 @@ questState.ShopTab = makeTab("Shop", "tab_shop")
 questState.ItemTab = makeTab("Items", "tab_item")
 if (getCurrentSea()) == 2 then questState.RaceTab = makeTab("Race", "tab_race") end
 if (getCurrentSea()) >= 2 then questState.RaidTab = makeTab("Raid", "tab_raid") end
+if (getCurrentSea()) == 2 then questState.EventTab = makeTab("Event", "tab_event") end
 local settingsTab = makeTab("Settings", "tab_settings")
 
 ;(function() -- thanh tìm kiếm: lọc tab, nhóm mục và chức năng
@@ -8316,6 +8317,122 @@ do
             paintHead()
             info.Text = L("Trạng thái: ", "Status: ") .. (note ~= "" and note or L("chưa chạy", "idle"))
         end)
+
+        if getCurrentSea() == 2 then
+            -- tìm boss theo tên, kể cả khi chưa tải ra bản đồ
+            local function findBoss(prefix)
+                for _, folder in ipairs({ workspace:FindFirstChild("Enemies"), ReplicatedStorage }) do
+                    for _, m in ipairs(folder:GetChildren()) do
+                        local hum = m:FindFirstChildOfClass("Humanoid")
+                        if hum and hum.Health > 0 and m:FindFirstChild("HumanoidRootPart")
+                            and (m.Name == prefix or string.sub(m.Name, 1, #prefix + 2) == prefix .. " [") then
+                            return m
+                        end
+                    end
+                end
+            end
+            local function hit(boss, height)
+                local at = boss.HumanoidRootPart.Position + Vector3.new(0, height, 0)
+                questState.Tp = { name = boss.Name, pos = at, hq = true }
+                local me = myRoot()
+                if me and (me.Position - at).Magnitude < 30 then doFastAttack({ boss }, boss) end
+            end
+
+            -- ── Raid Law (Order) ──
+            job(tab, "law", "Raid Law", function()
+                local boss = findBoss("Order")
+                if not boss then
+                    local chip = findTool("Microchip")
+                    if not chip then
+                        if data("Level") < 1100 then
+                            return L("Thiếu cấp để tự mở Raid Law: " .. data("Level") .. "/1100",
+                                "Level " .. data("Level") .. "/1100 to host Law raid")
+                        end
+                        if data("Fragments") < 1000 then
+                            return L("Thiếu Fragment: " .. data("Fragments") .. "/1000", "Fragments: " .. data("Fragments") .. "/1000")
+                        end
+                        call("BlackbeardReward", "Microchip", "2")
+                        task.wait(1.5)
+                        if not findTool("Microchip") then
+                            return L("Chưa mua được chip Law từ Arlthmetic", "Couldn't buy the Law chip")
+                        end
+                    end
+                    local button = mapPart("CircleIsland", "RaidSummon", "Button", "Main")
+                    if not button then
+                        local pos, name = questState.FindNpc({ "arlthmetic" })
+                        if pos then go(pos, name) end
+                        task.wait(1)
+                        button = mapPart("CircleIsland", "RaidSummon", "Button", "Main")
+                    end
+                    if not button then return L("Không tìm thấy nút mở Raid Law", "Law raid button not found") end
+                    if not jobs.law then return false end
+                    go(button.Position, "Law")
+                    local click = button:FindFirstChildOfClass("ClickDetector")
+                    if click and fireclickdetector then pcall(fireclickdetector, click) end
+                    local t = os.clock()
+                    while jobs.law and not findBoss("Order") and os.clock() - t < 30 do task.wait(0.5) end
+                    if jobs.law and not findBoss("Order") then
+                        return L("Order chưa xuất hiện: hãy đứng vào ống xanh đậm, bấm nút rồi bật lại",
+                            "Order didn't spawn: stand in the dark blue tube, press the button, then retry")
+                    end
+                    return false
+                end
+                -- đánh theo giai đoạn máu; phòng kín nên chỉ né lên thấp
+                local dodge, lastHp = 0, nil
+                while jobs.law and boss.Parent and not unloaded do
+                    local bh = boss:FindFirstChildOfClass("Humanoid")
+                    local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                    local root = boss:FindFirstChild("HumanoidRootPart")
+                    if not bh or bh.Health <= 0 or not hum or hum.Health <= 0 or not root then break end
+                    local ratio = bh.Health / bh.MaxHealth
+                    local phase = ratio > 0.66 and 1 or ratio > 0.33 and 2 or 3
+                    local hurt = lastHp and lastHp - hum.Health > hum.MaxHealth * 0.06
+                    if os.clock() > dodge + 2 and (hurt or (phase > 1 and isCasting(boss))) then
+                        dodge = os.clock() + (phase == 3 and 2 or 1)
+                    end
+                    lastHp = hum.Health
+                    if questState.Resting() or os.clock() < dodge then
+                        questState.Tp = { name = "Dodge", pos = root.Position + Vector3.new(0, 35, 0), hq = true }
+                    else
+                        hit(boss, 18)
+                    end
+                    task.wait(0.15)
+                end
+                questState.Tp = nil
+                holdPosition()
+                local bh = boss:FindFirstChildOfClass("Humanoid")
+                if bh and bh.Health <= 0 then return L("Đã hạ Order. Bật lại nếu muốn đánh tiếp", "Order defeated. Turn on again for another") end
+                return false
+            end)
+
+            -- ── Sự kiện: Nhà máy ──
+            job(questState.EventTab, "factory", "Auto Farm Factory", function()
+                local core = findBoss("Core")
+                if not core then return false end
+                -- tạm dừng cày cấp để lao vào nhà máy, xong thì cày tiếp
+                local farming, started = cfg.AutoFarm, os.clock()
+                if farming then
+                    cfg.AutoFarm = false
+                    questState.Release()
+                end
+                notifyBanner("Auto Farm Factory", L("Nhà máy đã mở, đang tới đánh lõi", "Factory is open, attacking the core"), Accent, 4)
+                while jobs.factory and core.Parent and not unloaded do
+                    local hum = core:FindFirstChildOfClass("Humanoid")
+                    local root = core:FindFirstChild("HumanoidRootPart")
+                    if not hum or hum.Health <= 0 or not root then break end
+                    if questState.Resting() then
+                        questState.Tp = { name = "Rest", pos = root.Position + Vector3.new(0, 90, 0), hq = true }
+                    else
+                        hit(core, 10)
+                    end
+                    task.wait(0.15)
+                end
+                questState.Tp = nil
+                holdPosition()
+                if farming and (questState.FarmOffAt or -1) < started then cfg.AutoFarm = true end
+                return false
+            end)
+        end
     end
 
     -- ───────── Race V2 / V3 (Sea 2) ─────────
@@ -8572,20 +8689,60 @@ do
         table.sort(out)
         return #out > 0 and table.concat(out, "/") or "?"
     end
-    local mastered = {}
+    -- sổ võ: võ nào đã có và thông thạo bao nhiêu (lưu file, khỏi đi mua lại để xem)
+    local book, bookFile = {}, "BananaOtter_styles_" .. player.UserId .. ".json"
+    pcall(function() book = game:GetService("HttpService"):JSONDecode(readfile(bookFile)) end)
+    local CANON = { ["Dark Step"] = "Black Leg", Electric = "Electro", ["Dragon Breath"] = "Dragon Claw" }
+    local function readBook()
+        local changed = false
+        for _, box in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+            for _, t in ipairs(box and box:GetChildren() or {}) do
+                if t:IsA("Tool") and t.ToolTip == "Melee" then
+                    local name = CANON[t.Name] or t.Name
+                    local lv = t:FindFirstChild("Level")
+                    local v = lv and lv.Value or 0
+                    if not book[name] or v > book[name] then book[name], changed = v, true end
+                end
+            end
+        end
+        if changed then
+            pcall(function() writefile(bookFile, game:GetService("HttpService"):JSONEncode(book)) end)
+        end
+    end
+    task.spawn(function()
+        while not unloaded do
+            pcall(readBook)
+            task.wait(3)
+        end
+    end)
     for _, st in ipairs(styles) do
+        local triedAt = -999
         job(tab, st.name, function() return L("Tự lấy võ " .. st.name, "Auto " .. st.name) end, function()
+            readBook()
             if findTool(st.name) then farmOn(false) questState.Material = nil return L("Đã có " .. st.name, "You already have " .. st.name) end
+            -- hỏi thẳng máy chủ trước: đã có thì đổi sang luôn, đủ điều kiện thì mua luôn, không cần bay
+            if os.clock() - triedAt > 60 or book[st.name] then
+                triedAt = os.clock()
+                call(st.remote)
+                task.wait(1.5)
+                if findTool(st.name) then farmOn(false) return L("Đã lấy " .. st.name, "Got " .. st.name) end
+                if book[st.name] then
+                    farmOn(false)
+                    return L("Bạn đã có " .. st.name .. " rồi, đổi lại ở thầy dạy " .. st.name,
+                        "You already own " .. st.name .. ", switch back at its teacher")
+                end
+            end
             local cfg = getgenv().NghungConfig
             local haveF = data("Fragments")
 
             -- 1) võ nền: mua nếu chưa có, cày thông thạo nếu chưa đủ
             for _, need in ipairs(st.need) do
-                if not mastered[need[1] .. need[3]] then
+                if (book[need[1]] or -1) < need[3] then
                     local tool = findTool(need[1])
                     if not tool then
                         local isClaw = need[2] == "BlackbeardReward"
                         local price, fr = priceOf[need[2]] or 0, isClaw and 1500 or 0
+                        if book[need[1]] then price, fr = 0, 0 end -- đã mua rồi thì đổi lại không tốn tiền
                         if data("Beli") < price then
                             questState.Material = nil
                             farmOn(true)
@@ -8605,7 +8762,7 @@ do
                     else
                         local lv = tool:FindFirstChild("Level")
                         if lv and lv.Value >= need[3] then
-                            mastered[need[1] .. need[3]] = true
+                            readBook()
                         else
                             questState.Material = nil
                             farmOn(true)
@@ -8613,7 +8770,7 @@ do
                             return false
                         end
                     end
-                    if not mastered[need[1] .. need[3]] then return false end
+                    if (book[need[1]] or -1) < need[3] then return false end
                 end
             end
 
@@ -8702,7 +8859,7 @@ do
             for name in pairs(st.keys or {}) do req[#req + 1] = name end
             for name, count in pairs(st.mats or {}) do req[#req + 1] = count .. " " .. name end
             return questState.BuyFail(st.name, st.beli, st.frag, table.concat(req, ", "))
-        end, { [st.sea] = true })
+        end, st.sea == 2 and { [2] = true, [3] = true } or { [3] = true })
     end
 
     -- Teleport NPC
