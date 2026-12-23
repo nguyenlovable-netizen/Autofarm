@@ -750,46 +750,38 @@ do
 
     -- Thẻ thông báo: nền tối, vạch màu bên trái, logo, thanh thời gian
     function BO.toastCard(wrap, title, body, col, h)
-        h = h or 74
+        h = h or 46
         local card = Instance.new("Frame")
         card.Size = UDim2.new(1, 0, 0, h)
         card.Position = UDim2.new(0, 340, 0, 0)
-        card.BackgroundColor3 = C.Panel
+        card.BackgroundColor3 = Color3.fromRGB(215, 215, 220)
+        card.BackgroundTransparency = 0.2
         card.BorderSizePixel = 0
         card.Active = true
         card.Parent = wrap
         corner(card, 8)
-        stroke(card, C.Line, 1)
-        local accent = Instance.new("Frame")
-        accent.Size = UDim2.new(0, 3, 1, -20)
-        accent.Position = UDim2.new(0, 0, 0, 10)
-        accent.BackgroundColor3 = col
-        accent.BorderSizePixel = 0
-        accent.Parent = card
-        corner(accent, 2)
-
         local plate = Instance.new("Frame")
-        plate.Size = UDim2.new(0, 36, 0, 36)
-        plate.Position = UDim2.new(0, 14, 0.5, -18)
+        plate.Size = UDim2.new(0, 24, 0, 24)
+        plate.Position = UDim2.new(0, 8, 0.5, -12)
         plate.BackgroundTransparency = 1
         plate.BorderSizePixel = 0
         plate.Parent = card
         local img = Instance.new("ImageLabel")
         img.AnchorPoint = Vector2.new(0.5, 0.5)
         img.Position = UDim2.new(0.5, 0, 0.5, 0)
-        img.Size = UDim2.new(1, -6, 1, -6)
+        img.Size = UDim2.new(1, 0, 1, 0)
         img.BackgroundTransparency = 1
         img.ScaleType = Enum.ScaleType.Fit
         img.Parent = plate
         pcall(bindLogo, img)
 
-        local titleLbl = BO.label(card, title, 13, Enum.Font.GothamBold, C.Text)
-        titleLbl.Size = UDim2.new(1, -72, 0, 16)
-        titleLbl.Position = UDim2.new(0, 62, 0, 10)
+        local titleLbl = BO.label(card, title, 11, Enum.Font.GothamBold, Color3.new(0, 0, 0))
+        titleLbl.Size = UDim2.new(1, -46, 0, 13)
+        titleLbl.Position = UDim2.new(0, 38, 0, 6)
         titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
-        local bodyLbl = BO.label(card, body, 11, Enum.Font.Gotham, C.Sub)
-        bodyLbl.Size = UDim2.new(1, -72, 0, h - 42)
-        bodyLbl.Position = UDim2.new(0, 62, 0, 28)
+        local bodyLbl = BO.label(card, body, 10, Enum.Font.GothamMedium, Color3.new(0, 0, 0))
+        bodyLbl.Size = UDim2.new(1, -46, 0, h - 26)
+        bodyLbl.Position = UDim2.new(0, 38, 0, 21)
         bodyLbl.TextWrapped = true
         bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
 
@@ -798,6 +790,7 @@ do
         progBg.Position = UDim2.new(0, 12, 1, -5)
         progBg.BackgroundColor3 = C.Line
         progBg.BorderSizePixel = 0
+        progBg.Visible = false -- bỏ vạch màu, chỉ dùng để đếm giờ
         progBg.Parent = card
         local progFill = Instance.new("Frame")
         progFill.Size = UDim2.new(1, 0, 1, 0)
@@ -2006,8 +1999,8 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
 
         -- Thông báo kiểu Blox Fruits: thẻ sáng, logo, trượt vào từ phải, thanh thời gian, vuốt để tắt
         local ToastHolder = Instance.new("Frame")
-        ToastHolder.Size = UDim2.new(0, 310, 1, -20)
-        ToastHolder.Position = UDim2.new(1, -322, 0, 10)
+        ToastHolder.Size = UDim2.new(0, 236, 1, -20)
+        ToastHolder.Position = UDim2.new(1, -246, 0, 10)
         ToastHolder.BackgroundTransparency = 1
         ToastHolder.BorderSizePixel = 0
         ToastHolder.Parent = ScreenGui
@@ -2041,7 +2034,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             end
 
             local wrap = Instance.new("Frame")
-            wrap.Size = UDim2.new(0, 304, 0, 0)
+            wrap.Size = UDim2.new(0, 230, 0, 0)
             wrap.BackgroundTransparency = 1
             wrap.BorderSizePixel = 0
             wrap.Parent = ToastHolder
@@ -2064,7 +2057,7 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
                 task.delay(0.2, function()
                     if wrap and wrap.Parent then
                         local c = TweenService:Create(wrap, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                            Size = UDim2.new(0, 304, 0, 0),
+                            Size = UDim2.new(0, 230, 0, 0),
                         })
                         c:Play()
                         c.Completed:Wait()
@@ -3177,17 +3170,43 @@ local playerGui = player:WaitForChild("PlayerGui")
 
 local stopTween, holdPosition, moveTo
 
-player.Idled:Connect(function()
-    VirtualUser:Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
-    task.wait(0.25)
-    VirtualUser:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
-end)
+-- Chống AFK: ưu tiên tắt tín hiệu Idled, không giả lập bấm (bấm giả làm điện thoại mất nút)
+do
+    local enabled, muted, fallback = false, {}, nil
+    function BO.setAntiAFK(on)
+        on = on and true or false
+        if on == enabled then return end
+        enabled = on
+        if on then
+            pcall(function()
+                for _, c in ipairs(getconnections(player.Idled)) do
+                    c:Disable()
+                    muted[#muted + 1] = c
+                end
+            end)
+            if #muted == 0 then
+                fallback = player.Idled:Connect(function()
+                    pcall(function()
+                        VirtualUser:CaptureController()
+                        VirtualUser:ClickButton2(Vector2.new())
+                    end)
+                end)
+            end
+        else
+            if fallback then fallback:Disconnect() fallback = nil end
+            for _, c in ipairs(muted) do pcall(function() c:Enable() end) end
+            muted = {}
+        end
+    end
+    BO.setAntiAFK(true)
+end
 
 if getgenv().BO_Unload then pcall(getgenv().BO_Unload) end
 getgenv().NghungConfig = {
     AutoV3 = false,
     AutoV4 = false,
     CyborgFist = false,
+    AntiAFK = true,
     AutoFarm = false,
     AutoAcceptQuest = true,
     AutoStats = false,
@@ -3226,7 +3245,7 @@ getgenv().NghungConfig = {
 
 local SaveFile = "BananaOtter_Config_v1.json"
 local SAVE_KEYS = {
-    "AutoV3", "AutoV4", "CyborgFist",
+    "AutoV3", "AutoV4", "CyborgFist", "AntiAFK",
     "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick", 
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "HeightV3", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
@@ -3576,8 +3595,8 @@ local TextSub = BO.C.Sub
 local StrokeCol = BO.C.Line
 
 local ToastHolder = Instance.new("Frame")
-ToastHolder.Size = UDim2.new(0, 310, 1, -20)
-ToastHolder.Position = UDim2.new(1, -322, 0, 10)
+ToastHolder.Size = UDim2.new(0, 236, 1, -20)
+ToastHolder.Position = UDim2.new(1, -246, 0, 10)
 ToastHolder.BackgroundTransparency = 1
 ToastHolder.BorderSizePixel = 0
 ToastHolder.Parent = ScreenGui
@@ -3632,15 +3651,15 @@ local function notifyBanner(titleText, bodyText, accentColor, duration, force)
     end
 
     local wrap = Instance.new("Frame")
-    wrap.Size = UDim2.new(0, 304, 0, 0)
+    wrap.Size = UDim2.new(0, 230, 0, 0)
     wrap.BackgroundTransparency = 1
     wrap.BorderSizePixel = 0
     wrap.Parent = ToastHolder
 
-    local height = 74
+    local height = 46
     pcall(function()
-        local size = game:GetService("TextService"):GetTextSize(body, 11, Enum.Font.Gotham, Vector2.new(232, 1000))
-        height = math.max(74, size.Y + 46)
+        local size = game:GetService("TextService"):GetTextSize(body, 10, Enum.Font.Gotham, Vector2.new(184, 1000))
+        height = math.max(46, size.Y + 28)
     end)
     local card, titleLbl, progFill = BO.toastCard(wrap, title, body, col, height)
 
@@ -3664,7 +3683,7 @@ local function notifyBanner(titleText, bodyText, accentColor, duration, force)
         task.delay(0.2, function()
             if wrap and wrap.Parent then
                 local collapse = TweenService:Create(wrap, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-                    Size = UDim2.new(0, 304, 0, 0)
+                    Size = UDim2.new(0, 230, 0, 0)
                 })
                 collapse:Play()
                 collapse.Completed:Wait()
@@ -3877,14 +3896,13 @@ local questLabel = nil
 local function readQuestText(obj)
     if not obj or not obj.Parent or not obj:IsA("TextLabel") then return nil end
     local txt = obj.ContentText
-    -- string.lower không hạ được chữ "Đ" nên so phần phía sau
     local inQuest, up = false, obj.Parent
     while up and up ~= playerGui do
-        if string.find(string.lower(up.Name), "quest", 1, true) then inQuest = true break end
+        -- chỉ tin đúng bảng nhiệm vụ (tránh đọc nhầm bảng sự kiện / nhiệm vụ ngày rồi tưởng đã nhận)
+        if up.Name == "Quest" or up.Name == "QuestContainer" then inQuest = true break end
         up = up.Parent
     end
-    if not (inQuest or string.find(txt, "ánh bại", 1, true) or string.find(txt, "efeat", 1, true)
-        or string.find(txt, "iêu diệt", 1, true)) then return nil end
+    if not inQuest then return nil end
     local cur, req = string.match(txt, "(%d+)%s*/%s*(%d+)")
     if not cur then return nil end
     local node = obj
@@ -3919,19 +3937,13 @@ local function evaluateQuestComplete(expectedQuestName)
     end
 
     local seenCur, seenReq = findQuestProgress()
-    local mainGui = playerGui:FindFirstChild("Main")
-    local frame = mainGui and mainGui:FindFirstChild("Quest")
-    local shown = seenCur ~= nil or (frame ~= nil and frame.Visible)
+    local shown = seenCur ~= nil
 
     if shown then
         questState.HiddenSince = nil
         questState.AwaitingAcceptConfirm = false
 
-        local cur, req = seenCur, seenReq
-        if not cur and frame then cur, req = extractQuestProgress(frame) end
-        if cur then
-            questState.Cur, questState.Req = cur, req
-        end
+        questState.Cur, questState.Req = seenCur, seenReq
         questState.Status = "YES"
         local done = questState.Cur ~= nil and questState.Req ~= nil and questState.Req > 0
             and questState.Cur >= questState.Req
@@ -7482,8 +7494,8 @@ end)
 -- ───────── Auto bật tộc V3 / V4 ─────────
 ;(function() -- bọc hàm để không vượt giới hạn 200 biến local
     I18N.vi.hdr_race_auto, I18N.en.hdr_race_auto = "KỸ NĂNG TỘC", "RACE SKILLS"
-    I18N.vi.race_auto_v3, I18N.en.race_auto_v3 = "Tự bật tộc V3 (phím T)", "Auto Race V3 (T key)"
-    I18N.vi.race_auto_v4, I18N.en.race_auto_v4 = "Tự bật tộc V4 (phím Y)", "Auto Race V4 (Y key)"
+    I18N.vi.race_auto_v3, I18N.en.race_auto_v3 = "Tự bật tộc V3", "Auto Race V3"
+    I18N.vi.race_auto_v4, I18N.en.race_auto_v4 = "Tự bật tộc V4", "Auto Race V4"
     questState.Header(combatTab, "hdr_race_auto")
     makeToggle(combatTab, "race_auto_v3", getgenv().NghungConfig.AutoV3, function(v)
         getgenv().NghungConfig.AutoV3 = v
@@ -7494,38 +7506,33 @@ end)
         pcall(saveConfigNow)
     end)
 
-    local function press(key)
-        -- đang gõ chat / ô nhập thì không bấm
-        if game:GetService("UserInputService"):GetFocusedTextBox() then return end
-        pcall(function()
-            local vim = game:GetService("VirtualInputManager")
-            vim:SendKeyEvent(true, key, false, game)
-            task.wait(0.1)
-            vim:SendKeyEvent(false, key, false, game)
-        end)
-    end
-
     task.spawn(function()
         local lastV3 = 0
         while not unloaded do
-            local cfg = getgenv().NghungConfig
-            local char = game:GetService("Players").LocalPlayer.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if hum and hum.Health > 0 then
-                -- V3 có hồi chiêu: thử lại mỗi 5 giây, game tự bỏ qua nếu chưa hồi
-                if cfg.AutoV3 and os.clock() - lastV3 >= 5 then
-                    lastV3 = os.clock()
-                    press(Enum.KeyCode.T)
-                end
-                -- V4: chỉ bấm khi thanh năng lượng đầy và chưa biến hình
-                if cfg.AutoV4 then
-                    local energy = char:FindFirstChild("RaceEnergy")
-                    local active = char:FindFirstChild("RaceTransformed")
-                    if energy and energy.Value >= 1 and not (active and active.Value) then
-                        press(Enum.KeyCode.Y)
+            pcall(function()
+                local cfg = getgenv().NghungConfig
+                local char = game:GetService("Players").LocalPlayer.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 then
+                    -- V3 có hồi chiêu: thử lại mỗi 5 giây, game tự bỏ qua nếu chưa hồi
+                    if cfg.AutoV3 and os.clock() - lastV3 >= 5 then
+                        lastV3 = os.clock()
+                        pcall(function() game:GetService("ReplicatedStorage").Remotes.CommE:FireServer("ActivateAbility") end)
+                    end
+                    -- V4: chỉ bấm khi thanh năng lượng đầy và chưa biến hình
+                    if cfg.AutoV4 then
+                        local energy = char:FindFirstChild("RaceEnergy")
+                        local active = char:FindFirstChild("RaceTransformed")
+                        if energy and energy.Value >= 1 and not (active and active.Value) then
+                            task.spawn(pcall, function()
+                                local lp = game:GetService("Players").LocalPlayer
+                                local tool = lp.Backpack:FindFirstChild("Awakening") or char:FindFirstChild("Awakening")
+                                tool.RemoteFunction:InvokeServer(true)
+                            end)
+                        end
                     end
                 end
-            end
+            end)
             task.wait(1)
         end
     end)
@@ -8772,6 +8779,53 @@ do
             needLevel(miss, 850)
             needBeli(miss, 500000)
             if #miss > 0 then return table.concat(miss, "\n") end
+            local step = call("BartiloQuestProgress", "Bartilo")
+            if step == 0 then
+                questState.BossPick = nil
+                local main = player.PlayerGui:FindFirstChild("Main")
+                local quest = main and main:FindFirstChild("Quest")
+                local active = false
+                if quest and quest.Visible then
+                    for _, d in ipairs(quest:GetDescendants()) do
+                        if d:IsA("TextLabel") and string.find(d.Text, "Swan", 1, true) then active = true break end
+                    end
+                end
+                if not active then
+                    questState.Material = nil
+                    goNpc("bartilo")
+                    call("StartQuest", "BartiloQuest", 1)
+                    task.wait(1)
+                end
+                questState.Material = { "Colosseum", { "Swan Pirate" } }
+                say("Race V2", L("Colosseum 1/3: đánh 50 Swan Pirate", "Colosseum 1/3: kill 50 Swan Pirates"))
+                return false
+            elseif step == 1 then
+                questState.Material = nil
+                questState.BossPick = questState.Bosses()["Jeremy"] and "Jeremy" or nil
+                say("Race V2", L("Colosseum 2/3: đánh boss Jeremy (chờ hồi sinh nếu chưa có)", "Colosseum 2/3: defeat Jeremy"))
+                return false
+            elseif step == 2 then
+                questState.Material, questState.BossPick = nil, nil
+                local plates = mapPart("Dressrosa", "BartiloPlates")
+                if not plates then
+                    goNpc("bartilo")
+                    task.wait(2)
+                    plates = mapPart("Dressrosa", "BartiloPlates")
+                end
+                for n = 1, 8 do
+                    local plate = plates and plates:FindFirstChild("Plate" .. n)
+                    if plate then
+                        go(plate.Position, "Colosseum")
+                        touch(plate)
+                        task.wait(0.8)
+                    end
+                end
+                if call("BartiloQuestProgress", "Bartilo") == 2 then
+                    return L("Colosseum 3/3: chưa giải được các ô, hãy giẫm tay trong dinh thự rồi bật lại",
+                        "Colosseum 3/3: step on the plates by hand, then enable again")
+                end
+                return false
+            end
             if state == nil then state = ask("Alchemist", "alchemist") end
             if state == -2 then return L("Tộc của bạn đã V2 trở lên", "Race is already V2 or higher") end
             if state == nil then
@@ -9399,6 +9453,13 @@ makeCycleBtn(settingsTab, "set_uisize", { 1, 2, 3 }, math.clamp(math.floor(tonum
     saveConfigNow()
 end, function(v)
     return T("ui_size_" .. v)
+end)
+I18N.vi.set_antiafk, I18N.en.set_antiafk = "Chống AFK (không bị kick khi treo)", "Anti AFK"
+BO.setAntiAFK(getgenv().NghungConfig.AntiAFK)
+makeToggle(settingsTab, "set_antiafk", getgenv().NghungConfig.AntiAFK, function(v)
+    getgenv().NghungConfig.AntiAFK = v
+    BO.setAntiAFK(v)
+    pcall(saveConfigNow)
 end)
 makeToggle(settingsTab, "set_notify", getgenv().NghungConfig.Notifications, function(v)
     getgenv().NghungConfig.Notifications = v
@@ -12082,7 +12143,7 @@ task.spawn(function()
                     and (questState.NeedSwitch == true
                         or qStatus == "NO"
                         or isDone
-                        or (qStatus == "UNKNOWN" and questState.AwaitingAcceptConfirm))
+                        or (qStatus == "UNKNOWN" and (questState.AwaitingAcceptConfirm or not curCount)))
 
                 -- bảng nhiệm vụ đang ghi quái KHÁC -> huỷ, nhận lại đúng
                 if qStatus == "YES" and os.clock() - questState.AcceptRequestedAt > 3 then
@@ -12124,11 +12185,7 @@ task.spawn(function()
                     questState.DoneSince = nil
                 end
 
-                if qStatus == "YES" then questState.AcceptTries, questState.Assume = 0, nil end
-                local a = questState.Assume
-                if needQuest and not questState.NeedSwitch and a and a.name == q.QuestName and os.clock() < a.untilT then
-                    needQuest = false -- đã gửi nhận nhiều lần nhưng không đọc được bảng: cứ đi đánh
-                end
+                if qStatus == "YES" then questState.AcceptTries = 0 end
 
                 if needQuest then
                     activeMobList = {}
@@ -12160,24 +12217,37 @@ task.spawn(function()
                         -- chờ server cập nhật vị trí, thử lại mỗi 3 giây tới khi bảng nhiệm vụ hiện
                         if commF and (not questState.AwaitingAcceptConfirm or os.clock() - questState.AcceptRequestedAt > 3) then
                             task.wait(0.2)
-                            if questState.NeedSwitch then
+                            -- nhận hụt 3 lần: huỷ nhiệm vụ cũ còn kẹt, dò lại NPC rồi nhận tiếp (không bỏ đi farm)
+                            local stuck = (questState.AcceptTries or 0) >= 3
+                            if stuck then
+                                questState.AcceptTries = 0
+                                questState.Geo.cache = {}
+                            end
+                            if questState.NeedSwitch or stuck then
                                 pcall(function()
                                     commF:InvokeServer("AbandonQuest")
                                 end)
                                 task.wait(0.4)
                             end
                             markQuestAcceptRequested(q.QuestName)
-                            pcall(function()
-                                commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
+                            local okQ, resQ = pcall(function()
+                                return commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
+                            warn(string.format("[BO][Quest] Lv.%d %s #%s -> ok=%s res=%s",
+                                level, tostring(q.QuestName), tostring(q.QuestIndex), tostring(okQ), tostring(resQ)))
+                            if stuck then
+                                pcall(function()
+                                    for _, o in ipairs(player.PlayerGui:GetDescendants()) do
+                                        if o:IsA("TextLabel") and o.Visible and string.find(o.ContentText, "%d+%s*/%s*%d+") then
+                                            warn("[BO][QuestGui] " .. o:GetFullName() .. " = " .. o.ContentText)
+                                        end
+                                    end
+                                end)
+                            end
                             questState.Geo.onAcceptTry(q, geo)
                             questState.NeedSwitch = false
                             questState.Locked = q
                             questState.AcceptTries = (questState.AcceptTries or 0) + 1
-                            if questState.AcceptTries >= 3 then
-                                questState.AcceptTries = 0
-                                questState.Assume = { name = q.QuestName, untilT = os.clock() + 45 }
-                            end
                         end
                     end
                 elseif isDone and getgenv().NghungConfig.AutoAcceptQuest then
