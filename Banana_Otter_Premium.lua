@@ -3788,6 +3788,7 @@ local function markQuestAcceptRequested(questName)
     end
     questState.AcceptRequestedAt = os.clock()
     questState.AwaitingAcceptConfirm = true
+    questState.Cur, questState.Req = nil, nil
     questState.HiddenSince = nil
     questState.Status = "UNKNOWN"
 end
@@ -3854,7 +3855,7 @@ local function evaluateQuestComplete(expectedQuestName)
         questState.Status = "YES"
         local done = questState.Cur ~= nil and questState.Req ~= nil and questState.Req > 0
             and questState.Cur >= questState.Req
-            and (now - questState.AcceptRequestedAt) > 3
+            and (now - questState.AcceptRequestedAt) > 1
         return "YES", done, questState.Cur, questState.Req
     end
 
@@ -8338,6 +8339,75 @@ do
                 if me and (me.Position - at).Magnitude < 30 then doFastAttack({ boss }, boss) end
             end
 
+            -- đánh boss sự kiện: tạm dừng cày cấp, hạ xong thì cày tiếp
+            local function assault(key, boss)
+                local farming, started = cfg.AutoFarm, os.clock()
+                if farming then
+                    cfg.AutoFarm = false
+                    questState.Release()
+                end
+                while jobs[key] and boss.Parent and not unloaded do
+                    local hum = boss:FindFirstChildOfClass("Humanoid")
+                    local root = boss:FindFirstChild("HumanoidRootPart")
+                    if not hum or hum.Health <= 0 or not root then break end
+                    if questState.Resting() then
+                        questState.Tp = { name = "Rest", pos = root.Position + Vector3.new(0, 90, 0), hq = true }
+                    else
+                        hit(boss, 20)
+                    end
+                    task.wait(0.15)
+                end
+                questState.Tp = nil
+                holdPosition()
+                if farming and (questState.FarmOffAt or -1) < started then cfg.AutoFarm = true end
+            end
+
+            job(questState.EventTab, "darkbeard", "Auto Farm Darkbeard", function()
+                local boss = findBoss("Darkbeard")
+                if boss then
+                    assault("darkbeard", boss)
+                    return false
+                end
+                local fist = findTool("Fist of Darkness")
+                if not fist then
+                    say("Darkbeard", L("Thiếu: Fist of Darkness để gọi Darkbeard (nhặt từ rương hoặc hạ Sea Beast ở Sea 2). Đang chờ",
+                        "Missing: Fist of Darkness to summon Darkbeard (from chests or Sea Beasts). Waiting"))
+                    return false
+                end
+                local altar = mapPart("DarkbeardArena", "Summoner", "Detection")
+                local pos = altar and altar.Position or questState.BossSpawn("Darkbeard")
+                if not pos then
+                    say("Darkbeard", L("Có Fist of Darkness nhưng chưa thấy bệ triệu hồi: hãy tới Dark Arena",
+                        "You have the Fist but the altar isn't loaded: go to the Dark Arena"))
+                    return false
+                end
+                go(pos, "Dark Arena")
+                local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                if hum and jobs.darkbeard then hum:EquipTool(fist) end
+                task.wait(2)
+                return false
+            end)
+
+            job(questState.EventTab, "donswan", "Auto Farm Don Swan", function()
+                local unlocks = call("GetUnlockables")
+                if type(unlocks) == "table" and not unlocks.FlamingoAccess then
+                    return L("Thiếu: chưa mở cửa phòng Don Swan. Hãy đưa cho Trevor 1 trái ác quỷ giá từ 1.000.000 Beli",
+                        "Missing: Don Swan's room is locked. Give Trevor a fruit worth 1,000,000 Beli or more")
+                end
+                local boss = findBoss("Don Swan")
+                if not boss then
+                    say("Don Swan", L("Don Swan chưa hồi sinh ở server này, đang chờ", "Don Swan has not respawned here yet, waiting"))
+                    return false
+                end
+                local me = myRoot()
+                if me and (me.Position - boss.HumanoidRootPart.Position).Magnitude > 600 then
+                    call("requestEntrance", Vector3.new(2284.9, 15.5, 905.5)) -- cửa vào phòng Swan
+                    task.wait(1)
+                end
+                assault("donswan", boss)
+                return false
+            end)
+
             -- ── Raid Law (Order) ──
             job(tab, "law", "Raid Law", function()
                 local boss = findBoss("Order")
@@ -8721,9 +8791,10 @@ do
             readBook()
             if findTool(st.name) then farmOn(false) questState.Material = nil return L("Đã có " .. st.name, "You already have " .. st.name) end
             -- hỏi thẳng máy chủ trước: đã có thì đổi sang luôn, đủ điều kiện thì mua luôn, không cần bay
-            if os.clock() - triedAt > 60 or book[st.name] then
+            if triedAt < 0 or book[st.name] then
                 triedAt = os.clock()
-                call(st.remote)
+                say(st.name, L("Đang tới thầy " .. st.name .. " để kiểm tra bạn đã có võ chưa", "Checking " .. st.name .. " at its teacher first"))
+                questState.BuyStyle(st.remote)
                 task.wait(1.5)
                 if findTool(st.name) then farmOn(false) return L("Đã lấy " .. st.name, "Got " .. st.name) end
                 if book[st.name] then
@@ -8752,6 +8823,8 @@ do
                             farmOn(false)
                             return (L("Thiếu Fragment mua %s (%s/%s): cần đi Raid hoặc Cursed Ship", "Not enough Fragments to buy %s (%s/%s): do a Raid or Cursed Ship")):format(need[1], num(haveF), num(fr))
                         end
+                        say(st.name, L("Chưa biết bạn thông thạo " .. need[1] .. " bao nhiêu (cần " .. need[3] .. "): đang tới thầy dạy để đổi sang xem",
+                            "Mastery of " .. need[1] .. " unknown (need " .. need[3] .. "): visiting its teacher to check"))
                         local res
                         if isClaw then res = questState.BuyStyle(need[2], "DragonClaw", "2") else res = questState.BuyStyle(need[2]) end
                         task.wait(1.5)
@@ -9497,6 +9570,9 @@ do
     end
 
     -- điểm cần bay tới tiếp theo (gần nhất chưa ghé); nil = đang dừng nghỉ ở một điểm
+    function questState.ResetWalk()
+        for k in pairs(walk) do walk[k] = nil end
+    end
     function questState.CoverNext(points, key, myPos, height)
         local now = os.clock()
         local w = walk[key]
@@ -11566,6 +11642,25 @@ task.spawn(function()
                 holdPosition()
                 StatusBar.Text = T("status_nosupport", seaName, level, fruitListText)
             else
+                -- 12s không nhúc nhích và không gây dame -> làm mới toàn bộ trạng thái farm
+                do
+                    local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+                    local now = os.clock()
+                    if r and (not questState.StillPos or (r.Position - questState.StillPos).Magnitude > 8
+                        or now - (questState.StillSeen or 0) > 2 or questState.Resting()) then
+                        questState.StillPos, questState.StillAt = r.Position, now
+                    end
+                    questState.StillSeen = now
+                    if r and now - questState.StillAt > 12 and now - (questState.LastDamage or 0) > 12 then
+                        questState.StillAt = now
+                        questState.Release()
+                        questState.ResetWalk()
+                        questState.Geo.cache, questState.Geo.bad = {}, {}
+                        questState.Name, questState.Cur, questState.Req, questState.HiddenSince = nil, nil, nil, nil
+                        questState.AwaitingAcceptConfirm, questState.AcceptRequestedAt = false, 0
+                        questState.MobMissSince, questLabel, farmCenter = nil, nil, nil
+                    end
+                end
                 local qStatus, isDone, curCount, reqCount = evaluateQuestComplete(q.QuestName)
                 local geo = questState.Geo.resolve(q)
                 if qStatus == "YES" then questState.Geo.onAccepted(q) end
@@ -11578,6 +11673,7 @@ task.spawn(function()
                 local needQuest = getgenv().NghungConfig.AutoAcceptQuest
                     and (questState.NeedSwitch == true
                         or qStatus == "NO"
+                        or isDone
                         or (qStatus == "UNKNOWN" and questState.AwaitingAcceptConfirm))
 
                 -- bảng nhiệm vụ đang ghi quái KHÁC -> huỷ, nhận lại đúng
@@ -11636,7 +11732,11 @@ task.spawn(function()
                     local root = char and char:FindFirstChild("HumanoidRootPart")
                     local stand = geo.npc + Vector3.new(0, 4.5, 0)
                     if stand.X < 50000 and stand.Y < 12 then stand = Vector3.new(stand.X, 12, stand.Z) end
-                    local atNpc = root and (root.Position - stand).Magnitude < 4.6 -- tới hẳn trên đầu NPC
+                    -- kẹt gần NPC quá 8s thì vẫn gửi nhận nhiệm vụ
+                    if os.clock() - (questState.NeedSeen or 0) > 2 then questState.NeedSince = os.clock() end
+                    questState.NeedSeen = os.clock()
+                    local atNpc = root and (root.Position - stand).Magnitude
+                        < (os.clock() - questState.NeedSince > 8 and 30 or 4.6)
                     local npcReady = (not q.NPCName) or geo.npcFound
                     if atNpc and not npcReady then
                         questState.NpcWaitSince = questState.NpcWaitSince or os.clock()
@@ -11651,7 +11751,7 @@ task.spawn(function()
                         local commF = getCommF()
                         -- chờ server cập nhật vị trí, thử lại mỗi 3 giây tới khi bảng nhiệm vụ hiện
                         if commF and (not questState.AwaitingAcceptConfirm or os.clock() - questState.AcceptRequestedAt > 3) then
-                            task.wait(0.6)
+                            task.wait(0.2)
                             if questState.NeedSwitch then
                                 pcall(function()
                                     commF:InvokeServer("AbandonQuest")
@@ -11747,7 +11847,7 @@ task.spawn(function()
                                 questState.MobMissKey, questState.MobMissSince = geo.key, nil
                             end
                             questState.MobMissSince = questState.MobMissSince or os.clock()
-                            if os.clock() - questState.MobMissSince > 8 then
+                            if os.clock() - questState.MobMissSince > 20 then
                                 questState.Geo.bad[geo.key] = true
                                 questState.MobMissSince = nil
                                 patrolIdx = 1
