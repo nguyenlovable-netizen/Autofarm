@@ -5711,6 +5711,18 @@ local function bringMobs(mobList, fixedCenter)
         end
     end)
 
+    -- điểm gom phải có đất liền bên dưới, trên mặt nước thì không kéo quái
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local skip = { char }
+    local enemies = workspace:FindFirstChild("Enemies")
+    if enemies then skip[2] = enemies end
+    params.FilterDescendantsInstances = skip
+    local ground = workspace:Raycast(fixedCenter + Vector3.new(0, 4, 0), Vector3.new(0, -40, 0), params)
+    if not ground or ground.Material == Enum.Material.Water then return end
+    local under = string.lower(ground.Instance.Name)
+    if string.find(under, "water", 1, true) or under == "sea" then return end
+
     for _, mob in ipairs(mobList) do
         if isRealAliveMob(mob) then
             local mRoot = mob:FindFirstChild("HumanoidRootPart")
@@ -8131,15 +8143,52 @@ do
             end)
         end)
 
-        local function inRaid()
+        local lastInRaid = 0
+        local function raidNow()
             local gui = player:FindFirstChild("PlayerGui")
             local main = gui and gui:FindFirstChild("Main")
-            if not main then return false end
-            local timer = main:FindFirstChild("Timer")
+            local timer = main and main:FindFirstChild("Timer")
             if timer and timer.Visible then return true end
-            local top = main:FindFirstChild("TopHUDList")
+            local top = main and main:FindFirstChild("TopHUDList")
             local raid = top and top:FindFirstChild("RaidTimer")
-            return raid ~= nil and raid.Visible
+            if raid and raid.Visible then return true end
+            -- không thấy đồng hồ: đang đứng cạnh một đảo raid thì vẫn tính là trong raid
+            local r = myRoot()
+            local origin = workspace:FindFirstChild("_WorldOrigin")
+            local folder = origin and origin:FindFirstChild("Locations")
+            if not r then return false end
+            local button = mapPart(getCurrentSea() == 2 and "CircleIsland" or "Boat Castle", "RaidSummon2", "Button", "Main")
+            if button and (button.Position - r.Position).Magnitude < 600 then return false end
+            for _, o in ipairs(folder and folder:GetChildren() or {}) do
+                if string.match(o.Name, "^Island [1-5]$") and o:IsA("BasePart")
+                    and (o.Position - r.Position).Magnitude < 2500 then
+                    return true
+                end
+            end
+            return false
+        end
+        local function inRaid()
+            if raidNow() then
+                lastInRaid = os.clock()
+                return true
+            end
+            return os.clock() - lastInRaid < 3
+        end
+        -- đang bay tới phòng raid mà bị kéo vào raid thì dừng bay ngay, không bay ra ngoài
+        local function flyUnlessRaid(pos, name)
+            if inRaid() then return end
+            local done = false
+            task.spawn(function()
+                while not done do
+                    if raidNow() then
+                        questState.Tp = nil
+                        break
+                    end
+                    task.wait(0.1)
+                end
+            end)
+            go(pos, name)
+            done = true
         end
         local current -- đảo đang đánh (1..5), chỉ tăng trong một lượt raid
         -- vị trí 5 đảo của đúng phòng raid mình đang đứng
@@ -8290,13 +8339,15 @@ do
             if not button then
                 show("Đang bay tới phòng Raid", "Flying to the raid room")
                 local pos, name = questState.FindNpc({ "mysterious scientist" })
-                if pos then go(pos, name) end
+                if pos then flyUnlessRaid(pos, name) end
                 task.wait(1)
                 button = mapPart(island, "RaidSummon2", "Button", "Main")
             end
+            if inRaid() then return false end
             if not button then return L("Không tìm thấy nút mở Raid", "Raid button not found") end
             if not jobs.raid then return false end
-            go(button.Position, "Raid")
+            flyUnlessRaid(button.Position, "Raid")
+            if inRaid() then return false end
             local click = button:FindFirstChildOfClass("ClickDetector")
             if not (click and fireclickdetector) then
                 return L("Máy của bạn không tự bấm nút được, hãy bấm nút mở Raid bằng tay", "Press the raid button by hand")
@@ -8433,21 +8484,79 @@ do
             local race = rv and tostring(rv.Value) or ""
             if race == "Human" then
                 local alive = questState.Bosses()
-                local target
+                local target, left = nil, 0
                 for _, name in ipairs({ "Diamond", "Jeremy", "Fajita", "Orbitus" }) do
-                    if alive[name] then
-                        seenBoss[name] = true
-                        target = target or name
-                    elseif seenBoss[name] then
-                        killed[name] = true
+                    if not killed[name] then
+                        if alive[name] then
+                            seenBoss[name] = true
+                            target = target or name
+                        elseif seenBoss[name] then
+                            killed[name] = true
+                        end
                     end
                 end
+                for _, name in ipairs({ "Diamond", "Jeremy" }) do if not killed[name] then left = left + 1 end end
+                if not (killed.Fajita or killed.Orbitus) then left = left + 1 end
+                if left == 0 then killed, seenBoss = {}, {} end -- máy chủ chưa tính đủ thì săn lại
                 questState.BossPick = target
-                if not target then say("Race V3", L("Chờ Diamond / Jeremy / Fajita hồi sinh", "Waiting for Diamond / Jeremy / Fajita")) end
+                if not target then say("Race V3", L("Tộc Người: chờ Diamond / Jeremy / Fajita hồi sinh", "Human: waiting for Diamond / Jeremy / Fajita")) end
             elseif race == "Mink" or race == "Rabbit" then
                 questState.JobChest = true
                 getgenv().NghungConfig.AutoChest = true
-                say("Race V3", L("Đang nhặt 30 rương", "Collecting 30 chests"))
+                say("Race V3", L("Tộc Thỏ: đang nhặt 30 rương", "Rabbit: collecting 30 chests"))
+            elseif race == "Fishman" or race == "Shark" then
+                local function nearBeast()
+                    local r, folder = myRoot(), workspace:FindFirstChild("SeaBeasts")
+                    local best, dist = nil, 3000
+                    for _, m in ipairs(r and folder and folder:GetChildren() or {}) do
+                        local part = m:FindFirstChild("HumanoidRootPart")
+                        local hp = m:FindFirstChild("Health")
+                        local dead = hp and hp:IsA("ValueBase") and hp.Value <= 0
+                        if part and not dead and (part.Position - r.Position).Magnitude < dist then
+                            best, dist = m, (part.Position - r.Position).Magnitude
+                        end
+                    end
+                    return best
+                end
+                local beast = nearBeast()
+                if not beast then
+                    say("Race V3", L("Tộc Cá: hãy lái thuyền ra biển, thấy Sea Beast là script tự đánh", "Fishman: sail out, the script attacks any Sea Beast"))
+                    return false
+                end
+                local vim = game:GetService("VirtualInputManager")
+                local keys, k = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C }, 0
+                while jobs.racev3 and beast.Parent and nearBeast() == beast and not unloaded do
+                    local part = beast:FindFirstChild("HumanoidRootPart")
+                    local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                    if not part or not hum or hum.Health <= 0 then break end
+                    local above = Vector3.new(part.Position.X, math.max(part.Position.Y, 0) + 60, part.Position.Z)
+                    questState.Tp = { name = "Sea Beast", pos = above, hq = true }
+                    local r = myRoot()
+                    if r and (r.Position - above).Magnitude < 40 then
+                        equipWeapon(getgenv().NghungConfig.WeaponType)
+                        local cam = workspace.CurrentCamera
+                        cam.CFrame = CFrame.lookAt(cam.CFrame.Position, part.Position)
+                        k = k % #keys + 1
+                        pcall(function()
+                            vim:SendKeyEvent(true, keys[k], false, game)
+                            task.wait(0.1)
+                            vim:SendKeyEvent(false, keys[k], false, game)
+                        end)
+                    end
+                    task.wait(0.5)
+                end
+                questState.Tp = nil
+                holdPosition()
+            elseif race == "Skypiea" or race == "Angel" then
+                local names = {}
+                for _, other in ipairs(game:GetService("Players"):GetPlayers()) do
+                    local od = other ~= player and other:FindFirstChild("Data")
+                    local orace = od and od:FindFirstChild("Race")
+                    if orace and orace.Value == "Skypiea" then names[#names + 1] = other.DisplayName end
+                end
+                say("Race V3", #names > 0
+                    and L("Tộc Angel: tự PvP hạ 1 người trong số: ", "Angel: defeat one of these yourself: ") .. table.concat(names, ", ")
+                    or L("Tộc Angel: server này không có ai tộc Angel, hãy đổi server", "Angel: no Angel players here, switch server"))
             elseif race == "Cyborg" then
                 local fruit
                 for _, box in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
@@ -8460,8 +8569,7 @@ do
                 if hum then hum:EquipTool(fruit) end
                 goNpc("arowe", "wenlocktoad")
             else
-                say("Race V3", L("Tộc này phải tự làm: Shark hạ Sea Beast, Angel hạ người tộc Angel, Ghoul hạ 5 người chơi. Xong script sẽ tự trả",
-                    "Do this one yourself: Shark kills a Sea Beast, Angel kills an Angel player, Ghoul kills 5 players. The script turns it in"))
+                say("Race V3", L("Tộc Ghoul: tự hạ 5 người chơi, xong script sẽ tự trả", "Ghoul: defeat 5 players yourself, the script turns it in"))
             end
             call("Wenlocktoad", "3")
             return false
