@@ -3108,6 +3108,7 @@ player.Idled:Connect(function()
     VirtualUser:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
 end)
 
+if getgenv().BO_Unload then pcall(getgenv().BO_Unload) end
 getgenv().NghungConfig = {
     AutoFarm = false,
     AutoAcceptQuest = true,
@@ -5761,6 +5762,7 @@ end
 
 local lastAttackAt = 0
 local function doFastAttack(mobList, primaryTarget, held)
+    if unloaded then return end
     local char = player.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not char or not root then return end
@@ -6027,9 +6029,16 @@ local function unloadScript()
     getgenv().NghungConfig.AutoStats = false
     getgenv().NghungConfig.FindFruit = false
     getgenv().NghungConfig.AutoRandomFruit = false
+    getgenv().NghungConfig.AutoClick = false
+    getgenv().NghungConfig.AutoChest = false
+    questState.AutoBoss, questState.BossPick, questState.Material, questState.Nearest = false, nil, nil, nil
+    questState.JobFarm, questState.JobChest, questState.Tp = false, false, nil
+    pcall(function() if questState.Hidden then questState.Hidden.SetFlags(false) end end)
+    questState.Release()
     holdPosition()
     ScreenGui:Destroy()
 end
+getgenv().BO_Unload = unloadScript -- chạy lại script thì bản cũ tự tắt
 -- Bấm X hoặc "Tắt script" đều phải qua hộp xác nhận, không đóng thẳng
 function questState.AskClose()
     BO.confirm(Main, {
@@ -8216,16 +8225,15 @@ do
                 elseif target then
                     seen, lastMob = true, os.clock()
                     local now = os.clock()
-                    local hurt = lastHealth and (lastHealth - hum.Health) > hum.MaxHealth * 0.06
-                    if boss and now > rest and (hurt or isCasting(boss.m)) then
+                    local hurt = lastHealth and (lastHealth - hum.Health) > hum.MaxHealth * 0.1
+                    if boss and now > rest and hurt then
                         dodgeFrom = dodgeFrom or now
-                        dodgeUntil = now + 0.8
-                        if now - dodgeFrom > 4 then dodgeUntil, rest, dodgeFrom = 0, now + 2, nil end
+                        dodgeUntil, rest = now + 1, now + 4
                     elseif now > dodgeUntil then
                         dodgeFrom = nil
                     end
                     if boss and now < dodgeUntil then
-                        questState.Tp = { name = "Dodge", pos = boss.part.Position + Vector3.new(0, 80, 0), hq = true }
+                        questState.Tp = { name = "Dodge", pos = boss.part.Position + Vector3.new(0, 50, 0), hq = true }
                         show("Đảo " .. current .. "/5 · đang né chiêu boss", "Island " .. current .. "/5 · dodging")
                     else
                         local aim = boss or target
@@ -8456,9 +8464,9 @@ do
                     if not bh or bh.Health <= 0 or not hum or hum.Health <= 0 or not root then break end
                     local ratio = bh.Health / bh.MaxHealth
                     local phase = ratio > 0.66 and 1 or ratio > 0.33 and 2 or 3
-                    local hurt = lastHp and lastHp - hum.Health > hum.MaxHealth * 0.06
-                    if os.clock() > dodge + 2 and (hurt or (phase > 1 and isCasting(boss))) then
-                        dodge = os.clock() + (phase == 3 and 2 or 1)
+                    local hurt = lastHp and lastHp - hum.Health > hum.MaxHealth * 0.1
+                    if os.clock() > dodge + 3 and hurt then
+                        dodge = os.clock() + 1
                     end
                     lastHp = hum.Health
                     if questState.Resting() or os.clock() < dodge then
