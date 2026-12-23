@@ -3896,13 +3896,14 @@ local questLabel = nil
 local function readQuestText(obj)
     if not obj or not obj.Parent or not obj:IsA("TextLabel") then return nil end
     local txt = obj.ContentText
+    -- string.lower không hạ được chữ "Đ" nên so phần phía sau
     local inQuest, up = false, obj.Parent
     while up and up ~= playerGui do
-        -- chỉ tin đúng bảng nhiệm vụ (tránh đọc nhầm bảng sự kiện / nhiệm vụ ngày rồi tưởng đã nhận)
-        if up.Name == "Quest" or up.Name == "QuestContainer" then inQuest = true break end
+        if string.find(string.lower(up.Name), "quest", 1, true) then inQuest = true break end
         up = up.Parent
     end
-    if not inQuest then return nil end
+    if not (inQuest or string.find(txt, "ánh bại", 1, true) or string.find(txt, "efeat", 1, true)
+        or string.find(txt, "iêu diệt", 1, true)) then return nil end
     local cur, req = string.match(txt, "(%d+)%s*/%s*(%d+)")
     if not cur then return nil end
     local node = obj
@@ -3937,29 +3938,33 @@ local function evaluateQuestComplete(expectedQuestName)
     end
 
     local seenCur, seenReq = findQuestProgress()
-    local shown = seenCur ~= nil
+    local mainGui = playerGui:FindFirstChild("Main")
+    local frame = mainGui and mainGui:FindFirstChild("Quest")
+    local shown = seenCur ~= nil or (frame ~= nil and frame.Visible)
 
     if shown then
         questState.HiddenSince = nil
         questState.AwaitingAcceptConfirm = false
 
-        questState.Cur, questState.Req = seenCur, seenReq
+        local cur, req = seenCur, seenReq
+        if not cur and frame then cur, req = extractQuestProgress(frame) end
+        if cur then
+            questState.Cur, questState.Req = cur, req
+        end
         questState.Status = "YES"
         local done = questState.Cur ~= nil and questState.Req ~= nil and questState.Req > 0
             and questState.Cur >= questState.Req
-            and (now - questState.AcceptRequestedAt) > 1
+            and (now - questState.AcceptRequestedAt) > 3
         return "YES", done, questState.Cur, questState.Req
     end
 
-    if questState.AwaitingAcceptConfirm and (now - questState.AcceptRequestedAt) < 1.5 then
+    if questState.AwaitingAcceptConfirm and (now - questState.AcceptRequestedAt) < 3 then
         questState.Status = "UNKNOWN"
         return "UNKNOWN", false, nil, nil
     end
 
     questState.HiddenSince = questState.HiddenSince or now
-    local left = questState.Cur and questState.Req and (questState.Req - questState.Cur)
-    local grace = (left and left <= 4) and 0.15 or 1
-    if (now - questState.HiddenSince) < grace then
+    if (now - questState.HiddenSince) < 2 then
         questState.Status = "UNKNOWN"
         return "UNKNOWN", false, questState.Cur, questState.Req
     end
@@ -12111,25 +12116,6 @@ task.spawn(function()
                 holdPosition()
                 StatusBar.Text = T("status_nosupport", seaName, level, fruitListText)
             else
-                -- 12s không nhúc nhích và không gây dame -> làm mới toàn bộ trạng thái farm
-                do
-                    local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-                    local now = os.clock()
-                    if r and (not questState.StillPos or (r.Position - questState.StillPos).Magnitude > 8
-                        or now - (questState.StillSeen or 0) > 2 or questState.Resting()) then
-                        questState.StillPos, questState.StillAt = r.Position, now
-                    end
-                    questState.StillSeen = now
-                    if r and now - questState.StillAt > 12 and now - (questState.LastDamage or 0) > 12 then
-                        questState.StillAt = now
-                        questState.Release()
-                        questState.ResetWalk()
-                        questState.Geo.cache, questState.Geo.bad = {}, {}
-                        questState.Name, questState.Cur, questState.Req, questState.HiddenSince = nil, nil, nil, nil
-                        questState.AwaitingAcceptConfirm, questState.AcceptRequestedAt = false, 0
-                        questState.MobMissSince, questLabel, farmCenter = nil, nil, nil
-                    end
-                end
                 local qStatus, isDone, curCount, reqCount = evaluateQuestComplete(q.QuestName)
                 local geo = questState.Geo.resolve(q)
                 if qStatus == "YES" then questState.Geo.onAccepted(q) end
@@ -12142,8 +12128,7 @@ task.spawn(function()
                 local needQuest = getgenv().NghungConfig.AutoAcceptQuest
                     and (questState.NeedSwitch == true
                         or qStatus == "NO"
-                        or isDone
-                        or (qStatus == "UNKNOWN" and (questState.AwaitingAcceptConfirm or not curCount)))
+                        or (qStatus == "UNKNOWN" and questState.AwaitingAcceptConfirm))
 
                 -- bảng nhiệm vụ đang ghi quái KHÁC -> huỷ, nhận lại đúng
                 if qStatus == "YES" and os.clock() - questState.AcceptRequestedAt > 3 then
@@ -12185,7 +12170,11 @@ task.spawn(function()
                     questState.DoneSince = nil
                 end
 
-                if qStatus == "YES" then questState.AcceptTries = 0 end
+                if qStatus == "YES" then questState.AcceptTries, questState.Assume = 0, nil end
+                local a = questState.Assume
+                if needQuest and not questState.NeedSwitch and a and a.name == q.QuestName and os.clock() < a.untilT then
+                    needQuest = false -- đã gửi nhận nhiều lần nhưng không đọc được bảng: cứ đi đánh
+                end
 
                 if needQuest then
                     activeMobList = {}
@@ -12197,17 +12186,13 @@ task.spawn(function()
                     local root = char and char:FindFirstChild("HumanoidRootPart")
                     local stand = geo.npc + Vector3.new(0, 4.5, 0)
                     if stand.X < 50000 and stand.Y < 12 then stand = Vector3.new(stand.X, 12, stand.Z) end
-                    -- kẹt gần NPC quá 8s thì vẫn gửi nhận nhiệm vụ
-                    if os.clock() - (questState.NeedSeen or 0) > 2 then questState.NeedSince = os.clock() end
-                    questState.NeedSeen = os.clock()
-                    local atNpc = root and (root.Position - stand).Magnitude
-                        < (os.clock() - questState.NeedSince > 2 and 15 or 4.6)
+                    local atNpc = root and (root.Position - stand).Magnitude < 4.6 -- tới hẳn trên đầu NPC
                     local npcReady = (not q.NPCName) or geo.npcFound
                     if atNpc and not npcReady then
                         questState.NpcWaitSince = questState.NpcWaitSince or os.clock()
                         holdPosition()
                         questState.Geo.cache = {} -- thử tìm lại NPC mỗi nhịp (NPC load dần khi tới gần)
-                        if os.clock() - questState.NpcWaitSince > 2.5 then npcReady = true end
+                        if os.clock() - questState.NpcWaitSince > 12 then npcReady = true end
                     elseif not atNpc then
                         questState.NpcWaitSince = nil
                     end
@@ -12215,64 +12200,28 @@ task.spawn(function()
                         holdPosition()
                         local commF = getCommF()
                         -- chờ server cập nhật vị trí, thử lại mỗi 3 giây tới khi bảng nhiệm vụ hiện
-                        if commF and (not questState.AwaitingAcceptConfirm or os.clock() - questState.AcceptRequestedAt > 1.5) then
-                            task.wait(0.2)
-                            -- nhận hụt 3 lần: huỷ nhiệm vụ cũ còn kẹt, dò lại NPC rồi nhận tiếp (không bỏ đi farm)
-                            local stuck = (questState.AcceptTries or 0) >= 3
-                            if stuck then
-                                questState.AcceptTries = 0
-                                questState.Geo.cache = {}
-                            end
-                            if questState.NeedSwitch or stuck then
+                        if commF and os.clock() - questState.AcceptRequestedAt > 3 then
+                            task.wait(0.6)
+                            if questState.NeedSwitch then
                                 pcall(function()
                                     commF:InvokeServer("AbandonQuest")
                                 end)
                                 task.wait(0.4)
                             end
-                            if stuck or (questState.AcceptTries or 0) >= 1 then
-                                pcall(function()
-                                    for _, npc in ipairs(workspace.NPCs:GetChildren()) do
-                                        if npc:IsA("Model") and (npc:GetPivot().Position - geo.npc).Magnitude < 15 then
-                                            for _, d in ipairs(npc:GetDescendants()) do
-                                                if d:IsA("ProximityPrompt") and fireproximityprompt then
-                                                    d.HoldDuration = 0
-                                                    fireproximityprompt(d)
-                                                elseif d:IsA("ClickDetector") and fireclickdetector then
-                                                    fireclickdetector(d)
-                                                end
-                                            end
-                                        end
-                                    end
-                                end)
-                                task.wait(0.3)
-                            end
                             markQuestAcceptRequested(q.QuestName)
-                            local okQ, resQ = pcall(function()
-                                return commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
+                            pcall(function()
+                                commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
-                            warn(string.format("[BO][Quest] Lv.%d %s #%s -> ok=%s res=%s",
-                                level, tostring(q.QuestName), tostring(q.QuestIndex), tostring(okQ), tostring(resQ)))
-                            if stuck then
-                                pcall(function()
-                                    for _, o in ipairs(player.PlayerGui:GetDescendants()) do
-                                        if o:IsA("TextLabel") and o.Visible and string.find(o.ContentText, "%d+%s*/%s*%d+") then
-                                            warn("[BO][QuestGui] " .. o:GetFullName() .. " = " .. o.ContentText)
-                                        end
-                                    end
-                                end)
-                            end
                             questState.Geo.onAcceptTry(q, geo)
                             questState.NeedSwitch = false
                             questState.Locked = q
                             questState.AcceptTries = (questState.AcceptTries or 0) + 1
+                            if questState.AcceptTries >= 3 then
+                                questState.AcceptTries = 0
+                                questState.Assume = { name = q.QuestName, untilT = os.clock() + 45 }
+                            end
                         end
                     end
-                elseif isDone and getgenv().NghungConfig.AutoAcceptQuest then
-                    activeMobList = {}
-                    primaryMob = nil
-                    farmCenter = nil
-                    StatusBar.Text = T("status_quest", level, q.QuestName, fruitListText)
-                    moveTo(geo.npc + Vector3.new(0, 4.5, 0), seaNum)
                 else
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
