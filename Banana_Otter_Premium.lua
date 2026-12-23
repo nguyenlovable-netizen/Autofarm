@@ -12098,7 +12098,7 @@ task.spawn(function()
             end
         else
 
-            local freshQuest = questState.BossQuest(getQuestData(level, seaNum), level)
+            local freshQuest = getQuestData(level, seaNum) -- cày cấp chỉ đánh quái thường, không rẽ sang boss
             if questState.Locked and freshQuest
                 and (questState.Locked.QuestName ~= freshQuest.QuestName
                     or questState.Locked.QuestIndex ~= freshQuest.QuestIndex) then
@@ -12171,10 +12171,6 @@ task.spawn(function()
                 end
 
                 if qStatus == "YES" then questState.AcceptTries, questState.Assume = 0, nil end
-                local a = questState.Assume
-                if needQuest and not questState.NeedSwitch and a and a.name == q.QuestName and os.clock() < a.untilT then
-                    needQuest = false -- đã gửi nhận nhiều lần nhưng không đọc được bảng: cứ đi đánh
-                end
 
                 if needQuest then
                     activeMobList = {}
@@ -12209,8 +12205,8 @@ task.spawn(function()
                                 task.wait(0.4)
                             end
                             markQuestAcceptRequested(q.QuestName)
-                            pcall(function()
-                                commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
+                            local okQ, resQ = pcall(function()
+                                return commF:InvokeServer("StartQuest", q.QuestName, q.QuestIndex)
                             end)
                             questState.Geo.onAcceptTry(q, geo)
                             questState.NeedSwitch = false
@@ -12218,7 +12214,20 @@ task.spawn(function()
                             questState.AcceptTries = (questState.AcceptTries or 0) + 1
                             if questState.AcceptTries >= 3 then
                                 questState.AcceptTries = 0
-                                questState.Assume = { name = q.QuestName, untilT = os.clock() + 45 }
+                                -- nhận hụt 3 lần: hiện lý do lên màn hình để chụp lại
+                                local seen = {}
+                                pcall(function()
+                                    for _, o in ipairs(player.PlayerGui:GetDescendants()) do
+                                        if #seen < 3 and o:IsA("TextLabel") and o.Visible
+                                            and string.find(o.ContentText, "%d+%s*/%s*%d+") then
+                                            seen[#seen + 1] = o.Parent.Name .. "." .. o.Name .. "=" .. o.ContentText
+                                        end
+                                    end
+                                end)
+                                local info = string.format("%s #%s | ok=%s res=%s | %s", tostring(q.QuestName),
+                                    tostring(q.QuestIndex), tostring(okQ), tostring(resQ), table.concat(seen, " ; "))
+                                warn("[BO][Quest] " .. info)
+                                notifyBanner("Quest debug", info, Color3.fromRGB(255, 112, 125), 20)
                             end
                         end
                     end
