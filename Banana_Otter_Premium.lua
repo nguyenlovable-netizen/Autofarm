@@ -2288,7 +2288,8 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             btn.Parent = TabList
             BO.corner(btn, 10)
             Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 13)
-            onLang(function() btn.Text = txt(label) end)
+            local icons = { Auto = "➤", Eggs = "●", Filter = "▼", Settings = "☰" }
+            onLang(function() btn.Text = (icons[name] or "•") .. " " .. txt(label) end)
 
             local mark = Instance.new("Frame")
             mark.Size = UDim2.new(0, 12, 1, 0) -- chỉ hiện phần cong bên trái của viền
@@ -3110,6 +3111,9 @@ end)
 
 if getgenv().BO_Unload then pcall(getgenv().BO_Unload) end
 getgenv().NghungConfig = {
+    AutoV3 = false,
+    AutoV4 = false,
+    CyborgFist = false,
     AutoFarm = false,
     AutoAcceptQuest = true,
     AutoStats = false,
@@ -3148,6 +3152,7 @@ getgenv().NghungConfig = {
 
 local SaveFile = "BananaOtter_Config_v1.json"
 local SAVE_KEYS = {
+    "AutoV3", "AutoV4", "CyborgFist",
     "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick", 
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "HeightV3", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
@@ -5017,7 +5022,7 @@ local PORTALS = {
     [1] = { Vector3.new(4079, 6, -1815), Vector3.new(61163, 11, 1819),
             Vector3.new(-4607.8, 872.5, -1667.6), Vector3.new(-7894.6, 5547.1, -380.3) },
     [2] = { Vector3.new(-6508, 89, -132), Vector3.new(923, 126, 32852), Vector3.new(2284, 15, 905), Vector3.new(-288, 306, 598) },
-    [3] = { Vector3.new(-12463, 375, -7549), Vector3.new(5749, 611, -276), Vector3.new(-5085, 316, -3156) },
+    [3] = { Vector3.new(-12463, 375, -7549), Vector3.new(5749, 611, -276), Vector3.new(-5075.5, 314.5, -3150) },
 }
 local portalFailed, portalPending = {}, nil
 
@@ -6030,6 +6035,8 @@ local function unloadScript()
     getgenv().NghungConfig.FindFruit = false
     getgenv().NghungConfig.AutoRandomFruit = false
     getgenv().NghungConfig.AutoClick = false
+    getgenv().NghungConfig.AutoV3 = false -- chỉ tắt khi unload, sau khi đã lưu cấu hình
+    getgenv().NghungConfig.AutoV4 = false
     getgenv().NghungConfig.AutoChest = false
     questState.AutoBoss, questState.BossPick, questState.Material, questState.Nearest = false, nil, nil, nil
     questState.JobFarm, questState.JobChest, questState.Tp = false, false, nil
@@ -6263,7 +6270,11 @@ local function makeTab(name, labelKey)
         BO.corner(ring, 10)
         BO.stroke(ring, Color3.fromRGB(255, 205, 40), 2)
     end
-    onLang(function() btn.Text = T(labelKey) end)
+    local icons = {
+        Farm = "†", Event = "★", Combat = "✦", Hunt = "◎", Teleport = "➤", Fruit = "✿",
+        ESP = "◉", Shop = "$", Items = "◆", Race = "♛", Raid = "♜", Settings = "☰",
+    }
+    onLang(function() btn.Text = (icons[name] or "•") .. " " .. T(labelKey) end)
 
     btn.MouseEnter:Connect(function()
         if not mark.Visible then BO.tween(btn, 0.1, { BackgroundTransparency = 0.55 }) end
@@ -7397,6 +7408,58 @@ makeCycleBtn(combatTab, "combat_height", heightOptions, indexOf(heightOptions, g
     getgenv().NghungConfig.FarmHeight = val
 end)
 
+-- ───────── Auto bật tộc V3 / V4 ─────────
+;(function() -- bọc hàm để không vượt giới hạn 200 biến local
+    I18N.vi.hdr_race_auto, I18N.en.hdr_race_auto = "KỸ NĂNG TỘC", "RACE SKILLS"
+    I18N.vi.race_auto_v3, I18N.en.race_auto_v3 = "Tự bật tộc V3 (phím T)", "Auto Race V3 (T key)"
+    I18N.vi.race_auto_v4, I18N.en.race_auto_v4 = "Tự bật tộc V4 (phím Y)", "Auto Race V4 (Y key)"
+    questState.Header(combatTab, "hdr_race_auto")
+    makeToggle(combatTab, "race_auto_v3", getgenv().NghungConfig.AutoV3, function(v)
+        getgenv().NghungConfig.AutoV3 = v
+        pcall(saveConfigNow)
+    end)
+    makeToggle(combatTab, "race_auto_v4", getgenv().NghungConfig.AutoV4, function(v)
+        getgenv().NghungConfig.AutoV4 = v
+        pcall(saveConfigNow)
+    end)
+
+    local function press(key)
+        -- đang gõ chat / ô nhập thì không bấm
+        if game:GetService("UserInputService"):GetFocusedTextBox() then return end
+        pcall(function()
+            local vim = game:GetService("VirtualInputManager")
+            vim:SendKeyEvent(true, key, false, game)
+            task.wait(0.1)
+            vim:SendKeyEvent(false, key, false, game)
+        end)
+    end
+
+    task.spawn(function()
+        local lastV3 = 0
+        while not unloaded do
+            local cfg = getgenv().NghungConfig
+            local char = game:GetService("Players").LocalPlayer.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                -- V3 có hồi chiêu: thử lại mỗi 5 giây, game tự bỏ qua nếu chưa hồi
+                if cfg.AutoV3 and os.clock() - lastV3 >= 5 then
+                    lastV3 = os.clock()
+                    press(Enum.KeyCode.T)
+                end
+                -- V4: chỉ bấm khi thanh năng lượng đầy và chưa biến hình
+                if cfg.AutoV4 then
+                    local energy = char:FindFirstChild("RaceEnergy")
+                    local active = char:FindFirstChild("RaceTransformed")
+                    if energy and energy.Value >= 1 and not (active and active.Value) then
+                        press(Enum.KeyCode.Y)
+                    end
+                end
+            end
+            task.wait(1)
+        end
+    end)
+end)()
+
 
 do
     local tab = questState.TpTab
@@ -8098,6 +8161,37 @@ do
         end)
 
         local lastInRaid = 0
+        local payHead
+        local pay = nil -- nil = trả bằng Beli; hoặc { name, stored }
+        local function paintPay()
+            payHead.Text = L("Trả chip bằng: ", "Pay with: ") .. (pay and pay.name or "Beli") .. "  ›"
+        end
+        payHead = btn(tab, "", function()
+            questState.Popup(payHead, L("Trả chip bằng", "Pay with"), function()
+                local out = { { "Beli (100.000)", function() pay = nil paintPay() end, chosen = pay == nil } }
+                local function add(name, label, stored)
+                    out[#out + 1] = { label, function()
+                        pay = { name = name, stored = stored }
+                        paintPay()
+                    end, chosen = pay ~= nil and pay.name == name }
+                end
+                for _, box in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+                    for _, t in ipairs(box and box:GetChildren() or {}) do
+                        if t:IsA("Tool") and string.find(t.Name, "Fruit", 1, true) then
+                            add(t.Name, t.Name .. L(" (đang cầm)", " (held)"), false)
+                        end
+                    end
+                end
+                for _, it in ipairs(call("getInventory") or {}) do
+                    if it.Type == "Blox Fruit" then
+                        add(it.Name, it.Name .. L(" (trong kho)", " (stored)"), true)
+                    end
+                end
+                return out
+            end)
+        end)
+        onLang(paintPay)
+
         local function raidNow()
             local gui = player:FindFirstChild("PlayerGui")
             local main = gui and gui:FindFirstChild("Main")
@@ -8220,7 +8314,7 @@ do
 
                 if questState.Resting() and spots[current] then
                     lastMob = os.clock()
-                    questState.Tp = { name = "Rest", pos = spots[current] + Vector3.new(0, 120, 0), hq = true }
+                    questState.Tp = { name = "Rest", pos = spots[current] + Vector3.new(0, 120, 0), hq = true, noPortal = true }
                     show("Máu yếu, đang hồi máu trên cao", "Low health, healing above the island")
                 elseif target then
                     seen, lastMob = true, os.clock()
@@ -8233,14 +8327,14 @@ do
                         dodgeFrom = nil
                     end
                     if boss and now < dodgeUntil then
-                        questState.Tp = { name = "Dodge", pos = boss.part.Position + Vector3.new(0, 50, 0), hq = true }
+                        questState.Tp = { name = "Dodge", pos = boss.part.Position + Vector3.new(0, 50, 0), hq = true, noPortal = true }
                         show("Đảo " .. current .. "/5 · đang né chiêu boss", "Island " .. current .. "/5 · dodging")
                     else
                         local aim = boss or target
                         local at = aim.part.Position + Vector3.new(0, 20, 0)
-                        questState.Tp = { name = aim.m.Name, pos = at, hq = true }
+                        questState.Tp = { name = aim.m.Name, pos = at, hq = true, noPortal = true }
                         questState.RaidAt = os.clock()
-                        if (me.Position - at).Magnitude < 30 then doFastAttack({ aim.m }, aim.m) end
+                        if (me.Position - aim.part.Position).Magnitude < 60 then doFastAttack({ aim.m }, aim.m) end
                         show("Đảo " .. current .. "/5 · còn " .. #mobs .. " quái", "Island " .. current .. "/5 · " .. #mobs .. " enemies")
                     end
                 else
@@ -8250,12 +8344,12 @@ do
                         anchor = spots[current]
                     end
                     if spots[current] then
-                        questState.Tp = { name = "Island " .. current, pos = spots[current] + Vector3.new(0, 90, 0), hq = true }
+                        questState.Tp = { name = "Island " .. current, pos = spots[current] + Vector3.new(0, 90, 0), hq = true, noPortal = true }
                     end
                     show("Đảo " .. current .. "/5 · chờ quái", "Island " .. current .. "/5 · waiting")
                 end
                 lastHealth = hum.Health
-                task.wait(0.15)
+                task.wait(0.05)
             end
             questState.Tp = nil
             holdPosition()
@@ -8282,9 +8376,41 @@ do
                     return L("Thiếu Fragment: " .. data("Fragments") .. "/1000", "Fragments: " .. data("Fragments") .. "/1000")
                 end
                 show("Đang mua chip " .. cfg.RaidChip, "Buying " .. cfg.RaidChip .. " chip")
+                local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+                if not hum then return false end
+                if pay then
+                    if pay.stored then
+                        call("LoadFruit", pay.name)
+                        task.wait(1.5)
+                    end
+                    local fruit
+                    for _, box in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+                        for _, t in ipairs(box and box:GetChildren() or {}) do
+                            -- trái lấy từ kho có tên dạng "X Fruit", tên trong kho dạng "X-X"
+                            local short = string.match(pay.name, "^([^%-]+)") or pay.name
+                            if t:IsA("Tool") and string.find(t.Name, "Fruit", 1, true)
+                                and string.find(t.Name, short, 1, true) then fruit = t end
+                        end
+                    end
+                    if not fruit then
+                        return L("Thiếu: không lấy được trái " .. pay.name .. " ra tay. Hãy chọn lại cách trả chip",
+                            "Missing: couldn't take out " .. pay.name .. ". Pick another payment")
+                    end
+                    hum:EquipTool(fruit)
+                    task.wait(0.3)
+                else
+                    if data("Beli") < 100000 then
+                        return L("Thiếu Beli: " .. data("Beli") .. "/100000", "Beli: " .. data("Beli") .. "/100000")
+                    end
+                    hum:UnequipTools() -- không cầm trái để khỏi bị lấy mất
+                end
                 local res = call("RaidsNpc", "Select", cfg.RaidChip)
                 task.wait(1.5)
                 chip = findTool("Special Microchip")
+                if chip and pay then
+                    pay = nil -- mỗi lần chọn chỉ đổi một trái
+                    paintPay()
+                end
                 if not chip then
                     local why = type(res) == "string" and ("\n" .. res) or ""
                     return L("Chưa mua được chip " .. cfg.RaidChip .. ". Cần 100.000 Beli hoặc cầm trái ác quỷ, và hết thời gian chờ 2 giờ",
@@ -8292,6 +8418,27 @@ do
                 end
             end
             local sea = getCurrentSea()
+            local castle = Vector3.new(-5075.5, 314.5, -3150)
+            local me = myRoot()
+            if sea == 3 and me and (me.Position - castle).Magnitude > 2000 then
+                -- dùng cổng về Lâu đài: gọi tại chỗ, không được thì ra cổng ở Dinh thự (đảo Rùa) rồi gọi lại
+                local function portal()
+                    call("requestEntrance", castle)
+                    task.wait(1.5)
+                    local r = myRoot()
+                    return r ~= nil and (r.Position - castle).Magnitude < 2000
+                end
+                show("Đang dùng cổng về Lâu đài", "Using the portal to the Castle")
+                local mansion = Vector3.new(-12463, 375, -7549)
+                if not portal() and jobs.raid and (myRoot().Position - mansion).Magnitude < 5000 then
+                    flyUnlessRaid(mansion, "Mansion")
+                    if inRaid() then return false end
+                    if not portal() then
+                        say("Raid", L("Cổng về Lâu đài không nhận (chưa mở khoá?), đang bay thường",
+                            "Castle portal refused (not unlocked?), flying instead"))
+                    end
+                end
+            end
             local island = sea == 2 and "CircleIsland" or "Boat Castle"
             local button = mapPart(island, "RaidSummon2", "Button", "Main")
             if not button then
@@ -8344,7 +8491,7 @@ do
                 local at = boss.HumanoidRootPart.Position + Vector3.new(0, height, 0)
                 questState.Tp = { name = boss.Name, pos = at, hq = true }
                 local me = myRoot()
-                if me and (me.Position - at).Magnitude < 30 then doFastAttack({ boss }, boss) end
+                if me and (me.Position - boss.HumanoidRootPart.Position).Magnitude < 60 then doFastAttack({ boss }, boss) end
             end
 
             -- đánh boss sự kiện: tạm dừng cày cấp, hạ xong thì cày tiếp
@@ -8363,7 +8510,7 @@ do
                     else
                         hit(boss, 20)
                     end
-                    task.wait(0.15)
+                    task.wait(0.05)
                 end
                 questState.Tp = nil
                 holdPosition()
@@ -8417,7 +8564,7 @@ do
             end)
 
             -- ── Raid Law (Order) ──
-            job(tab, "law", "Raid Law", function()
+            questState.LawStep = function(k)
                 local boss = findBoss("Order")
                 if not boss then
                     local chip = findTool("Microchip")
@@ -8443,13 +8590,13 @@ do
                         button = mapPart("CircleIsland", "RaidSummon", "Button", "Main")
                     end
                     if not button then return L("Không tìm thấy nút mở Raid Law", "Law raid button not found") end
-                    if not jobs.law then return false end
+                    if not jobs[k] then return false end
                     go(button.Position, "Law")
                     local click = button:FindFirstChildOfClass("ClickDetector")
                     if click and fireclickdetector then pcall(fireclickdetector, click) end
                     local t = os.clock()
-                    while jobs.law and not findBoss("Order") and os.clock() - t < 30 do task.wait(0.5) end
-                    if jobs.law and not findBoss("Order") then
+                    while jobs[k] and not findBoss("Order") and os.clock() - t < 30 do task.wait(0.5) end
+                    if jobs[k] and not findBoss("Order") then
                         return L("Order chưa xuất hiện: hãy đứng vào ống xanh đậm, bấm nút rồi bật lại",
                             "Order didn't spawn: stand in the dark blue tube, press the button, then retry")
                     end
@@ -8457,7 +8604,7 @@ do
                 end
                 -- đánh theo giai đoạn máu; phòng kín nên chỉ né lên thấp
                 local dodge, lastHp = 0, nil
-                while jobs.law and boss.Parent and not unloaded do
+                while jobs[k] and boss.Parent and not unloaded do
                     local bh = boss:FindFirstChildOfClass("Humanoid")
                     local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
                     local root = boss:FindFirstChild("HumanoidRootPart")
@@ -8474,14 +8621,15 @@ do
                     else
                         hit(boss, 18)
                     end
-                    task.wait(0.15)
+                    task.wait(0.05)
                 end
                 questState.Tp = nil
                 holdPosition()
                 local bh = boss:FindFirstChildOfClass("Humanoid")
-                if bh and bh.Health <= 0 then return L("Đã hạ Order. Bật lại nếu muốn đánh tiếp", "Order defeated. Turn on again for another") end
+                if bh and bh.Health <= 0 and k == "law" then return L("Đã hạ Order. Bật lại nếu muốn đánh tiếp", "Order defeated. Turn on again for another") end
                 return false
-            end)
+            end
+            job(tab, "law", "Raid Law", function() return questState.LawStep("law") end)
 
             -- ── Sự kiện: Nhà máy ──
             job(questState.EventTab, "factory", "Auto Farm Factory", function()
@@ -8503,7 +8651,7 @@ do
                     else
                         hit(core, 10)
                     end
-                    task.wait(0.15)
+                    task.wait(0.05)
                 end
                 questState.Tp = nil
                 holdPosition()
@@ -8733,6 +8881,187 @@ do
         if questState.FarmSet then questState.FarmSet(on) end
     end
     local function num(n) return (tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")) end
+    -- ───────── TTK · Tộc Quỷ · Tộc Người Máy (Sea 2) ─────────
+    ;(function()
+        if (getCurrentSea()) ~= 2 then return end
+        local red = Color3.fromRGB(255, 112, 125)
+        local function inventory()
+            local inv = {}
+            for _, it in ipairs(call("getInventory") or {}) do inv[it.Name] = it end
+            return inv
+        end
+        local function race()
+            local d = player:FindFirstChild("Data")
+            local v = d and d:FindFirstChild("Race")
+            return v and tostring(v.Value) or ""
+        end
+        local function goNpc(name)
+            local pos, npc = questState.FindNpc({ name })
+            if pos then go(pos, npc) end
+            return pos ~= nil
+        end
+        local function idle() -- dừng mọi việc cày trước khi làm bước khác
+            farmOn(false)
+            questState.BossPick, questState.Material = nil, nil
+            if questState.JobChest then
+                questState.JobChest = false
+                getgenv().NghungConfig.AutoChest = false
+            end
+        end
+        local function help(tab, title, text)
+            btn(tab, "? Cách dùng " .. title, function() notifyBanner(title, text, Accent, 15) end)
+        end
+
+        -- ── Tam kiếm (TTK) ──
+        local dealerAt, visitAt = -999, -999
+        job(tab, "ttk", "Auto TTK (Tam Kiếm)", function()
+            local inv = inventory()
+            if inv["True Triple Katana"] then idle() return "Bạn đã có True Triple Katana" end
+            local missing, train = {}, nil
+            for _, name in ipairs({ "Shisui", "Saddi", "Wando" }) do
+                local it = inv[name]
+                if not it then missing[#missing + 1] = name
+                elseif (it.Mastery or 0) < 300 then train = train or it end
+            end
+            if #missing > 0 and data("Beli") >= 2000000 and os.clock() - dealerAt > 15 then
+                dealerAt = os.clock()
+                if os.clock() - visitAt > 120 and questState.FindNpc({ "legendary sword dealer" }) then
+                    visitAt = os.clock()
+                    idle()
+                    goNpc("legendary sword dealer")
+                end
+                for _, slot in ipairs({ "1", "2", "3" }) do call("LegendarySwordDealer", slot) end
+            end
+            if train then
+                if not findTool(train.Name) then call("LoadItem", train.Name) task.wait(1) end
+                questState.BossPick, questState.Material = nil, nil
+                farmOn(true)
+                getgenv().NghungConfig.WeaponType = "Sword"
+                say("TTK", "Đang cày " .. train.Name .. ": " .. math.floor(train.Mastery or 0) .. "/300")
+                return false
+            end
+            if #missing > 0 then
+                if data("Beli") < 2000000 then
+                    farmOn(true)
+                    say("TTK", "Thiếu Beli (2.000.000 / kiếm): đang cày cấp")
+                else
+                    idle()
+                    say("TTK", "Còn thiếu " .. table.concat(missing, ", ") .. ": chờ Legendary Sword Dealer bán ở server này")
+                end
+                return false
+            end
+            if data("Beli") < 2000000 then
+                farmOn(true)
+                say("TTK", "Đủ mastery, thiếu 2.000.000 Beli: đang cày")
+                return false
+            end
+            idle()
+            goNpc("mysterious man")
+            call("MysteriousMan", "1")
+            call("MysteriousMan", "2")
+            task.wait(1.5)
+            if inventory()["True Triple Katana"] then return "Đã lấy True Triple Katana" end
+            return "Chưa mua được TTK: tới Mysterious Man (đỉnh cây cao nhất Green Zone) rồi bật lại"
+        end, { [2] = true })
+        help(tab, "TTK", "1. Bật Auto TTK. Script mua Shisui, Saddi, Wando khi server có người bán (2 triệu/kiếm)\n2. Tự cày mỗi kiếm tới 300 mastery\n3. Tự mua TTK (2 triệu) ở Mysterious Man\nServer chưa có người bán: tự đổi server rồi bật lại")
+
+        local raceTab = questState.RaceTab
+
+        -- ── Tộc Quỷ (Ghoul) ──
+        job(raceTab, "ghoul", "Auto Tộc Quỷ (Ghoul)", function()
+            if race() == "Ghoul" then idle() return "Bạn đã là tộc Quỷ" end
+            local inv = inventory()
+            local ecto = inv["Ectoplasm"] and inv["Ectoplasm"].Count or 0
+            local torch = findTool("Hellfire Torch") or inv["Hellfire Torch"]
+            if ecto < 100 then
+                farmOn(false)
+                questState.BossPick = nil
+                questState.Material = { "Ectoplasm", { "Ship Deckhand", "Ship Engineer", "Ship Steward", "Ship Officer" } }
+                say("Ghoul", "Đang cày Ectoplasm: " .. ecto .. "/100")
+                return false
+            end
+            if not torch then
+                questState.Material = nil
+                if questState.Bosses()["Cursed Captain"] then
+                    questState.BossPick = "Cursed Captain"
+                    say("Ghoul", "Đang đánh Cursed Captain lấy Hellfire Torch (tỉ lệ rơi thấp)")
+                else
+                    questState.BossPick = nil
+                    say("Ghoul", "Đủ Ectoplasm. Chờ Cursed Captain xuất hiện để lấy Hellfire Torch")
+                end
+                return false
+            end
+            idle()
+            goNpc("experimic")
+            call("Ectoplasm", "BuyCheck", 4)
+            call("Ectoplasm", "Change", 4)
+            task.wait(1.5)
+            if race() == "Ghoul" then return "Đã đổi sang tộc Quỷ" end
+            return "Đủ đồ nhưng chưa đổi được: tới Experimic (bếp Cursed Ship) rồi bật lại"
+        end, { [2] = true })
+        help(raceTab, "tộc Quỷ", "Cần: 100 Ectoplasm + Hellfire Torch\nScript tự cày Ectoplasm, chờ và đánh Cursed Captain, đủ thì đổi ở Experimic\nĐổi tộc sẽ thay tộc hiện tại của bạn")
+
+        -- ── Tộc Người Máy (Cyborg) ──
+        local function setFist(v)
+            getgenv().NghungConfig.CyborgFist = v
+            pcall(saveConfigNow)
+        end
+        local function pressButton()
+            local button = mapPart("CircleIsland", "RaidSummon", "Button", "Main")
+            if not button then
+                goNpc("arlthmetic")
+                task.wait(1)
+                button = mapPart("CircleIsland", "RaidSummon", "Button", "Main")
+            end
+            if not button then return false end
+            go(button.Position, "Cyborg")
+            local click = button:FindFirstChildOfClass("ClickDetector")
+            if not (click and fireclickdetector) then return false end
+            pcall(fireclickdetector, click)
+            task.wait(1.5)
+            return true
+        end
+        local function equip(tool)
+            local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+            if hum then hum:EquipTool(tool) end
+        end
+        job(raceTab, "cyborg", "Auto Tộc Người Máy (Cyborg)", function()
+            if race() == "Cyborg" then idle() return "Bạn đã là tộc Người Máy" end
+            local brain, fist = findTool("Core Brain"), findTool("Fist of Darkness")
+            if brain then
+                if data("Fragments") < 2500 then idle() return "Có Core Brain, thiếu Fragment: " .. data("Fragments") .. "/2500. Đi Raid rồi bật lại" end
+                idle()
+                equip(brain)
+                pressButton()
+                call("CyborgTrainer", "Buy")
+                task.wait(1.5)
+                if race() == "Cyborg" then return "Đã đổi sang tộc Người Máy" end
+                return "Đã thử gắn Core Brain nhưng chưa đổi được: gặp NPC trong phòng bí mật rồi bật lại"
+            end
+            if not getgenv().NghungConfig.CyborgFist then
+                if not fist then
+                    farmOn(false)
+                    questState.JobChest = true
+                    getgenv().NghungConfig.AutoChest = true
+                    say("Cyborg", "Đang nhặt rương tìm Fist of Darkness")
+                    return false
+                end
+                idle()
+                equip(fist)
+                if not pressButton() then return "Không bấm được nút ở Circle Island: gắn Fist bằng tay rồi bật mục 'Đã gắn Fist'" end
+                if findTool("Fist of Darkness") then return "Fist chưa được nhận: gắn bằng tay rồi bật mục 'Đã gắn Fist'" end
+                setFist(true)
+                return false
+            end
+            local result = questState.LawStep("cyborg") -- đánh Order, Core Brain rơi khoảng 5%
+            if type(result) == "string" then return result end
+            return false
+        end, { [2] = true })
+        I18N.vi.cyborg_fist, I18N.en.cyborg_fist = "Đã gắn Fist of Darkness", "Fist of Darkness already inserted"
+        makeToggle(raceTab, "cyborg_fist", getgenv().NghungConfig.CyborgFist, setFist)
+        help(raceTab, "tộc Người Máy", "1. Nhặt rương lấy Fist of Darkness, gắn vào nút ở Circle Island (đã gắn rồi thì bật 'Đã gắn Fist')\n2. Đánh Raid Law lấy Core Brain (cấp 1100, 1000 Fragment mỗi chip)\n3. Gắn Core Brain, trả 2500 Fragment")
+    end)()
+
     local priceOf = { BuyBlackLeg = 150000, BuyElectro = 500000, BuyFishmanKarate = 750000 }
     local styles = {
         { name = "Superhuman", remote = "BuySuperhuman", sea = 2, beli = 3000000, frag = 0, need = {
@@ -11603,7 +11932,7 @@ task.spawn(function()
                 holdPosition()
                 questState.Pin(root.Position, 3)
             else
-                moveTo(questState.Tp.pos, seaNum)
+                moveTo(questState.Tp.pos, not questState.Tp.noPortal and seaNum or nil)
             end
         elseif not getgenv().NghungConfig.AutoChest and (function()
             local busy, target, mobList, label = huntStep(seaNum)
