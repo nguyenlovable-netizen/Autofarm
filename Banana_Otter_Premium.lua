@@ -3951,7 +3951,7 @@ local function evaluateQuestComplete(expectedQuestName)
         return "YES", done, questState.Cur, questState.Req
     end
 
-    if questState.AwaitingAcceptConfirm and (now - questState.AcceptRequestedAt) < 3 then
+    if questState.AwaitingAcceptConfirm and (now - questState.AcceptRequestedAt) < 1.5 then
         questState.Status = "UNKNOWN"
         return "UNKNOWN", false, nil, nil
     end
@@ -4188,8 +4188,8 @@ function questState.GoTo(pos, name)
     local arrived = r ~= nil and (r.Position - pos).Magnitude < 40
     if arrived then -- tắt bay, đứng im tại chỗ rồi mới thao tác
         stopTween()
-        questState.Pin(pos, 8)
-        task.wait(0.6)
+        questState.Pin(pos, 2)
+        task.wait(0.15)
     end
     return arrived
 end
@@ -7943,7 +7943,7 @@ do
                 pcall(firetouchinterest, r, part, 1)
             end
             r.CFrame = part.CFrame
-            task.wait(0.8)
+            task.wait(0.2)
         end
     end
 
@@ -7992,7 +7992,7 @@ do
                         set(false)
                         questState.BossPick, questState.Material = nil, nil
                     end
-                    task.wait(2)
+                    task.wait(0.4)
                 end
             end)
         end)
@@ -8078,7 +8078,7 @@ do
                 local plate = mapPart("Jungle", "QuestPlates", "Plate" .. i, "Button")
                 if not plate then
                     if not at(Vector3.new(-1598, 37, 153), L("B1: tới Jungle", "Step 1: go to the Jungle")) then return false end
-                    task.wait(2)
+                    task.wait(0.7)
                     plate = mapPart("Jungle", "QuestPlates", "Plate" .. i, "Button")
                     if not plate then return L("Đã tới Jungle nhưng không thấy nút " .. i, "Reached the Jungle but could not find button " .. i) end
                 end
@@ -8092,7 +8092,7 @@ do
             if not findTool("Torch") then
                 if not at(Vector3.new(-1610, 12, 164), L("B2: lấy đuốc", "Step 2: get the torch")) then return false end
                 call("ProQuestProgress", "GetTorch")
-                task.wait(1)
+                task.wait(0.3)
             end
             hold("Torch")
             if at(Vector3.new(1114, 5, 4350), L("B2: đốt rèm ở Desert", "Step 2: burn the curtain in the Desert")) then
@@ -8102,12 +8102,12 @@ do
             if not findTool("Cup") then
                 if not at(Vector3.new(1114, 5, 4350), L("B3: lấy cốc", "Step 3: get the cup")) then return false end
                 call("ProQuestProgress", "GetCup")
-                task.wait(1)
+                task.wait(0.3)
             end
             local cup = hold("Cup")
             if cup and at(Vector3.new(1395, 37, -1322), L("B3: hứng nước, đưa Sick Man", "Step 3: fill the cup and bring it to the Sick Man")) then
                 call("ProQuestProgress", "FillCup", cup)
-                task.wait(1)
+                task.wait(0.3)
                 call("ProQuestProgress", "SickMan")
             end
         elseif not q.TalkedSon then -- 4) Rich Man
@@ -8117,14 +8117,14 @@ do
         elseif not q.KilledMob then -- 5) Mob Leader
             say("Saber", L("B5: hạ Mob Leader", "Step 5: defeat Mob Leader"))
             if not questState.Bosses()["Mob Leader"] then
-                if go(Vector3.new(-2848, 7, 5342), "Mob Leader") then task.wait(2) end
+                if go(Vector3.new(-2848, 7, 5342), "Mob Leader") then task.wait(0.7) end
             end
             fightBoss("Mob Leader")
         elseif not q.UsedRelic then -- 6) lấy Relic -> mở cửa ở Jungle
             if not findTool("Relic") then
                 if not at(Vector3.new(-910, 14, 4078), L("B6: nhận Relic", "Step 6: get the Relic")) then return false end
                 call("ProQuestProgress", "RichSon")
-                task.wait(1)
+                task.wait(0.3)
             end
             hold("Relic")
             if at(Vector3.new(-1405, 30, 4), L("B6: đặt Relic mở cửa", "Step 6: place the Relic to open the door")) then
@@ -8133,7 +8133,7 @@ do
         else -- 7) Saber Expert
             say("Saber", L("B7: hạ Saber Expert", "Step 7: defeat Saber Expert"))
             if not questState.Bosses()["Saber Expert"] then
-                if go(Vector3.new(-1461, 30, -51), "Saber Expert") then task.wait(2) end
+                if go(Vector3.new(-1461, 30, -51), "Saber Expert") then task.wait(0.7) end
             end
             fightBoss("Saber Expert")
         end
@@ -8836,7 +8836,7 @@ do
             if state == 0 then
                 goNpc("alchemist")
                 call("Alchemist", "2")
-                task.wait(1)
+                task.wait(0.3)
                 if call("Alchemist", "1") == 0 then
                     return L("Chưa nhận được nhiệm vụ hoa: bạn chưa làm xong nhiệm vụ Colosseum",
                         "Flower quest not given: finish the Colosseum quest first")
@@ -8888,7 +8888,7 @@ do
                 killed, seenBoss = {}, {}
                 goNpc("arowe", "wenlocktoad")
                 call("Wenlocktoad", "2")
-                task.wait(1)
+                task.wait(0.3)
                 if call("Wenlocktoad", "1") == 0 then
                     return L("Arowe chưa giao nhiệm vụ: bạn chưa hạ Don Swan",
                         "Arowe gave no quest: defeat Don Swan first")
@@ -12201,13 +12201,13 @@ task.spawn(function()
                     if os.clock() - (questState.NeedSeen or 0) > 2 then questState.NeedSince = os.clock() end
                     questState.NeedSeen = os.clock()
                     local atNpc = root and (root.Position - stand).Magnitude
-                        < (os.clock() - questState.NeedSince > 8 and 30 or 4.6)
+                        < (os.clock() - questState.NeedSince > 2 and 15 or 4.6)
                     local npcReady = (not q.NPCName) or geo.npcFound
                     if atNpc and not npcReady then
                         questState.NpcWaitSince = questState.NpcWaitSince or os.clock()
                         holdPosition()
                         questState.Geo.cache = {} -- thử tìm lại NPC mỗi nhịp (NPC load dần khi tới gần)
-                        if os.clock() - questState.NpcWaitSince > 12 then npcReady = true end
+                        if os.clock() - questState.NpcWaitSince > 2.5 then npcReady = true end
                     elseif not atNpc then
                         questState.NpcWaitSince = nil
                     end
@@ -12215,7 +12215,7 @@ task.spawn(function()
                         holdPosition()
                         local commF = getCommF()
                         -- chờ server cập nhật vị trí, thử lại mỗi 3 giây tới khi bảng nhiệm vụ hiện
-                        if commF and (not questState.AwaitingAcceptConfirm or os.clock() - questState.AcceptRequestedAt > 3) then
+                        if commF and (not questState.AwaitingAcceptConfirm or os.clock() - questState.AcceptRequestedAt > 1.5) then
                             task.wait(0.2)
                             -- nhận hụt 3 lần: huỷ nhiệm vụ cũ còn kẹt, dò lại NPC rồi nhận tiếp (không bỏ đi farm)
                             local stuck = (questState.AcceptTries or 0) >= 3
@@ -12228,6 +12228,23 @@ task.spawn(function()
                                     commF:InvokeServer("AbandonQuest")
                                 end)
                                 task.wait(0.4)
+                            end
+                            if stuck or (questState.AcceptTries or 0) >= 1 then
+                                pcall(function()
+                                    for _, npc in ipairs(workspace.NPCs:GetChildren()) do
+                                        if npc:IsA("Model") and (npc:GetPivot().Position - geo.npc).Magnitude < 15 then
+                                            for _, d in ipairs(npc:GetDescendants()) do
+                                                if d:IsA("ProximityPrompt") and fireproximityprompt then
+                                                    d.HoldDuration = 0
+                                                    fireproximityprompt(d)
+                                                elseif d:IsA("ClickDetector") and fireclickdetector then
+                                                    fireclickdetector(d)
+                                                end
+                                            end
+                                        end
+                                    end
+                                end)
+                                task.wait(0.3)
                             end
                             markQuestAcceptRequested(q.QuestName)
                             local okQ, resQ = pcall(function()
