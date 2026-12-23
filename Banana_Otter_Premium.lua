@@ -259,6 +259,80 @@ end)
 -- ═══════════ BANANA OTTER · UI KIT (dùng chung cho mọi hub) ═══════════
 -- Một bảng màu, một bộ thành phần, một hộp xác nhận. Hub nào cũng gọi từ đây để giao diện đồng nhất.
 local BO = {}
+
+-- icon tự vẽ bằng Frame (khung 14x14), màu đi theo chữ của tab
+function BO.drawIcon(btn, name)
+    local box = Instance.new("Frame")
+    box.Name = "Icon"
+    box.Size = UDim2.fromOffset(14, 14)
+    box.Position = UDim2.new(0, -20, 0.5, -7)
+    box.BackgroundTransparency = 1
+    box.Parent = btn
+    local fills, strokes = {}, {}
+    local function frame(cx, cy, w, h, radius, outline)
+        local f = Instance.new("Frame")
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.Position = UDim2.fromOffset(cx, cy)
+        f.Size = UDim2.fromOffset(w, h)
+        f.BorderSizePixel = 0
+        f.Parent = box
+        if radius then Instance.new("UICorner", f).CornerRadius = radius end
+        if outline then
+            f.BackgroundTransparency = 1
+            local st = Instance.new("UIStroke", f)
+            st.Thickness = 1.3
+            strokes[#strokes + 1] = st
+        else
+            fills[#fills + 1] = f
+        end
+        return f
+    end
+    local function path(...) -- nối các điểm x1,y1,x2,y2,...
+        local p = { ... }
+        for i = 1, #p - 3, 2 do
+            local dx, dy = p[i + 2] - p[i], p[i + 3] - p[i + 1]
+            local f = frame((p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2, math.sqrt(dx * dx + dy * dy) + 1, 1.4, UDim.new(1, 0))
+            f.Rotation = math.deg(math.atan2(dy, dx))
+        end
+    end
+    local round = UDim.new(0.5, 0)
+    local function ring(x, y, r) frame(x, y, r * 2 - 1, r * 2 - 1, round, true) end
+    local function dot(x, y, r) frame(x, y, r * 2, r * 2, round) end
+    local function rect(x, y, w, h, r) frame(x + w / 2, y + h / 2, w, h, UDim.new(0, r or 1), true) end
+
+    local shapes = {
+        Farm = function() path(2, 2, 11, 11) path(12, 2, 3, 11) path(8, 12, 12, 8) path(2, 8, 6, 12) end,
+        Event = function() rect(2, 6, 10, 7) path(1, 5, 13, 5) path(7, 5, 7, 13) ring(5, 3, 2) ring(9, 3, 2) end,
+        Combat = function() rect(2, 3, 10, 7, 2) path(5, 3, 5, 6) path(8, 3, 8, 6) rect(4, 10, 6, 3) end,
+        Hunt = function() ring(7, 7, 5) dot(7, 7, 1.5) path(7, 0, 7, 3) path(7, 11, 7, 14) path(0, 7, 3, 7) path(11, 7, 14, 7) end,
+        Teleport = function() path(1, 7, 13, 1, 8, 13, 6, 8, 1, 7) path(6, 8, 13, 1) end,
+        Fruit = function() ring(7, 9, 5) path(7, 4, 8, 1) path(8, 3, 11, 2) end,
+        ESP = function() path(1, 7, 4, 4, 10, 4, 13, 7, 10, 10, 4, 10, 1, 7) dot(7, 7, 2) end,
+        Shop = function() path(1, 2, 3, 2, 5, 9, 11, 9, 13, 4, 4, 4) dot(5.5, 12, 1.3) dot(10.5, 12, 1.3) end,
+        Items = function() path(12, 2, 5, 9) path(3, 7, 7, 11) path(5, 9, 2, 12) end,
+        Race = function() ring(7, 4, 3) path(2, 13, 3, 10, 5, 8.5, 9, 8.5, 11, 10, 12, 13) end,
+        Raid = function() path(2, 13, 2, 2, 4, 2, 4, 5, 6, 5, 6, 2, 8, 2, 8, 5, 10, 5, 10, 2, 12, 2, 12, 13, 2, 13) rect(6, 9, 2, 4) end,
+        Settings = function()
+            ring(7, 7, 4)
+            for i = 0, 7 do
+                local c, sn = math.cos(i * math.pi / 4), math.sin(i * math.pi / 4)
+                path(7 + c * 4.5, 7 + sn * 4.5, 7 + c * 6, 7 + sn * 6)
+            end
+        end,
+        Auto = function() path(3, 2, 12, 7, 3, 12, 3, 2) end,
+        Eggs = function() rect(3, 1, 8, 12, 8) end,
+        Filter = function() path(1, 2, 13, 2, 8, 8, 8, 13, 6, 11, 6, 8, 1, 2) end,
+    }
+    local shape = shapes[name] or function() dot(7, 7, 3) end
+    shape()
+
+    local function paint()
+        for _, f in ipairs(fills) do f.BackgroundColor3 = btn.TextColor3 end
+        for _, st in ipairs(strokes) do st.Color = btn.TextColor3 end
+    end
+    paint()
+    btn:GetPropertyChangedSignal("TextColor3"):Connect(paint)
+end
 do
     local TS = game:GetService("TweenService")
     local UIS = game:GetService("UserInputService")
@@ -2287,13 +2361,13 @@ if not (__BloxPlaces[game.PlaceId] or game.GameId == 994732206) then
             btn.LayoutOrder = #tabOrder + 1
             btn.Parent = TabList
             BO.corner(btn, 10)
-            Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 13)
-            local icons = { Auto = "➤", Eggs = "●", Filter = "▼", Settings = "☰" }
-            onLang(function() btn.Text = (icons[name] or "•") .. " " .. txt(label) end)
+            Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 28)
+            BO.drawIcon(btn, name)
+            onLang(function() btn.Text = txt(label) end)
 
             local mark = Instance.new("Frame")
             mark.Size = UDim2.new(0, 12, 1, 0) -- chỉ hiện phần cong bên trái của viền
-            mark.Position = UDim2.new(0, -13, 0, 0)
+            mark.Position = UDim2.new(0, -28, 0, 0)
             mark.BackgroundTransparency = 1
             mark.ClipsDescendants = true
             mark.Visible = false
@@ -6252,11 +6326,11 @@ local function makeTab(name, labelKey)
     btn.TextTruncate = Enum.TextTruncate.AtEnd
     btn.Parent = Sidebar
     BO.corner(btn, 10)
-    Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 13)
+    Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 28)
     local mark = Instance.new("Frame")
     mark.Name = "Mark"
     mark.Size = UDim2.new(0, 12, 1, 0) -- chỉ hiện phần cong bên trái của viền
-    mark.Position = UDim2.new(0, -13, 0, 0)
+    mark.Position = UDim2.new(0, -28, 0, 0)
     mark.BackgroundTransparency = 1
     mark.ClipsDescendants = true
     mark.Visible = false
@@ -6270,11 +6344,8 @@ local function makeTab(name, labelKey)
         BO.corner(ring, 10)
         BO.stroke(ring, Color3.fromRGB(255, 205, 40), 2)
     end
-    local icons = {
-        Farm = "†", Event = "★", Combat = "✦", Hunt = "◎", Teleport = "➤", Fruit = "✿",
-        ESP = "◉", Shop = "$", Items = "◆", Race = "♛", Raid = "♜", Settings = "☰",
-    }
-    onLang(function() btn.Text = (icons[name] or "•") .. " " .. T(labelKey) end)
+    BO.drawIcon(btn, name)
+    onLang(function() btn.Text = T(labelKey) end)
 
     btn.MouseEnter:Connect(function()
         if not mark.Visible then BO.tween(btn, 0.1, { BackgroundTransparency = 0.55 }) end
