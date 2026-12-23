@@ -4813,7 +4813,14 @@ do
                                 if count ~= 1 then solo = false break end
                             end
                         end
-                        if not solo and type(info) == "table" and type(info.LevelReq) == "number" and info.LevelReq <= level
+                        -- bỏ nhiệm vụ cốt truyện (Bartilo, Citizen: đòi giết 50 con), không dùng để cày cấp
+                        local story = name == "BartiloQuest" or name == "CitizenQuest"
+                        if type(info) == "table" and type(info.Task) == "table" then
+                            for _, count in pairs(info.Task) do
+                                if count > 15 then story = true end
+                            end
+                        end
+                        if not solo and not story and type(info) == "table" and type(info.LevelReq) == "number" and info.LevelReq <= level
                             and lvHas[info.LevelReq] and type(info.Task) == "table"
                             and (not bReq or info.LevelReq > bReq) then
                             bName, bIdx, bReq = name, idx, info.LevelReq
@@ -12098,7 +12105,7 @@ task.spawn(function()
             end
         else
 
-            local freshQuest = getQuestData(level, seaNum) -- cày cấp chỉ đánh quái thường, không rẽ sang boss
+            local freshQuest = questState.BossQuest(getQuestData(level, seaNum), level)
             if questState.Locked and freshQuest
                 and (questState.Locked.QuestName ~= freshQuest.QuestName
                     or questState.Locked.QuestIndex ~= freshQuest.QuestIndex) then
