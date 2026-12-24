@@ -12490,6 +12490,240 @@ task.spawn(function()
     end
 end)
 
+-- ===== NOEL 2026: Krampus / quái sự kiện / nhặt quà =====
+;(function()
+    local tab = makeTab("Noel", "North Pole & Gift")
+    local on = { boss = false, mobs = false, gift = false, chimney = false, box = false, hourly = false }
+    local mine -- lệnh bay do tab Noel đặt, chỉ xoá đúng lệnh của mình
+    local cache, cacheAt = {}, -100
+    local running, anchor, farmPaused = false, nil, false
+    local tried = setmetatable({}, { __mode = "k" })
+    -- Tên trong game CHƯA xác nhận: sau update bấm "Ghi log" rồi sửa lại nếu cần
+    local BOSS_KEYS = { "krampus" }
+    local MOB_KEYS = { "elf", "gingerbread", "snowman", "gift", "present", "xmas", "christmas", "santa" }
+    local GIFT_KEYS = { "gift", "present" }
+
+    local function has(name, keys)
+        name = string.lower(name)
+        for _, k in ipairs(keys) do
+            if string.find(name, k, 1, true) then return true end
+        end
+        return false
+    end
+    local function myRoot()
+        local c = player.Character
+        return c and c:FindFirstChild("HumanoidRootPart")
+    end
+    local function alive(m)
+        local h = m:FindFirstChildOfClass("Humanoid")
+        return h and h.Health > 0 and m:FindFirstChild("HumanoidRootPart") ~= nil
+    end
+    local function findBoss()
+        for _, folder in ipairs({ workspace:FindFirstChild("Enemies") or workspace, ReplicatedStorage }) do
+            for _, m in ipairs(folder:GetChildren()) do
+                if m:IsA("Model") and has(m.Name, BOSS_KEYS) and alive(m) then return m end
+            end
+        end
+    end
+    local function findMobs()
+        local folder, root = workspace:FindFirstChild("Enemies"), myRoot()
+        local list, best, dist = {}, nil, math.huge
+        if not folder or not root then return nil, list end
+        for _, m in ipairs(folder:GetChildren()) do
+            if has(m.Name, MOB_KEYS) and not has(m.Name, BOSS_KEYS) and alive(m) then
+                list[#list + 1] = m
+                local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
+                if d < dist then best, dist = m, d end
+            end
+        end
+        return best, list
+    end
+    local function posOf(o)
+        if o:IsA("BasePart") then return o.Position end
+        if o:IsA("Model") then return o:GetPivot().Position end
+    end
+    local function world()
+        if os.clock() - cacheAt > 2 then cache, cacheAt = workspace:GetDescendants(), os.clock() end
+        return cache
+    end
+    local treeSeen
+    local function treePos()
+        if anchor or treeSeen then return anchor or treeSeen end
+        for _, o in ipairs(world()) do
+            local n = string.lower(o.Name)
+            if o:IsA("Model") and string.find(n, "tree", 1, true)
+                and (string.find(n, "christmas", 1, true) or string.find(n, "xmas", 1, true)) then
+                treeSeen = o:GetPivot().Position
+                return treeSeen
+            end
+        end
+    end
+    -- tìm vật thể gần nhất theo tên; center = nil thì quét toàn bản đồ đã tải
+    local function findObj(keys, center, radius)
+        local root = myRoot()
+        if not root then return nil end
+        local best, bestPos, dist = nil, nil, math.huge
+        for _, o in ipairs(world()) do
+            if o.Parent and (o:IsA("Model") or o:IsA("BasePart")) and has(o.Name, keys)
+                and os.clock() - (tried[o] or -100) > 30
+                and not o:FindFirstChildOfClass("Humanoid")
+                and not (player.Character and o:IsDescendantOf(player.Character)) then
+                local p = posOf(o)
+                if p and (not center or (p - center).Magnitude <= radius) then
+                    local d = (p - root.Position).Magnitude
+                    if d < dist then best, bestPos, dist = o, p, d end
+                end
+            end
+        end
+        return best, bestPos
+    end
+    local function collect(o)
+        local list = o:GetDescendants()
+        list[#list + 1] = o
+        for _, d in ipairs(list) do
+            pcall(function()
+                if d:IsA("ProximityPrompt") and fireproximityprompt then
+                    fireproximityprompt(d)
+                elseif d:IsA("ClickDetector") and fireclickdetector then
+                    fireclickdetector(d)
+                elseif d:IsA("TouchTransmitter") and firetouchinterest and myRoot() then
+                    firetouchinterest(myRoot(), d.Parent, 0)
+                    firetouchinterest(myRoot(), d.Parent, 1)
+                end
+            end)
+        end
+    end
+    local function go(name, pos)
+        mine = { name = name, pos = pos, hq = true }
+        questState.Tp = mine
+    end
+    local function release()
+        if mine and questState.Tp == mine then questState.Tp = nil end
+        mine = nil
+    end
+    local function visit(label, o, p)
+        local root = myRoot()
+        go(label, p + Vector3.new(0, 3, 0))
+        if root and (root.Position - p).Magnitude < 12 then
+            collect(o)
+            task.wait(0.6)
+            tried[o] = os.clock()
+        end
+    end
+    local function step()
+        local root = myRoot()
+        if not root then return end
+        if questState.Resting() then
+            go("Rest", root.Position + Vector3.new(0, 90, 0))
+            return
+        end
+        local minute = os.date("!*t").min
+        if on.hourly and (minute >= 58 or minute <= 3) then
+            local center = treePos()
+            if center then
+                local g, p = findObj(GIFT_KEYS, center, 250)
+                if g then visit("Gift", g, p) else go("Tree", center + Vector3.new(0, 5, 0)) end
+                return
+            end
+        end
+        if on.gift then
+            local center = treePos()
+            if center then
+                local g, p = findObj(GIFT_KEYS, center, 250)
+                if g then visit("Gift", g, p) return end
+            end
+        end
+        if on.box then
+            local g, p = findObj({ "giftbox", "gift box", "presentbox", "decoration" })
+            if g then visit("Gift box", g, p) return end
+        end
+        local target, list
+        if on.boss then
+            target = findBoss()
+            list = { target }
+        end
+        if not target and on.mobs then
+            target, list = findMobs()
+            if target then bringMobs(list, target.HumanoidRootPart.Position) end
+        end
+        if target then
+            local p = target.HumanoidRootPart.Position
+            equipWeapon(getgenv().NghungConfig.WeaponType)
+            go(target.Name, p + Vector3.new(0, 20, 0))
+            if (root.Position - p).Magnitude < 60 then doFastAttack(list, target) end
+            return
+        end
+        if on.chimney then
+            local c, p = findObj({ "chimney" })
+            if c then visit("Chimney", c, p) return end
+        end
+        release()
+    end
+    local function start()
+        if running then return end
+        running = true
+        local pausedAt = 0
+        local cfg = getgenv().NghungConfig
+        -- chỉ tạm dừng cày cấp khi tab Noel đang thật sự có việc, rảnh thì cày tiếp
+        local function resume()
+            if farmPaused and not unloaded and (questState.FarmOffAt or -1) < pausedAt then cfg.AutoFarm = true end
+            farmPaused = false
+        end
+        task.spawn(function()
+            while (on.boss or on.mobs or on.gift or on.chimney or on.box or on.hourly) and not unloaded do
+                local ok, err = pcall(step)
+                if not ok then warn("[Noel] " .. tostring(err)) task.wait(1) end
+                if mine and cfg.AutoFarm then
+                    farmPaused, pausedAt, cfg.AutoFarm = true, os.clock(), false
+                    questState.Release()
+                    if mine then questState.Tp = mine end
+                elseif not mine and farmPaused then
+                    resume()
+                end
+                task.wait(0.08)
+            end
+            running = false
+            release()
+            holdPosition()
+            resume()
+        end)
+    end
+    local function toggle(key, label)
+        makeToggle(tab, label, false, function(v)
+            on[key] = v
+            if v then start() end
+        end)
+    end
+    toggle("mobs", "Auto Farm Candy (quái sự kiện)")
+    toggle("boss", "Auto Boss Krampus")
+    toggle("gift", "Auto Collect Gift (gần cây thông)")
+    toggle("chimney", "Auto giao quà ống khói (thử nghiệm)")
+    toggle("box", "Auto nhặt hộp trang trí cây (thử nghiệm)")
+    toggle("hourly", "Canh quà mỗi giờ ở cây (phút 58-03)")
+    makeActionBtn(tab, "Lưu chỗ cây thông (đứng cạnh cây rồi bấm)", Accent, function()
+        local r = myRoot()
+        if r then
+            anchor = r.Position
+            notifyBanner("Noel", "Đã lưu vị trí cây thông", Accent, 3)
+        end
+    end)
+    makeActionBtn(tab, "Ghi log tên quái / quà", Accent, function()
+        local out = {}
+        for _, folder in ipairs({ workspace:FindFirstChild("Enemies") or workspace, ReplicatedStorage }) do
+            for _, m in ipairs(folder:GetChildren()) do
+                if m:IsA("Model") and m:FindFirstChildOfClass("Humanoid") then out[#out + 1] = "MOB " .. m.Name end
+            end
+        end
+        for _, o in ipairs(workspace:GetDescendants()) do
+            if has(o.Name, { "gift", "present", "tree", "krampus", "candy", "chimney", "santa", "decor", "zioles" }) then
+                out[#out + 1] = o.ClassName .. " " .. o:GetFullName()
+            end
+        end
+        local ok = writefile and pcall(writefile, "BananaOtter_Noel_dump.txt", table.concat(out, "\n"))
+        notifyBanner("Noel", ok and "Đã ghi BananaOtter_Noel_dump.txt" or "Executor không ghi được file", Accent, 4)
+    end)
+end)()
+
 task.delay(0.6, function()
     notifyBanner(T("loaded_title") .. " · fix v6", T("loaded_body", player.Name), Accent, 3.5)
 end)
