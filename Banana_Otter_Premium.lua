@@ -302,6 +302,7 @@ function BO.drawIcon(btn, name)
 
     local shapes = {
         Farm = function() path(2, 2, 11, 11) path(12, 2, 3, 11) path(8, 12, 12, 8) path(2, 8, 6, 12) end,
+        SeaEvent = function() path(2, 9, 12, 9) path(3, 9, 5, 12) path(5, 12, 9, 12) path(9, 12, 11, 9) path(7, 2, 7, 9) path(7, 2, 11, 7) path(11, 7, 7, 7) end,
         Event = function() rect(2, 6, 10, 7) path(1, 5, 13, 5) path(7, 5, 7, 13) ring(5, 3, 2) ring(9, 3, 2) end,
         Combat = function() rect(2, 3, 10, 7, 2) path(5, 3, 5, 6) path(8, 3, 8, 6) rect(4, 10, 6, 3) end,
         Hunt = function() ring(7, 7, 5) dot(7, 7, 1.5) path(7, 0, 7, 3) path(7, 11, 7, 14) path(0, 7, 3, 7) path(11, 7, 14, 7) end,
@@ -3459,7 +3460,7 @@ for k, v in pairs({
 
 for k, v in pairs({
     tab_farm = "Cày cấp", tab_combat = "Chiến đấu", tab_event = "Event", tab_hunt = "Săn boss", tab_tp = "Di chuyển",
-    tab_fruit = "Trái ác quỷ", tab_esp = "ESP", tab_shop = "Cửa hàng", tab_item = "Võ & Sea", tab_race = "Tộc", tab_raid = "Raid", tab_event = "Sự kiện", tab_settings = "Cài đặt",
+    tab_fruit = "Trái ác quỷ", tab_esp = "ESP", tab_shop = "Cửa hàng", tab_item = "Võ & Sea", tab_race = "Tộc", tab_raid = "Raid", tab_sea = "Sea Event", tab_event = "Sự kiện", tab_settings = "Cài đặt",
     farm_auto = "Tự động cày cấp", farm_on = "Đã bật cày cấp.", farm_off = "Đã tắt cày cấp.",
     combat_height = "Độ cao khi cày", combat_autoclick = "Tự bấm đánh (không cần bật cày)",
     hdr_farm = "CÀY CẤP", hdr_stats = "TỰ CỘNG ĐIỂM", hdr_weapon = "VŨ KHÍ & ĐÁNH", hdr_fly = "TỐC ĐỘ BAY",
@@ -3480,7 +3481,7 @@ for k, v in pairs({
 }) do I18N.vi[k] = v end
 for k, v in pairs({
     tab_farm = "Farm", tab_combat = "Combat", tab_event = "Event", tab_hunt = "Hunt", tab_tp = "Travel",
-    tab_fruit = "Fruit", tab_esp = "ESP", tab_shop = "Shop", tab_item = "Styles & Seas", tab_race = "Race", tab_raid = "Raid", tab_event = "Event", tab_settings = "Settings",
+    tab_fruit = "Fruit", tab_esp = "ESP", tab_shop = "Shop", tab_item = "Styles & Seas", tab_race = "Race", tab_raid = "Raid", tab_sea = "Sea Event", tab_event = "Event", tab_settings = "Settings",
     combat_autoclick = "Auto Click (no farm needed)",
     hdr_farm = "LEVEL FARM", hdr_stats = "AUTO STATS", hdr_weapon = "WEAPON & ATTACK", hdr_fly = "FLY SPEED",
     hdr_run = "RUN SPEED", hdr_tp = "TELEPORT", hdr_fruit_find = "FIND & COLLECT",
@@ -4828,7 +4829,10 @@ do
                     end
                 end
             end
-            if bName and (not q or q.QuestName ~= bName or q.QuestIndex ~= bIdx) then
+            local cur = q and quests[q.QuestName] and quests[q.QuestName][q.QuestIndex]
+            local fixed = (seaNum == 2 or (seaNum == 3 and level < 2550))
+                and cur and (cur.LevelReq or 0) <= level
+            if bName and not fixed and (not q or q.QuestName ~= bName or q.QuestIndex ~= bIdx) then
                 q = { QuestName = bName, QuestIndex = bIdx, Enemies = {}, Rebuilt = true }
             end
         end)
@@ -4870,9 +4874,10 @@ do
                     elseif key:IsA("BasePart") then pos = key.Position
                     else pos = key:GetPivot().Position end
                     local cand = { pos = pos, name = npc.NPCName }
-                    chosen = chosen or cand
-                    -- có nhiều NPC cùng cấp: ưu tiên NPC cùng tầng đảo với quái
-                    if st and math.abs(pos.Y - st.MobPos.Y) < 2500 then chosen = cand break end
+                    -- có nhiều NPC cùng cấp: lấy NPC gần vị trí đúng đảo nhất
+                    if not chosen or (st and (pos - st.NPCPos).Magnitude < (chosen.pos - st.NPCPos).Magnitude) then
+                        chosen = cand
+                    end
                 end
             end
             if chosen then
@@ -6457,6 +6462,7 @@ questState.ItemTab = makeTab("Items", "tab_item")
 if (getCurrentSea()) == 2 then questState.RaceTab = makeTab("Race", "tab_race") end
 if (getCurrentSea()) >= 2 then questState.RaidTab = makeTab("Raid", "tab_raid") end
 if (getCurrentSea()) == 2 then questState.EventTab = makeTab("Event", "tab_event") end
+if (getCurrentSea()) >= 2 then questState.SeaTab = makeTab("SeaEvent", "tab_sea") end
 local settingsTab = makeTab("Settings", "tab_settings")
 
 ;(function() -- thanh tìm kiếm: lọc tab, nhóm mục và chức năng
@@ -8720,6 +8726,153 @@ do
                 return false
             end
             job(tab, "law", "Raid Law", function() return questState.LawStep("law") end)
+
+            -- ── Sea Event: Sea 2 (Auto Sea Beast, Auto Boat) · Sea 3 làm sau ──
+            if (getCurrentSea()) == 3 then
+                btn(questState.SeaTab, L("Sea Event Sea 3: chưa có tính năng", "Sea 3 Sea Event: coming soon"))
+            end
+
+            ;(function() -- hàm riêng: tránh vượt giới hạn 200 biến local
+            local function seaBeast()
+                local r, folder = myRoot(), workspace:FindFirstChild("SeaBeasts")
+                local best, dist = nil, 3000
+                for _, m in ipairs(r and folder and folder:GetChildren() or {}) do
+                    local part = m:FindFirstChild("HumanoidRootPart")
+                    local hp = m:FindFirstChild("Health")
+                    local dead = hp and hp:IsA("ValueBase") and hp.Value <= 0
+                    if part and not dead and (part.Position - r.Position).Magnitude < dist then
+                        best, dist = m, (part.Position - r.Position).Magnitude
+                    end
+                end
+                return best
+            end
+            local function myHum()
+                return player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+            end
+            -- sự kiện biển cần tạm dừng cày cấp, nếu không hai bên giành nhau điều khiển
+            local function pauseFarm()
+                local cfg = getgenv().NghungConfig
+                if not cfg.AutoFarm then return end
+                cfg.AutoFarm = false
+                questState.Release()
+                if questState.FarmSet then questState.FarmSet(false) end
+            end
+
+            local function myBoat()
+                local folder = workspace:FindFirstChild("Boats")
+                for _, boat in ipairs(folder and folder:GetChildren() or {}) do
+                    local owner = boat:FindFirstChild("Owner")
+                    if owner and (owner.Value == player or tostring(owner.Value) == player.Name) then
+                        return boat, boat:FindFirstChildWhichIsA("VehicleSeat", true)
+                    end
+                end
+            end
+            local buyTries, lastBuy = 0, -100
+            -- mua thuyền → ngồi ghế lái → chạy; dùng chung cho Auto Sea Beast và Auto Boat
+            local function sail(key)
+                local function stop()
+                    if key == "seabeast" then return seaBeast() ~= nil end
+                    return jobs.seabeast -- Auto Sea Beast đang bật thì nó tự lái
+                end
+                if stop() then return false end
+                pauseFarm()
+                local hum, r = myHum(), myRoot()
+                if not hum or not r or hum.Health <= 0 then return false end
+                local boat, seat = myBoat()
+                if not boat or not seat then
+                    if os.clock() - lastBuy < 8 then return false end
+                    if buyTries >= 3 then -- treo máy: không tắt, nghỉ 60 giây rồi thử lại
+                        buyTries, lastBuy = 0, os.clock() + 52
+                        say("Boat", L("Chưa mua được thuyền (thiếu Beli?), 60 giây nữa thử lại", "Could not buy a boat (not enough Beli?), retrying in 60s"))
+                        return false
+                    end
+                    local pos, npcName = questState.FindNpc({ "boat dealer" })
+                    if pos and not questState.GoTo(pos, npcName) then return false end
+                    call("BuyBoat", buyTries < 2 and "PirateBrigade" or "Dinghy")
+                    buyTries, lastBuy = buyTries + 1, os.clock()
+                    return false
+                end
+                buyTries = 0
+                if hum.SeatPart ~= seat then
+                    if (r.Position - seat.Position).Magnitude > 25 then
+                        questState.GoTo(seat.Position + Vector3.new(0, 6, 0), "Boat")
+                        return false
+                    end
+                    questState.Tp = nil
+                    stopTween()
+                    questState.PinAt = nil
+                    r.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
+                    seat:Sit(hum)
+                    task.wait(0.5)
+                    return false
+                end
+
+                -- lái: chạy thẳng theo hướng mũi thuyền, đi 2500 thì quay đầu
+                local look = seat.CFrame.LookVector
+                local flat = Vector3.new(look.X, 0, look.Z)
+                if flat.Magnitude < 0.1 then return false end
+                local dir, travelled, y = flat.Unit, 0, boat:GetPivot().Position.Y
+                local solid = {}
+                for _, p in ipairs(boat:GetDescendants()) do
+                    if p:IsA("BasePart") and p.CanCollide then solid[#solid + 1] = p p.CanCollide = false end
+                end
+                say("Boat", L("Đang lái thuyền ra biển", "Sailing"))
+                while jobs[key] and boat.Parent and hum.SeatPart == seat and hum.Health > 0 and not unloaded
+                    and not stop() do
+                    local dt = task.wait()
+                    local step = dir * 120 * dt
+                    local cf = boat:GetPivot()
+                    boat:PivotTo(cf + Vector3.new(step.X, y - cf.Position.Y, step.Z))
+                    seat.AssemblyLinearVelocity = Vector3.zero
+                    travelled = travelled + step.Magnitude
+                    if travelled > 2500 then dir, travelled = -dir, 0 end
+                end
+                for _, p in ipairs(solid) do if p.Parent then p.CanCollide = true end end
+                return false
+            end
+
+            job(questState.SeaTab, "seabeast", "Auto Sea Beast", function()
+                local beast = seaBeast()
+                if not beast then return sail("seabeast") end -- chưa thấy: tự mua thuyền, ra biển tìm
+                pauseFarm()
+                local hum = myHum()
+                if hum and hum.Sit then hum.Sit, hum.Jump = false, true task.wait(0.3) end
+                local vim = game:GetService("VirtualInputManager")
+                local kinds, keys = { "Melee", "Sword", "Fruit" }, { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C }
+                local w = 0
+                while jobs.seabeast and beast.Parent and seaBeast() == beast and not unloaded do
+                    local part = beast:FindFirstChild("HumanoidRootPart")
+                    hum = myHum()
+                    if not part or not hum or hum.Health <= 0 then break end
+                    local height = questState.Resting() and 250 or 60
+                    local above = Vector3.new(part.Position.X, math.max(part.Position.Y, 0) + height, part.Position.Z)
+                    questState.Tp = { name = "Sea Beast", pos = above, hq = true, noPortal = true }
+                    local r = myRoot()
+                    if height == 60 and r and (r.Position - above).Magnitude < 40 then
+                        w = w % #kinds + 1
+                        if equipWeapon(kinds[w]) then
+                            task.wait(0.2)
+                            for _, key in ipairs(keys) do
+                                if not jobs.seabeast or not beast.Parent then break end
+                                local cam = workspace.CurrentCamera
+                                cam.CFrame = CFrame.lookAt(cam.CFrame.Position, part.Position)
+                                vim:SendKeyEvent(true, key, false, game)
+                                task.wait(0.15)
+                                vim:SendKeyEvent(false, key, false, game)
+                                task.wait(0.35)
+                            end
+                        end
+                    end
+                    task.wait(0.3)
+                end
+                questState.Tp = nil
+                holdPosition()
+                return false
+            end, { [2] = true })
+
+
+            job(questState.SeaTab, "autoboat", "Auto Boat", function() return sail("autoboat") end, { [2] = true })
+            end)()
 
             -- ── Sự kiện: Nhà máy ──
             job(questState.EventTab, "factory", "Auto Farm Factory", function()
@@ -12234,7 +12387,7 @@ task.spawn(function()
                                 local info = string.format("%s #%s | ok=%s res=%s | %s", tostring(q.QuestName),
                                     tostring(q.QuestIndex), tostring(okQ), tostring(resQ), table.concat(seen, " ; "))
                                 warn("[BO][Quest] " .. info)
-                                notifyBanner("Quest debug", info, Color3.fromRGB(255, 112, 125), 20)
+                                notifyBanner("Quest debug v6", info, Color3.fromRGB(255, 112, 125), 20)
                             end
                         end
                     end
@@ -12338,7 +12491,7 @@ task.spawn(function()
 end)
 
 task.delay(0.6, function()
-    notifyBanner(T("loaded_title"), T("loaded_body", player.Name), Accent, 3.5)
+    notifyBanner(T("loaded_title") .. " · fix v6", T("loaded_body", player.Name), Accent, 3.5)
 end)
 
 print("[Banana Otter by Nghung Dev - v1.0.8 [Premium]] loaded")
