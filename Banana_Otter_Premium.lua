@@ -12500,7 +12500,6 @@ end)
     local tried = setmetatable({}, { __mode = "k" })
     -- Tên trong game CHƯA xác nhận: sau update bấm "Ghi log" rồi sửa lại nếu cần
     local BOSS_KEYS = { "krampus" }
-    local MOB_KEYS = { "elf", "gingerbread", "snowman", "gift", "present", "xmas", "christmas", "santa" }
     local GIFT_KEYS = { "gift", "present" }
 
     local function has(name, keys)
@@ -12525,12 +12524,33 @@ end)
             end
         end
     end
+    -- quái [Elf]: nhãn có thể nằm ở tên, DisplayName, attribute, tag hoặc chữ trên đầu
+    local function elfText(v)
+        v = " " .. string.lower(tostring(v)) .. " "
+        return string.find(v, "%Aelf%A") ~= nil
+    end
+    local function isElf(m)
+        if elfText(m.Name) then return true end
+        local h = m:FindFirstChildOfClass("Humanoid")
+        if h and elfText(h.DisplayName) then return true end
+        for k, v in pairs(m:GetAttributes()) do
+            if elfText(k) and v ~= false then return true end
+            if type(v) == "string" and elfText(v) then return true end
+        end
+        for _, t in ipairs(game:GetService("CollectionService"):GetTags(m)) do
+            if elfText(t) then return true end
+        end
+        for _, d in ipairs(m:GetDescendants()) do
+            if d:IsA("TextLabel") and elfText(d.Text) then return true end
+        end
+        return false
+    end
     local function findMobs()
         local folder, root = workspace:FindFirstChild("Enemies"), myRoot()
         local list, best, dist = {}, nil, math.huge
         if not folder or not root then return nil, list end
         for _, m in ipairs(folder:GetChildren()) do
-            if has(m.Name, MOB_KEYS) and not has(m.Name, BOSS_KEYS) and alive(m) then
+            if alive(m) and not has(m.Name, BOSS_KEYS) and isElf(m) then
                 list[#list + 1] = m
                 local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
                 if d < dist then best, dist = m, d end
@@ -12546,6 +12566,31 @@ end)
         if os.clock() - cacheAt > 2 then cache, cacheAt = workspace:GetDescendants(), os.clock() end
         return cache
     end
+    local function islandPos()
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = origin and origin:FindFirstChild("Locations")
+        for _, o in ipairs(folder and folder:GetChildren() or {}) do
+            if has(o.Name, { "christmas", "north pole", "winter", "xmas", "santa" }) then return posOf(o) end
+        end
+    end
+    local chimneyWait, lastNote = 0, -100
+    local function note(msg)
+        if os.clock() - lastNote > 8 then
+            lastNote = os.clock()
+            notifyBanner("Noel", msg, Accent, 4)
+        end
+    end
+    -- game báo "Họ đang bận với một đơn quà khác" thì phải chờ, không bấm liên tục
+    local function isBusy()
+        local gui = player:FindFirstChildOfClass("PlayerGui")
+        for _, d in ipairs(gui and gui:GetDescendants() or {}) do
+            if d:IsA("TextLabel") and d.Visible
+                and (string.find(d.Text, "đang bận", 1, true) or string.find(string.lower(d.Text), "busy", 1, true)) then
+                return true
+            end
+        end
+        return false
+    end
     local treeSeen
     local function treePos()
         if anchor or treeSeen then return anchor or treeSeen end
@@ -12557,6 +12602,7 @@ end)
                 return treeSeen
             end
         end
+        return islandPos()
     end
     -- tìm vật thể gần nhất theo tên; center = nil thì quét toàn bản đồ đã tải
     local function findObj(keys, center, radius)
@@ -12626,17 +12672,6 @@ end)
                 return
             end
         end
-        if on.gift then
-            local center = treePos()
-            if center then
-                local g, p = findObj(GIFT_KEYS, center, 250)
-                if g then visit("Gift", g, p) return end
-            end
-        end
-        if on.box then
-            local g, p = findObj({ "giftbox", "gift box", "presentbox", "decoration" })
-            if g then visit("Gift box", g, p) return end
-        end
         local target, list
         if on.boss then
             target = findBoss()
@@ -12653,10 +12688,32 @@ end)
             if (root.Position - p).Magnitude < 60 then doFastAttack(list, target) end
             return
         end
-        if on.chimney then
-            local c, p = findObj({ "chimney" })
-            if c then visit("Chimney", c, p) return end
+        if on.gift then
+            local center = treePos()
+            if center then
+                local g, p = findObj(GIFT_KEYS, center, 250)
+                if g then visit("Gift", g, p) return end
+            end
         end
+        if on.box then
+            local g, p = findObj({ "giftbox", "gift box", "presentbox", "decoration" }, root.Position, 1500)
+            if g then visit("Gift box", g, p) return end
+        end
+        if on.chimney and os.clock() >= chimneyWait then
+            local center = treePos() or islandPos() or root.Position
+            local c, p = findObj({ "chimney" }, center, 1500)
+            if c then
+                visit("Chimney", c, p)
+                if tried[c] and os.clock() - tried[c] < 1 then
+                    chimneyWait = os.clock() + (isBusy() and 60 or 20)
+                    release()
+                end
+                return
+            end
+            note("Không thấy ống khói gần đây, hãy tới đảo Noel")
+        end
+        if on.mobs then note("Không thấy quái [Elf] gần đây") end
+        if on.boss then note("Krampus chưa xuất hiện") end
         release()
     end
     local function start()
@@ -12694,12 +12751,20 @@ end)
             if v then start() end
         end)
     end
-    toggle("mobs", "Auto Farm Candy (quái sự kiện)")
+    toggle("mobs", "Auto Farm Candy (quái [Elf])")
     toggle("boss", "Auto Boss Krampus")
     toggle("gift", "Auto Collect Gift (gần cây thông)")
     toggle("chimney", "Auto giao quà ống khói (thử nghiệm)")
     toggle("box", "Auto nhặt hộp trang trí cây (thử nghiệm)")
     toggle("hourly", "Canh quà mỗi giờ ở cây (phút 58-03)")
+    makeActionBtn(tab, "Bay tới đảo Noel", Accent, function()
+        local p = islandPos()
+        if p then
+            questState.Tp = { name = "North Pole", pos = p + Vector3.new(0, 60, 0) }
+        else
+            note("Chưa thấy đảo Noel, hãy bấm nút la bàn của game")
+        end
+    end)
     makeActionBtn(tab, "Lưu chỗ cây thông (đứng cạnh cây rồi bấm)", Accent, function()
         local r = myRoot()
         if r then
@@ -12719,8 +12784,99 @@ end)
                 out[#out + 1] = o.ClassName .. " " .. o:GetFullName()
             end
         end
+        -- thêm chữ trên đầu quái và các nút tương tác để sửa đúng tên
+        local enemies = workspace:FindFirstChild("Enemies")
+        for _, m in ipairs(enemies and enemies:GetChildren() or {}) do
+            local info = { "ENEMY " .. m.Name }
+            for k, v in pairs(m:GetAttributes()) do info[#info + 1] = k .. "=" .. tostring(v) end
+            for _, d in ipairs(m:GetDescendants()) do
+                if d:IsA("TextLabel") then info[#info + 1] = "text:" .. d.Text end
+            end
+            out[#out + 1] = table.concat(info, " | ")
+        end
+        for _, d in ipairs(workspace:GetDescendants()) do
+            if d:IsA("ProximityPrompt") then
+                out[#out + 1] = "PROMPT " .. d.ActionText .. " / " .. d.ObjectText .. " @ " .. d:GetFullName()
+            end
+        end
         local ok = writefile and pcall(writefile, "BananaOtter_Noel_dump.txt", table.concat(out, "\n"))
         notifyBanner("Noel", ok and "Đã ghi BananaOtter_Noel_dump.txt" or "Executor không ghi được file", Accent, 4)
+    end)
+    -- tab Noel chỉ hiện trong thời gian sự kiện (mốc UTC, không phụ thuộc múi giờ máy)
+    local EVENT_START = 1798120800 -- 24/12/2026 14:00 UTC (21:00 giờ VN)
+    local EVENT_END = 1799038800   -- 04/01/2027 05:00 UTC (12:00 giờ VN)
+    -- trang trí Noel: chỉ phủ thêm lên, không đổi màu gốc nên gỡ ra là về như cũ
+    local deco
+    local function decorate(active)
+        if deco then deco:Destroy() deco = nil end
+        if not active then return end
+        deco = Instance.new("Frame")
+        deco.Size = UDim2.new(1, 0, 1, 0)
+        deco.BackgroundTransparency = 1
+        deco.ClipsDescendants = true
+        deco.ZIndex = 20
+        deco.Parent = Main
+        for i = 0, 15 do -- dải kẹo đỏ, xanh ở mép trên
+            local bar = Instance.new("Frame")
+            bar.Position = UDim2.new(i / 16, 0, 0, 0)
+            bar.Size = UDim2.new(1 / 16, 1, 0, 4)
+            bar.BackgroundColor3 = i % 2 == 0 and Color3.fromRGB(200, 40, 50) or Color3.fromRGB(35, 140, 80)
+            bar.BorderSizePixel = 0
+            bar.ZIndex = 20
+            bar.Parent = deco
+        end
+        local function icon(text, size)
+            local l = Instance.new("TextLabel")
+            l.BackgroundTransparency = 1
+            l.Size = UDim2.new(0, size, 0, size)
+            l.Text = text
+            l.TextSize = size - 2
+            l.TextColor3 = Color3.fromRGB(120, 180, 235) -- xanh băng, nhìn rõ trên nền trắng
+            l.ZIndex = 20
+            l.Parent = deco
+            return l
+        end
+        icon("🎄", 22).Position = UDim2.new(1, -30, 1, -34)
+        icon("🎅", 20).Position = UDim2.new(0, 6, 1, -30)
+        local flakes = {}
+        for i = 1, 10 do
+            local f = icon("❄", 12)
+            f.TextTransparency = 0.3
+            flakes[i] = { f, math.random(), math.random(), 0.04 + math.random() * 0.05 }
+        end
+        local layer = deco
+        task.spawn(function()
+            while deco == layer and layer.Parent and not unloaded do
+                if Main.Visible then
+                    for _, v in ipairs(flakes) do
+                        v[3] = (v[3] + v[4] * 0.1) % 1
+                        v[1].Position = UDim2.new(v[2], 0, v[3], 0)
+                    end
+                end
+                task.wait(0.1)
+            end
+        end)
+    end
+    task.spawn(function()
+        local shown
+        while not unloaded do
+            local now = os.time()
+            local active = now >= EVENT_START and now < EVENT_END
+            if active ~= shown then
+                shown = active
+                decorate(active)
+                if tabBtns.Noel then tabBtns.Noel.Visible = active end
+                if not active then
+                    for k in pairs(on) do on[k] = false end -- tắt hết lệnh Noel đang chạy
+                    if pages.Noel and pages.Noel.Visible then
+                        for name in pairs(pages) do
+                            if name ~= "Noel" then selectTab(name) break end
+                        end
+                    end
+                end
+            end
+            task.wait(30)
+        end
     end)
 end)()
 
