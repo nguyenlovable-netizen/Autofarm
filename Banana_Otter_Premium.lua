@@ -12878,6 +12878,7 @@ task.defer(xpcall, function()
     end
     -- ===== bay riêng cho ống khói (các kiểu bay khác giữ nguyên) =====
     local needSanta = true
+    local house -- đang ở trong nhà nào
     local fails = setmetatable({}, { __mode = "k" })
     local function takeOver() -- giữ nhân vật, ngắt lệnh bay chung
         mine = mine or { name = "Chimney" }
@@ -12913,6 +12914,99 @@ task.defer(xpcall, function()
             if lastY and math.abs(root.Position.Y - lastY) < 0.2 then still = still + 1 else still = 0 end
             lastY = root.Position.Y
             task.wait(0.1)
+        end
+    end
+    local function walk(pos)
+        local char, root = player.Character, myRoot()
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not hum or not root then return end
+        hum:MoveTo(pos)
+        local t0 = os.clock()
+        while on.chimney and myRoot() and os.clock() - t0 < 2.5 do
+            local d = myRoot().Position - pos
+            if Vector3.new(d.X, 0, d.Z).Magnitude < 4 then break end
+            task.wait(0.1)
+        end
+    end
+    local function findNpc(from)
+        local best, dist = nil, 80
+        for _, part in ipairs(workspace:GetPartBoundsInRadius(from, 80)) do
+            local m = part:FindFirstAncestorOfClass("Model")
+            if m and m:FindFirstChildOfClass("Humanoid") and not game:GetService("Players"):GetPlayerFromCharacter(m) then
+                local d = (m:GetPivot().Position - from).Magnitude
+                if d < dist then best, dist = m, d end
+            end
+        end
+        return best
+    end
+    local function saidDone()
+        local gui = player:FindFirstChildOfClass("PlayerGui")
+        for _, d in ipairs(gui and gui:GetDescendants() or {}) do
+            if d:IsA("TextLabel") and d.Visible
+                and (string.find(d.Text, "xong hết", 1, true) or string.find(d.Text, "ống khói thôi", 1, true)
+                    or string.find(string.lower(d.Text), "back up", 1, true)) then
+                return true
+            end
+        end
+        return false
+    end
+    -- lò sưởi: ưu tiên chỗ có mũi tên chỉ xuống, sau đó mới tìm theo tên
+    local function findExit(from)
+        for _, holder in ipairs({ player:FindFirstChildOfClass("PlayerGui"), workspace }) do
+            for _, g in ipairs(holder:GetDescendants()) do
+                if g:IsA("BillboardGui") and g.Enabled then
+                    local a = g.Adornee or g.Parent
+                    local model = a and a:FindFirstAncestorOfClass("Model")
+                    if a and (a:IsA("BasePart") or a:IsA("Attachment"))
+                        and not (model and model:FindFirstChildOfClass("Humanoid")) then
+                        local pos = a:IsA("Attachment") and a.WorldPosition or a.Position
+                        if (pos - from).Magnitude < 80 then return pos end
+                    end
+                end
+            end
+        end
+        for _, part in ipairs(workspace:GetPartBoundsInRadius(from, 80)) do
+            if has(part:GetFullName(), { "fireplace", "exit" }) then return part.Position end
+        end
+    end
+    local function houseStep()
+        local root = myRoot()
+        if not root then return end
+        if (root.Position - house.entry).Magnitude > 150 then -- game đã đưa ra ngoài
+            tried[house.chimney], house = os.clock(), nil
+            return
+        end
+        hold, face = nil, nil
+        travel.hoverUntil = 0
+        questState.Tp, questState.PinAt = nil, nil
+        mine = mine or { name = "Chimney" }
+        if not house.done then
+            local npc = findNpc(root.Position)
+            if npc then
+                local pos = npc:GetPivot().Position
+                walk(pos)
+                for _, d in ipairs(npc:GetDescendants()) do
+                    if d:IsA("ProximityPrompt") and fireproximityprompt then fireproximityprompt(d) end
+                end
+                realTap(npc:GetPivot().Position)
+                task.wait(1.5)
+                clickDialog()
+                task.wait(1)
+            end
+            house.done = saidDone() or os.clock() - house.at > 25
+            return
+        end
+        local exit = findExit(root.Position)
+        if exit then
+            walk(exit)
+            local r = myRoot()
+            if r and (r.Position - house.entry).Magnitude < 150 then
+                local d = Vector3.new(exit.X - house.entry.X, 0, exit.Z - house.entry.Z)
+                if d.Magnitude > 1 then walk(exit + d.Unit * 5) end
+            end
+        else
+            note("Hãy tự đi vào lò sưởi để leo lên")
+            task.wait(1)
         end
     end
     local function chimneyShape(c)
@@ -12968,7 +13062,7 @@ task.defer(xpcall, function()
         drop()
         root = myRoot()
         if not root then return true end
-        if root.Position.Y > top - 6 then -- kẹt trên miệng ống, thử lại lệch một chút
+        if (root.Position - center).Magnitude < 15 and root.Position.Y > top - 6 then -- còn kẹt trên miệng ống
             fails[best] = (fails[best] or 0) + 1
             if fails[best] >= 3 then
                 tried[best], fails[best] = os.clock(), nil
@@ -12976,23 +13070,8 @@ task.defer(xpcall, function()
             end
             return true
         end
-        local bottom = root.Position
-        -- đi vào vòng trắng trong nhà
-        for _, part in ipairs(workspace:GetPartBoundsInRadius(bottom, 25)) do
-            if part:FindFirstChildOfClass("TouchTransmitter") and not part:IsDescendantOf(player.Character) then
-                local hum = player.Character:FindFirstChildOfClass("Humanoid")
-                if hum then hum:MoveTo(part.Position) end
-                task.wait(1.2)
-                if firetouchinterest and myRoot() then
-                    firetouchinterest(myRoot(), part, 0)
-                    firetouchinterest(myRoot(), part, 1)
-                end
-            end
-        end
-        task.wait(1.5)
-        -- quay lại đúng dưới ống khói rồi chui lên
-        if glide(bottom) then glide(Vector3.new(bottom.X, top + 45, bottom.Z)) end
-        tried[best], fails[best] = os.clock(), nil
+        -- đã vào nhà: từ đây chỉ đi bộ, không bay
+        house = { chimney = best, entry = root.Position, at = os.clock() }
         return true
     end
     local nextSummon = 0
@@ -13030,6 +13109,10 @@ task.defer(xpcall, function()
     local function step()
         local root = myRoot()
         if not root then return end
+        if house then
+            if on.chimney then houseStep() return end
+            house = nil
+        end
         if questState.Resting() then
             go("Rest", root.Position + Vector3.new(0, 90, 0))
             return
