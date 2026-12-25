@@ -12884,6 +12884,7 @@ task.defer(xpcall, function()
         mine = mine or { name = "Chimney" }
         questState.Tp, questState.PinAt = nil, nil
         face = nil
+        stopTween()
     end
     local function glide(goal)
         takeOver()
@@ -12901,20 +12902,42 @@ task.defer(xpcall, function()
     end
     -- thả cho rơi tự nhiên, bật va chạm để lọt đúng lòng ống khói
     local function drop()
-        hold, face = nil, nil
+        hold, face, mine = nil, nil, { name = "Chimney" }
         travel.hoverUntil = 0
-        local t0, lastY, still = os.clock(), nil, 0
-        while on.chimney and os.clock() - t0 < 3 and still < 6 do
+        questState.Tp, questState.PinAt = nil, nil
+        holdPosition()
+        local t0, last = os.clock(), myRoot() and myRoot().Position
+        while on.chimney and not unloaded and os.clock() - t0 < 8 do
+            task.wait(0.05)
             local char, root = player.Character, myRoot()
-            if not root then return end
+            if not root then return false end
+            if (root.Position - last).Magnitude > 100 then return true end -- đã được đưa vào nhà
+            last = root.Position
+            questState.Tp, questState.PinAt = nil, nil
+            travel.hoverUntil = 0
+            stopTween()
             for _, n in ipairs({ "HumanoidRootPart", "UpperTorso", "LowerTorso", "Torso", "Head" }) do
                 local part = char:FindFirstChild(n)
                 if part then part.CanCollide = true end
             end
-            if lastY and math.abs(root.Position.Y - lastY) < 0.2 then still = still + 1 else still = 0 end
-            lastY = root.Position.Y
-            task.wait(0.1)
         end
+        return false
+    end
+    -- chờ đoạn giới thiệu trong nhà chạy xong (camera trả về, nhân vật đi lại được)
+    local function waitIntro()
+        local t0 = os.clock()
+        note("Đang chờ giới thiệu xong")
+        task.wait(5)
+        while on.chimney and not unloaded and os.clock() - t0 < 30 do
+            local cam, char, root = workspace.CurrentCamera, player.Character, myRoot()
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if root and hum and cam.CameraType ~= Enum.CameraType.Scriptable
+                and not root.Anchored and hum.WalkSpeed > 0 then
+                break
+            end
+            task.wait(0.5)
+        end
+        task.wait(1)
     end
     local function walk(pos)
         local char, root = player.Character, myRoot()
@@ -12979,6 +13002,7 @@ task.defer(xpcall, function()
         hold, face = nil, nil
         travel.hoverUntil = 0
         questState.Tp, questState.PinAt = nil, nil
+        stopTween()
         mine = mine or { name = "Chimney" }
         if not house.done then
             local npc = findNpc(root.Position)
@@ -13059,10 +13083,10 @@ task.defer(xpcall, function()
         if not glide(Vector3.new(root.Position.X, high, root.Position.Z)) then return true end
         if not glide(Vector3.new(mouth.X, high, mouth.Z)) then return true end
         if not glide(mouth) then return true end
-        drop()
+        local entered = drop()
         root = myRoot()
         if not root then return true end
-        if (root.Position - center).Magnitude < 15 and root.Position.Y > top - 6 then -- còn kẹt trên miệng ống
+        if not entered then -- chưa lọt vào nhà: thử lại từ trên xuống
             fails[best] = (fails[best] or 0) + 1
             if fails[best] >= 3 then
                 tried[best], fails[best] = os.clock(), nil
@@ -13070,7 +13094,9 @@ task.defer(xpcall, function()
             end
             return true
         end
-        -- đã vào nhà: từ đây chỉ đi bộ, không bay
+        waitIntro()
+        root = myRoot()
+        if not root or not on.chimney then return true end
         house = { chimney = best, entry = root.Position, at = os.clock() }
         return true
     end
