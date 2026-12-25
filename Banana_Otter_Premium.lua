@@ -12648,11 +12648,33 @@ end)
             end)
         end
     end
+    local hold, face -- chỗ đang đứng yên trên không
+    RunService.Heartbeat:Connect(function()
+        local root = myRoot()
+        if not hold or unloaded or not root then return end
+        root.CFrame = face and CFrame.lookAt(hold, Vector3.new(face.X, hold.Y, face.Z))
+            or CFrame.new(hold) * (root.CFrame - root.CFrame.Position)
+        root.AssemblyLinearVelocity = Vector3.zero
+        travel.hoverUntil = math.max(travel.hoverUntil or 0, os.clock() + 0.5)
+    end)
     local function go(name, pos)
+        hold, face = nil, nil
         mine = { name = name, pos = pos, hq = true }
         questState.Tp = mine
     end
+    -- ở xa thì bay, tới gần thì ghim cố định, không bật tắt lệnh bay liên tục
+    local function hover(name, pos, look)
+        local root = myRoot()
+        if not root then return end
+        if (root.Position - pos).Magnitude > 60 then go(name, pos) return end
+        if mine and questState.Tp == mine then questState.Tp = nil end
+        mine = mine or { name = name, pos = pos }
+        questState.PinAt = nil
+        if not hold or (hold - pos).Magnitude > 6 then hold = pos end
+        face = look
+    end
     local function release()
+        hold, face = nil, nil
         if mine and questState.Tp == mine then questState.Tp = nil end
         mine = nil
     end
@@ -12711,7 +12733,7 @@ end)
             local p = target.HumanoidRootPart.Position
             equipWeapon(getgenv().NghungConfig.WeaponType)
             bringMobs(list, p)
-            go(target.Name, p + Vector3.new(0, 20, 0))
+            hover(target.Name, p + Vector3.new(0, 20, 0))
             if dist < 60 then doFastAttack(list, target) end
             return true
         end
@@ -12719,6 +12741,29 @@ end)
         if lastBox and not lastBox.Parent and os.clock() - lastHit < 2.5 then return true end
         if os.clock() - lastHit >= 2.5 then lastPos, lastBox = nil, nil end
         return false
+    end
+    -- giả lập ngón tay chạm vào đúng vị trí hộp trên màn hình
+    local function realTap(pos)
+        if Main.Visible then note("Đóng menu lại để script chạm được vào hộp") return end
+        local cam = workspace.CurrentCamera
+        local root = myRoot()
+        if not cam or not root then return end
+        cam.CFrame = CFrame.lookAt(root.Position + (root.Position - pos).Unit * 8 + Vector3.new(0, 4, 0), pos)
+        task.wait()
+        local pt = cam:WorldToViewportPoint(pos)
+        local ok = pcall(function()
+            local vim = game:GetService("VirtualInputManager")
+            if game:GetService("UserInputService").TouchEnabled then
+                vim:SendTouchEvent(7, 0, pt.X, pt.Y)
+                task.wait(0.05)
+                vim:SendTouchEvent(7, 2, pt.X, pt.Y)
+            else
+                vim:SendMouseButtonEvent(pt.X, pt.Y, 0, true, game, 0)
+                task.wait(0.05)
+                vim:SendMouseButtonEvent(pt.X, pt.Y, 0, false, game, 0)
+            end
+        end)
+        if not ok then note("Executor không cho giả lập chạm, hãy tự bấm vào hộp") end
     end
     local function hitBox()
         local root = myRoot()
@@ -12733,21 +12778,13 @@ end)
         end
         if best then
             isleSince = nil
-            if dist > 8 then
-                go("Hộp kẹo", bestPos + Vector3.new(0, 2, 3))
+            if dist > 14 then
+                go("Hộp kẹo", bestPos + Vector3.new(0, 2, 5))
                 return
             end
-            mine = nil
-            questState.Tp = nil
-            go("Hộp kẹo", root.Position)
-            root.CFrame = CFrame.lookAt(root.Position, Vector3.new(bestPos.X, root.Position.Y, bestPos.Z))
+            hover("Hộp kẹo", bestPos + Vector3.new(0, 2, 5), bestPos)
             local tool = equipWeapon("Melee")
-            if tool then pcall(function() tool:Activate() end) end
-            pcall(function()
-                local vu = game:GetService("VirtualUser")
-                vu:CaptureController()
-                vu:ClickButton1(Vector2.new(0, 0))
-            end)
+            realTap(bestPos)
             if best:IsA("Model") and best:FindFirstChildOfClass("Humanoid") and alive(best) then
                 doFastAttack({ best }, best, tool)
             end
@@ -12800,6 +12837,11 @@ end)
     end
     local function runEsp()
         task.spawn(function()
+            local espGui = Instance.new("ScreenGui")
+            espGui.Name = "BananaOtterBoxEsp"
+            espGui.ResetOnSpawn = false
+            espGui.Parent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
+            note("ESP: đang thấy " .. #boxes() .. " hộp quà")
             local marks = {}
             while on.esp and not unloaded do
                 local root, seen = myRoot(), {}
@@ -12819,7 +12861,7 @@ end)
                             l.TextStrokeTransparency = 0
                             l.TextSize = 13
                             l.Parent = g
-                            g.Parent = part
+                            g.Parent = espGui
                             marks[o] = g
                         end
                         local d = root and math.floor((part.Position - root.Position).Magnitude) or 0
@@ -12833,8 +12875,20 @@ end)
                 end
                 task.wait(1)
             end
-            for _, g in pairs(marks) do g:Destroy() end
+            espGui:Destroy()
         end)
+    end
+    local FRUIT_START = 1798174800 -- 25/12 05:00 UTC = 12:00 trưa giờ VN
+    local FRUIT_END = 1798340400   -- 27/12 03:00 UTC = 10:00 sáng giờ VN
+    local function fruitOpen()
+        return os.time() >= FRUIT_START and os.time() < FRUIT_END
+    end
+    local function fruitNotice()
+        if os.time() < FRUIT_START then
+            notifyBanner("Noel", "Quà trái miễn phí CHƯA mở: từ 12:00 trưa 25/12 (giờ VN). Cứ bật sẵn, tới giờ tự chạy", Accent, 8)
+        elseif os.time() >= FRUIT_END then
+            notifyBanner("Noel", "Quà trái miễn phí đã hết (10:00 ngày 27/12)", Accent, 6)
+        end
     end
     local function step()
         local root = myRoot()
@@ -12844,7 +12898,7 @@ end)
             return
         end
         local minute = os.date("!*t").min
-        if on.hourly and (minute >= 58 or minute <= 3) then
+        if on.hourly and fruitOpen() and (minute >= 58 or minute <= 3) then
             local center = treePos()
             if center then
                 local g, p = findObj(GIFT_KEYS, center, 250)
@@ -12875,11 +12929,11 @@ end)
         if target then
             local p = target.HumanoidRootPart.Position
             equipWeapon(getgenv().NghungConfig.WeaponType)
-            go(target.Name, p + Vector3.new(0, 20, 0))
+            hover(target.Name, p + Vector3.new(0, 20, 0))
             if (root.Position - p).Magnitude < 60 then doFastAttack(list, target) end
             return
         end
-        if on.gift then
+        if on.gift and fruitOpen() then
             local center = treePos()
             if center then
                 local g, p = findObj(GIFT_KEYS, center, 250)
@@ -12943,6 +12997,10 @@ end)
     local function toggle(key, label)
         makeToggle(tab, label, false, function(v)
             on[key] = v
+            if v and (key == "gift" or key == "hourly") then fruitNotice() end
+            if v and key == "chimney" then
+                notifyBanner("Noel", "Giao quà ống khói chưa hoàn thiện: bạn phải tự nhận đơn quà", Accent, 8)
+            end
             if v then start() end
         end)
     end
@@ -13065,6 +13123,7 @@ end)
             if active ~= shown then
                 shown = active
                 decorate(active)
+                if active then fruitNotice() end
                 if tabBtns.Noel then tabBtns.Noel.Visible = active end
                 if not active then
                     for k in pairs(on) do on[k] = false end -- tắt hết lệnh Noel đang chạy
