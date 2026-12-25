@@ -12550,7 +12550,7 @@ end)
         local list, best, dist = {}, nil, math.huge
         if not folder or not root then return nil, list end
         for _, m in ipairs(folder:GetChildren()) do
-            if alive(m) and not has(m.Name, BOSS_KEYS) and isElf(m) then
+            if alive(m) and not has(m.Name, BOSS_KEYS) and (m.Name == "Sweet Thief" or isElf(m)) then
                 list[#list + 1] = m
                 local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
                 if d < dist then best, dist = m, d end
@@ -12567,6 +12567,13 @@ end)
         return cache
     end
     local function islandPos()
+        local map = workspace:FindFirstChild("Map")
+        local isle = map and map:FindFirstChild("CandyCane")
+        local center = isle and isle:FindFirstChild("xmas_center", true)
+        if center then
+            return center:IsA("Model") and center:GetPivot().Position or center.Position
+        end
+        if game.PlaceId == 4442272183 then return Vector3.new(-5498, 18, 1200) end
         local origin = workspace:FindFirstChild("_WorldOrigin")
         local folder = origin and origin:FindFirstChild("Locations")
         for _, o in ipairs(folder and folder:GetChildren() or {}) do
@@ -12594,6 +12601,8 @@ end)
     local treeSeen
     local function treePos()
         if anchor or treeSeen then return anchor or treeSeen end
+        local center = islandPos()
+        if center then return center end
         for _, o in ipairs(world()) do
             local n = string.lower(o.Name)
             if o:IsA("Model") and string.find(n, "tree", 1, true)
@@ -12656,6 +12665,177 @@ end)
             tried[o] = os.clock()
         end
     end
+    -- ===== hộp quà kẹo rải ở các đảo =====
+    local sample -- tên hộp mẫu do người chơi chọn
+    local boxList, boxAt = {}, -100
+    local function isBox(o)
+        if not (o:IsA("Model") or o:IsA("BasePart")) then return false end
+        if sample then return o.Name == sample end
+        local n = string.lower(o.Name)
+        return has(n, GIFT_KEYS) and not has(n, { "decor", "ornament", "tree", "chimney" })
+    end
+    local function boxes()
+        if os.clock() - boxAt < 2 then return boxList end
+        boxAt, boxList = os.clock(), {}
+        local folder = workspace:FindFirstChild("ChristmasGiftBoxes")
+        if folder and not sample then
+            for _, o in ipairs(folder:GetChildren()) do
+                if o.Name == "ChristmasGiftBox" and posOf(o) then boxList[#boxList + 1] = o end
+            end
+            return boxList
+        end
+        for _, o in ipairs(world()) do
+            if o.Parent and isBox(o) and not isBox(o.Parent) and posOf(o)
+                and not (player.Character and o:IsDescendantOf(player.Character)) then
+                boxList[#boxList + 1] = o
+            end
+        end
+        return boxList
+    end
+    local hitSince = setmetatable({}, { __mode = "k" })
+    local isleIndex, isleSince = 1, nil
+    local lastBox, lastPos, lastHit = nil, nil, 0
+    -- hộp có thể nhả quái: đánh hết quái quanh hộp rồi mới sang hộp khác
+    local function clearBoxMobs(root)
+        if not lastPos then return false end
+        local enemies = workspace:FindFirstChild("Enemies")
+        local list, target, dist = {}, nil, math.huge
+        for _, m in ipairs(enemies and enemies:GetChildren() or {}) do
+            if alive(m) and (m.HumanoidRootPart.Position - lastPos).Magnitude < 100 then
+                list[#list + 1] = m
+                local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
+                if d < dist then target, dist = m, d end
+            end
+        end
+        if target and os.clock() - lastHit < 60 then
+            local p = target.HumanoidRootPart.Position
+            equipWeapon(getgenv().NghungConfig.WeaponType)
+            bringMobs(list, p)
+            go(target.Name, p + Vector3.new(0, 20, 0))
+            if dist < 60 then doFastAttack(list, target) end
+            return true
+        end
+        -- hộp vừa vỡ: đứng chờ một chút cho quái hiện ra
+        if lastBox and not lastBox.Parent and os.clock() - lastHit < 2.5 then return true end
+        if os.clock() - lastHit >= 2.5 then lastPos, lastBox = nil, nil end
+        return false
+    end
+    local function hitBox()
+        local root = myRoot()
+        if clearBoxMobs(root) then return end
+        local best, bestPos, dist = nil, nil, math.huge
+        for _, o in ipairs(boxes()) do
+            if o.Parent and os.clock() - (tried[o] or -100) > 60 then
+                local pos = posOf(o)
+                local d = (pos - root.Position).Magnitude
+                if d < dist then best, bestPos, dist = o, pos, d end
+            end
+        end
+        if best then
+            isleSince = nil
+            if dist > 8 then
+                go("Hộp kẹo", bestPos + Vector3.new(0, 2, 3))
+                return
+            end
+            mine = nil
+            questState.Tp = nil
+            go("Hộp kẹo", root.Position)
+            root.CFrame = CFrame.lookAt(root.Position, Vector3.new(bestPos.X, root.Position.Y, bestPos.Z))
+            local tool = equipWeapon("Melee")
+            if tool then pcall(function() tool:Activate() end) end
+            pcall(function()
+                local vu = game:GetService("VirtualUser")
+                vu:CaptureController()
+                vu:ClickButton1(Vector2.new(0, 0))
+            end)
+            if best:IsA("Model") and best:FindFirstChildOfClass("Humanoid") and alive(best) then
+                doFastAttack({ best }, best, tool)
+            end
+            lastBox, lastPos, lastHit = best, bestPos, os.clock()
+            hitSince[best] = hitSince[best] or os.clock()
+            if os.clock() - hitSince[best] > 6 then tried[best], hitSince[best] = os.clock(), nil end
+            task.wait(0.25)
+            return
+        end
+        -- đảo hiện tại hết hộp: bay sang đảo kế tiếp để game tải hộp ở đó
+        local origin = workspace:FindFirstChild("_WorldOrigin")
+        local folder = origin and origin:FindFirstChild("Locations")
+        local isles = {}
+        for _, o in ipairs(folder and folder:GetChildren() or {}) do
+            if o.Name ~= "Sea" and posOf(o) then isles[#isles + 1] = o end
+        end
+        if #isles == 0 then note("Không thấy hộp quà gần đây") return end
+        table.sort(isles, function(a, b) return a.Name < b.Name end)
+        local isle = isles[(isleIndex - 1) % #isles + 1]
+        local goal = posOf(isle) + Vector3.new(0, 80, 0)
+        if (root.Position - goal).Magnitude > 60 then
+            go(isle.Name, goal)
+        else
+            isleSince = isleSince or os.clock()
+            if os.clock() - isleSince > 4 then isleIndex, isleSince = isleIndex + 1, nil end
+        end
+    end
+    local function pickSample()
+        local root = myRoot()
+        if not root then return end
+        local best, dist = nil, math.huge
+        for _, part in ipairs(workspace:GetPartBoundsInRadius(root.Position, 15)) do
+            if not part:IsDescendantOf(player.Character) then
+                local o, hit = part, nil
+                while o and o ~= workspace do
+                    if has(o.Name, { "gift", "present", "box" }) then hit = o end
+                    o = o.Parent
+                end
+                if not hit and part.Size.Magnitude < 12 then hit = part:FindFirstAncestorOfClass("Model") or part end
+                local d = (part.Position - root.Position).Magnitude
+                if hit and hit ~= workspace and d < dist then best, dist = hit, d end
+            end
+        end
+        if best then
+            sample, boxAt = best.Name, -100
+            note("Đã chọn hộp mẫu: " .. sample)
+        else
+            note("Không thấy hộp, hãy đứng sát hộp quà")
+        end
+    end
+    local function runEsp()
+        task.spawn(function()
+            local marks = {}
+            while on.esp and not unloaded do
+                local root, seen = myRoot(), {}
+                for _, o in ipairs(boxes()) do
+                    local part = o:IsA("BasePart") and o or o:FindFirstChildWhichIsA("BasePart", true)
+                    if part and o.Parent then
+                        local g = marks[o]
+                        if not g then
+                            g = Instance.new("BillboardGui")
+                            g.Size = UDim2.new(0, 90, 0, 30)
+                            g.AlwaysOnTop = true
+                            g.Adornee = part
+                            local l = Instance.new("TextLabel")
+                            l.Size = UDim2.new(1, 0, 1, 0)
+                            l.BackgroundTransparency = 1
+                            l.TextColor3 = Color3.fromRGB(255, 80, 80)
+                            l.TextStrokeTransparency = 0
+                            l.TextSize = 13
+                            l.Parent = g
+                            g.Parent = part
+                            marks[o] = g
+                        end
+                        local d = root and math.floor((part.Position - root.Position).Magnitude) or 0
+                        local l = g:FindFirstChildOfClass("TextLabel")
+                        if l then l.Text = "🎁 " .. d .. "m" end
+                        seen[o] = true
+                    end
+                end
+                for o, g in pairs(marks) do
+                    if not seen[o] then g:Destroy() marks[o] = nil end
+                end
+                task.wait(1)
+            end
+            for _, g in pairs(marks) do g:Destroy() end
+        end)
+    end
     local function step()
         local root = myRoot()
         if not root then return end
@@ -12679,6 +12859,17 @@ end)
         end
         if not target and on.mobs then
             target, list = findMobs()
+            local enemies = workspace:FindFirstChild("Enemies")
+            if not target and enemies then
+                local dist = 600
+                for _, m in ipairs(enemies:GetChildren()) do
+                    if alive(m) then
+                        list[#list + 1] = m
+                        local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
+                        if d < dist then target, dist = m, d end
+                    end
+                end
+            end
             if target then bringMobs(list, target.HumanoidRootPart.Position) end
         end
         if target then
@@ -12695,10 +12886,7 @@ end)
                 if g then visit("Gift", g, p) return end
             end
         end
-        if on.box then
-            local g, p = findObj({ "giftbox", "gift box", "presentbox", "decoration" }, root.Position, 1500)
-            if g then visit("Gift box", g, p) return end
-        end
+        if on.box then hitBox() return end
         if on.chimney and os.clock() >= chimneyWait then
             local center = treePos() or islandPos() or root.Position
             local c, p = findObj({ "chimney" }, center, 1500)
@@ -12712,7 +12900,14 @@ end)
             end
             note("Không thấy ống khói gần đây, hãy tới đảo Noel")
         end
-        if on.mobs then note("Không thấy quái [Elf] gần đây") end
+        if on.mobs then
+            local isle = islandPos()
+            if isle and (root.Position - isle).Magnitude > 300 then
+                go("Đảo Noel", isle + Vector3.new(0, 60, 0))
+                return
+            end
+            note("Đang chờ quái ra")
+        end
         if on.boss then note("Krampus chưa xuất hiện") end
         release()
     end
@@ -12753,9 +12948,14 @@ end)
     end
     toggle("mobs", "Auto Farm Candy (quái [Elf])")
     toggle("boss", "Auto Boss Krampus")
-    toggle("gift", "Auto Collect Gift (gần cây thông)")
+    toggle("gift", "Nhặt quà dưới cây (trái miễn phí)")
     toggle("chimney", "Auto giao quà ống khói (thử nghiệm)")
-    toggle("box", "Auto nhặt hộp trang trí cây (thử nghiệm)")
+    toggle("box", "Auto đấm hộp quà lấy kẹo")
+    makeToggle(tab, "ESP hộp quà", false, function(v)
+        on.esp = v
+        if v then runEsp() end
+    end)
+    makeActionBtn(tab, "Chọn hộp mẫu (đứng sát hộp kẹo rồi bấm)", Accent, pickSample)
     toggle("hourly", "Canh quà mỗi giờ ở cây (phút 58-03)")
     makeActionBtn(tab, "Bay tới đảo Noel", Accent, function()
         local p = islandPos()
