@@ -12436,6 +12436,7 @@ task.defer(xpcall, function()
     local on = { boss = false, mobs = false, gift = false, chimney = false, box = false, hourly = false }
     local mine -- lệnh bay do tab Noel đặt, chỉ xoá đúng lệnh của mình
     local cache, cacheAt = {}, -100
+    local sample -- tên hộp mẫu do người chơi chọn
     local running, anchor, farmPaused = false, nil, false
     local tried = setmetatable({}, { __mode = "k" })
     -- Tên trong game CHƯA xác nhận: sau update bấm "Ghi log" rồi sửa lại nếu cần
@@ -12512,10 +12513,22 @@ task.defer(xpcall, function()
         if o:IsA("Model") then return o:GetPivot().Position end
     end
     local function world()
-        if os.clock() - cacheAt > 5 then cache, cacheAt = workspace:GetDescendants(), os.clock() end
+        if os.clock() - cacheAt > 5 then
+            cacheAt = os.clock()
+            local list = {}
+            for i, o in ipairs(workspace:GetDescendants()) do
+                local n = string.lower(o.Name)
+                if (o:IsA("Model") or o:IsA("BasePart"))
+                    and (o.Name == sample or has(n, { "gift", "present", "tree" })) then
+                    list[#list + 1] = o
+                end
+                if i % 3000 == 0 then task.wait() end
+            end
+            cache = list
+        end
         return cache
     end
-    local function islandPos()
+    local function findIslandPos()
         local map = workspace:FindFirstChild("Map")
         local isle = map and map:FindFirstChild("CandyCane")
         local center = isle and isle:FindFirstChild("xmas_center", true)
@@ -12528,6 +12541,16 @@ task.defer(xpcall, function()
         for _, o in ipairs(folder and folder:GetChildren() or {}) do
             if has(o.Name, { "christmas", "north pole", "winter", "xmas", "santa" }) then return posOf(o) end
         end
+    end
+    local isleCache, isleAt = nil, -100
+    local function islandPos()
+        if os.clock() - isleAt > 3 then isleCache, isleAt = findIslandPos(), os.clock() end
+        return isleCache
+    end
+    local function offIsland(pos)
+        local center = islandPos()
+        return center ~= nil and Vector3.new(pos.X - center.X, 0, pos.Z - center.Z).Magnitude > 700
+            or center ~= nil and math.abs(pos.Y - center.Y) > 400
     end
     local chimneyWait, lastNote = 0, -100
     local function note(msg)
@@ -12600,7 +12623,15 @@ task.defer(xpcall, function()
     local hold, face -- chỗ đang đứng yên trên không
     RunService.Heartbeat:Connect(function()
         local root = myRoot()
-        if not hold or unloaded or not root then return end
+        if unloaded or not root then return end
+        if on.chimney and offIsland and offIsland(root.Position) then
+            hold, face = nil, nil
+            travel.hoverUntil = 0
+            questState.Tp, questState.PinAt = nil, nil
+            stopTween()
+            return
+        end
+        if not hold then return end
         root.CFrame = face and CFrame.lookAt(hold, Vector3.new(face.X, hold.Y, face.Z))
             or CFrame.new(hold) * (root.CFrame - root.CFrame.Position)
         root.AssemblyLinearVelocity = Vector3.zero
@@ -12637,7 +12668,6 @@ task.defer(xpcall, function()
         end
     end
     -- ===== hộp quà kẹo rải ở các đảo =====
-    local sample -- tên hộp mẫu do người chơi chọn
     local boxList, boxAt = {}, -100
     local function isBox(o)
         if not (o:IsA("Model") or o:IsA("BasePart")) then return false end
@@ -12779,7 +12809,7 @@ task.defer(xpcall, function()
             end
         end
         if best then
-            sample, boxAt = best.Name, -100
+            sample, boxAt, cacheAt = best.Name, -100, -100
             note("Đã chọn hộp mẫu: " .. sample)
         else
             note("Không thấy hộp, hãy đứng sát hộp quà")
@@ -12859,14 +12889,19 @@ task.defer(xpcall, function()
         end
         return false
     end
+    local chimneyGlide -- gán khi đã có hàm bay riêng
     local function talk(name, fallback)
         local root = myRoot()
         local folder = workspace:FindFirstChild("NPCs")
         local npc = folder and folder:FindFirstChild(name)
         local pos = npc and posOf(npc) or fallback
         if (root.Position - pos).Magnitude > 10 then
-            go(name, pos + Vector3.new(0, 1, 4))
-            return false
+            if on.chimney and name == "Santa Claus" then
+                if offIsland(root.Position) or not chimneyGlide(pos + Vector3.new(0, 2, 4)) then return false end
+            else
+                go(name, pos + Vector3.new(0, 1, 4))
+                return false
+            end
         end
         hover(name, pos + Vector3.new(0, 1, 4), pos)
         realTap(pos)
@@ -12893,6 +12928,7 @@ task.defer(xpcall, function()
         hold = root.Position
         local speed = tonumber(getgenv().NghungConfig.TweenSpeed) or 200
         while on.chimney and not unloaded and myRoot() do
+            if offIsland(myRoot().Position) then hold = nil return false end
             local diff = goal - hold
             local step = speed * task.wait()
             if diff.Magnitude <= step then hold = goal task.wait(0.15) return true end
@@ -12992,6 +13028,24 @@ task.defer(xpcall, function()
             if has(part:GetFullName(), { "fireplace", "exit" }) then return part.Position end
         end
     end
+    -- nhà có thể ra lính canh: đi bộ tới đánh, không bay
+    local function fightInside(root)
+        local enemies = workspace:FindFirstChild("Enemies")
+        local list, target, dist = {}, nil, 80
+        for _, m in ipairs(enemies and enemies:GetChildren() or {}) do
+            if alive(m) then
+                local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
+                if d < 80 then list[#list + 1] = m end
+                if d < dist then target, dist = m, d end
+            end
+        end
+        if not target then return false end
+        local hum = player.Character:FindFirstChildOfClass("Humanoid")
+        equipWeapon(getgenv().NghungConfig.WeaponType)
+        if hum and dist > 6 then hum:MoveTo(target.HumanoidRootPart.Position) end
+        if dist < 60 then doFastAttack(list, target) end
+        return true
+    end
     local function houseStep()
         local root = myRoot()
         if not root then return end
@@ -13047,30 +13101,36 @@ task.defer(xpcall, function()
         local npc = findNpc(root.Position)
         return npc ~= nil and npc.Name ~= "Santa Claus" and npc.Name ~= "Tree Elf"
     end
-    -- nhà có thể ra lính canh: đi bộ tới đánh, không bay
-    local function fightInside(root)
-        local enemies = workspace:FindFirstChild("Enemies")
-        local list, target, dist = {}, nil, 80
-        for _, m in ipairs(enemies and enemies:GetChildren() or {}) do
-            if alive(m) then
-                local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
-                if d < 80 then list[#list + 1] = m end
-                if d < dist then target, dist = m, d end
-            end
-        end
-        if not target then return false end
-        local hum = player.Character:FindFirstChildOfClass("Humanoid")
-        equipWeapon(getgenv().NghungConfig.WeaponType)
-        if hum and dist > 6 then hum:MoveTo(target.HumanoidRootPart.Position) end
-        if dist < 60 then doFastAttack(list, target) end
-        return true
+    chimneyGlide = function(goal)
+        local ok = glide(goal)
+        hold = nil
+        return ok
     end
     local function chimneyShape(c)
         if c:IsA("BasePart") then return c.Position, c.Position.Y + c.Size.Y / 2 end
         local cf, size = c:GetBoundingBox()
         return cf.Position, cf.Position.Y + size.Y / 2
     end
-    local function chimneyStep()
+    local nextJump = 0
+    local function autoJump(c)
+        if flying then return end
+        flying = true
+        local ok, err = pcall(function()
+            local pos, top = chimneyShape(c)
+            local mouth = Vector3.new(pos.X, top, pos.Z)
+            if not (glide(mouth + Vector3.new(0, 30, 0)) and glide(mouth + Vector3.new(0, 4, 0))) then return end
+            if drop() then
+                tried[c], fails[c] = os.clock(), nil
+            else
+                fails[c] = (fails[c] or 0) + 1
+                if fails[c] >= 3 then tried[c], fails[c] = os.clock(), nil end
+            end
+        end)
+        flying, hold = false, nil
+        nextJump = os.clock() + 3
+        if not ok then warn("[Noel] " .. tostring(err)) end
+    end
+    local function chimneyStep(manual)
         local root = myRoot()
         if needSanta then
             if talk("Santa Claus", Vector3.new(-5445, 22, 1215)) then needSanta = false end
@@ -13079,142 +13139,8 @@ task.defer(xpcall, function()
         local map = workspace:FindFirstChild("Map")
         local isle = map and map:FindFirstChild("CandyCane")
         local event = isle and isle:FindFirstChild("ChristmasEvent")
-        if not event then
-            local center = islandPos()
-            if center then go("Đảo Noel", center + Vector3.new(0, 80, 0)) return true end
-            return false
-        end
-        local best, dist, total, done = nil, math.huge, 0, 0
-        for _, c in ipairs(event:GetChildren()) do
-            if c.Name == "ChristmasChimney" then
-                total = total + 1
-                if os.clock() - (tried[c] or -1e9) <= 1800 then
-                    done = done + 1
-                else
-                    local d = (chimneyShape(c) - root.Position).Magnitude
-                    if d < dist then best, dist = c, d end
-                end
-            end
-        end
-        if not best then
-            if total == 0 then note("Chưa tải được ống khói") return false end
-            needSanta, chimneyWait = true, os.clock() + 1800
-            note("Đã đi hết " .. total .. " nhà, 30 phút nữa nhận đợt mới")
-            return false
-        end
-        local center, top = chimneyShape(best)
-        if (center - root.Position).Magnitude > 700 then
-            go("Ống khói", center + Vector3.new(0, 70, 0))
-            return true
-        end
-        note("Giao quà nhà " .. (done + 1) .. "/" .. total)
-        -- lên cao, đi ngang trên mái, rồi mới rơi thẳng vào giữa ống khói
-        local high = math.max(top + 45, root.Position.Y)
-        local shift = ({ Vector3.zero, Vector3.new(1.2, 0, 0), Vector3.new(0, 0, 1.2) })[(fails[best] or 0) + 1]
-        local mouth = Vector3.new(center.X, top + 4, center.Z) + shift
-        if not glide(Vector3.new(root.Position.X, high, root.Position.Z)) then return true end
-        if not glide(Vector3.new(mouth.X, high, mouth.Z)) then return true end
-        if not glide(mouth) then return true end
-        local entered = drop()
-        root = myRoot()
-        if not root then return true end
-        if not entered then -- chưa lọt vào nhà: thử lại từ trên xuống
-            fails[best] = (fails[best] or 0) + 1
-            if fails[best] >= 3 then
-                tried[best], fails[best] = os.clock(), nil
-                note("Một nhà không xuống được, bạn tự giao nhà đó")
-            end
-            return true
-        end
-        waitIntro()
-        root = myRoot()
-        if not root or not on.chimney then return true end
-        house = { chimney = best, entry = root.Position, at = os.clock() }
-        return true
-    end
-    local nextJump = 0
-    local function release_hold()
-        hold, face = nil, nil
-        travel.hoverUntil = 0
-        questState.Tp, questState.PinAt = nil, nil
-        stopTween()
-    end
-    -- đã vào nhà chưa: bị dịch đi xa, hoặc có trần và NPC
-    local function waitEntered(from, seconds)
-        local t0 = os.clock()
-        while on.chimney and not unloaded and os.clock() - t0 < seconds do
-            task.wait(0.1)
-            local root = myRoot()
-            if not root then return false end
-            if (root.Position - from).Magnitude > 150 or indoorNow() then return true end
-            release_hold()
-        end
-        return false
-    end
-    local function autoJump(best)
-        flying = true
-        mine = { name = "Chimney" }
-        task.spawn(function()
-            local ok, err = pcall(function()
-                local center, top = chimneyShape(best)
-                local shift = ({ Vector3.zero, Vector3.new(1.5, 0, 0), Vector3.new(0, 0, 1.5) })[(fails[best] or 0) + 1]
-                local root = myRoot()
-                local high = math.max(top + 45, root.Position.Y)
-                if not glide(Vector3.new(root.Position.X, high, root.Position.Z)) then return end
-                if not glide(Vector3.new(center.X, high, center.Z) + shift) then return end
-                local mouth = Vector3.new(center.X, top + 5, center.Z) + shift
-                if not glide(mouth) then return end
-                release_hold()
-                local entered = waitEntered(mouth, 3)
-                if not entered and on.chimney and firetouchinterest then
-                    -- rơi không lọt: kích hoạt vùng chạm của chính ống khói đó
-                    local parts = best:GetDescendants()
-                    parts[#parts + 1] = best
-                    for _, d in ipairs(parts) do
-                        if d:IsA("BasePart") and d:FindFirstChildOfClass("TouchTransmitter") and myRoot() then
-                            firetouchinterest(myRoot(), d, 0)
-                            firetouchinterest(myRoot(), d, 1)
-                        end
-                    end
-                    entered = waitEntered(mouth, 3)
-                end
-                if not entered and on.chimney and myRoot() then
-                    -- vẫn ở ngoài: hạ từng nấc vào lòng ống
-                    for depth = 2, 14, 4 do
-                        if not glide(Vector3.new(mouth.X, top - depth, mouth.Z)) then return end
-                        task.wait(0.2)
-                        if (myRoot().Position - mouth).Magnitude > 150 then break end
-                    end
-                    release_hold()
-                    entered = waitEntered(mouth, 3)
-                end
-                if entered then
-                    waitIntro()
-                    if myRoot() and on.chimney then
-                        house = { chimney = best, entry = myRoot().Position, at = os.clock() }
-                    end
-                elseif on.chimney then
-                    fails[best] = (fails[best] or 0) + 1
-                    if fails[best] >= 3 then
-                        tried[best], fails[best] = os.clock(), nil
-                        note("Nhà này chưa vào được, chuyển nhà khác")
-                    end
-                end
-            end)
-            if not ok then warn("[Noel] " .. tostring(err)) note("Lỗi ống khói: " .. tostring(err)) end
-            release_hold()
-            nextJump, flying = os.clock() + 2, false
-        end)
-    end
-    local function flyToMouth(manual)
-        local root = myRoot()
-        if flying or not root then return end
-        local map = workspace:FindFirstChild("Map")
-        local isle = map and map:FindFirstChild("CandyCane")
-        local event = isle and isle:FindFirstChild("ChristmasEvent")
-        if not event then
-            local center = islandPos()
-            if center then go("Đảo Noel", center + Vector3.new(0, 80, 0)) end
+        if not event or offIsland(root.Position) then
+            note("Giao quà không tự bay xa: hãy bấm la bàn để tới đảo Noel")
             return
         end
         local best, dist = nil, math.huge
@@ -13225,12 +13151,11 @@ task.defer(xpcall, function()
             end
         end
         if not best then note("Đã hết nhà, 30 phút nữa nhận đợt mới") needSanta, chimneyWait = true, os.clock() + 1800 return end
-        if dist > 700 then
-            go("Ống khói", chimneyShape(best) + Vector3.new(0, 70, 0))
-            return
-        end
         if manual and not on.chimney then note("Hãy bật Auto giao quà trước") return end
         autoJump(best)
+    end
+    local function flyToMouth(manual)
+        if myRoot() and not flying then chimneyStep(manual) end
     end
     local nextSummon = 0
     local function summonStep()
@@ -13269,6 +13194,12 @@ task.defer(xpcall, function()
         if not root then return end
         if flying then return end
         if on.chimney then
+            mine = mine or { name = "Chimney" }
+            questState.Tp = nil
+            if not house and offIsland(myRoot().Position) and not indoorNow() then
+                note("Đang ở ngoài đảo Noel: script đứng yên, không bay")
+                return
+            end
             if not house and indoorNow() then
                 waitIntro()
                 if myRoot() then house = { chimney = {}, entry = myRoot().Position, at = os.clock() } end
