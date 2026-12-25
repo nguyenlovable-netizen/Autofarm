@@ -198,13 +198,7 @@ local function tryLoadLogo()
     local ok, asset = pcall(function()
         local getAsset = getcustomasset or getsynasset or (getgenv and getgenv().getcustomasset)
         if not (writefile and getAsset) then return nil end
-        local bytes = decodeLogoBytes()
-        local needWrite = true
-        if isfile and readfile and isfile(LogoFile) then
-            local rok, existing = pcall(readfile, LogoFile)
-            if rok and existing == bytes then needWrite = false end
-        end
-        if needWrite then writefile(LogoFile, bytes) end
+        if not (isfile and isfile(LogoFile)) then writefile(LogoFile, decodeLogoBytes()) end
         local a = getAsset(LogoFile)
         if type(a) ~= "string" or a == "" then return nil end
         local probe = Instance.new("ImageLabel")
@@ -12563,7 +12557,7 @@ end)
         if o:IsA("Model") then return o:GetPivot().Position end
     end
     local function world()
-        if os.clock() - cacheAt > 2 then cache, cacheAt = workspace:GetDescendants(), os.clock() end
+        if os.clock() - cacheAt > 5 then cache, cacheAt = workspace:GetDescendants(), os.clock() end
         return cache
     end
     local function islandPos()
@@ -12723,7 +12717,8 @@ end)
         local enemies = workspace:FindFirstChild("Enemies")
         local list, target, dist = {}, nil, math.huge
         for _, m in ipairs(enemies and enemies:GetChildren() or {}) do
-            if alive(m) and (m.HumanoidRootPart.Position - lastPos).Magnitude < 100 then
+            if alive(m) and has(m.Name, { "boxed snowman", "present goon", "runaway" })
+                and (m.HumanoidRootPart.Position - lastPos).Magnitude < 100 then
                 list[#list + 1] = m
                 local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
                 if d < dist then target, dist = m, d end
@@ -12878,6 +12873,123 @@ end)
             espGui:Destroy()
         end)
     end
+    local function clickDialog()
+        local gui = player:FindFirstChildOfClass("PlayerGui")
+        local main = gui and gui:FindFirstChild("Main")
+        for _, b in ipairs(main and main:GetDescendants() or {}) do
+            if b:IsA("GuiButton") and b.AbsoluteSize.X > 0 then
+                local shown, inDialog, a = true, false, b
+                while a and a ~= main do
+                    if a:IsA("GuiObject") and not a.Visible then shown = false end
+                    if string.find(string.lower(a.Name), "dialog", 1, true) then inDialog = true end
+                    a = a.Parent
+                end
+                local label = b:IsA("TextButton") and b.Text ~= "" and b or b:FindFirstChildWhichIsA("TextLabel", true)
+                local t = label and string.lower(label.Text) or ""
+                -- không bấm lựa chọn đổi tất lấy lượt mới, hay lựa chọn từ chối
+                if shown and inDialog and not has(t, { "stocking", "tất", "trade", "đổi", "không", "bye", "tạm biệt" })
+                    and has(t, { "deliver", "giao", "gift", "quà", "find", "tìm", "give", "đưa", "help", "giúp" }) then
+                    local inset = game:GetService("GuiService"):GetGuiInset()
+                    local x = b.AbsolutePosition.X + b.AbsoluteSize.X / 2
+                    local y = b.AbsolutePosition.Y + b.AbsoluteSize.Y / 2 + inset.Y
+                    pcall(function()
+                        local vim = game:GetService("VirtualInputManager")
+                        vim:SendTouchEvent(8, 0, x, y)
+                        task.wait(0.05)
+                        vim:SendTouchEvent(8, 2, x, y)
+                    end)
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    local function talk(name, fallback)
+        local root = myRoot()
+        local folder = workspace:FindFirstChild("NPCs")
+        local npc = folder and folder:FindFirstChild(name)
+        local pos = npc and posOf(npc) or fallback
+        if (root.Position - pos).Magnitude > 10 then
+            go(name, pos + Vector3.new(0, 1, 4))
+            return false
+        end
+        hover(name, pos + Vector3.new(0, 1, 4), pos)
+        realTap(pos)
+        task.wait(1.5)
+        if not clickDialog() then note("Hãy tự chọn nhiệm vụ trong khung thoại của " .. name) end
+        task.wait(2)
+        clickDialog()
+        return true
+    end
+    local needSanta, depth = true, nil
+    local function chimneyStep()
+        local root = myRoot()
+        if needSanta then
+            if talk("Santa Claus", Vector3.new(-5445, 22, 1215)) then needSanta = false end
+            return true
+        end
+        local map = workspace:FindFirstChild("Map")
+        local isle = map and map:FindFirstChild("CandyCane")
+        local event = isle and isle:FindFirstChild("ChristmasEvent")
+        if not event then
+            local center = islandPos()
+            if center then go("Đảo Noel", center + Vector3.new(0, 80, 0)) return true end
+            return false
+        end
+        local best, bp, dist = nil, nil, math.huge
+        for _, c in ipairs(event:GetChildren()) do
+            if c.Name == "ChristmasChimney" and os.clock() - (tried[c] or -1e9) > 1800 then
+                local pos = posOf(c)
+                local d = (pos - root.Position).Magnitude
+                if d < dist then best, bp, dist = c, pos, d end
+            end
+        end
+        if not best then
+            needSanta, chimneyWait = true, os.clock() + 1800
+            note("Đã đi hết ống khói, 30 phút nữa nhận đợt mới")
+            return false
+        end
+        -- luôn tới từ phía trên rồi mới chui xuống
+        if Vector3.new(root.Position.X - bp.X, 0, root.Position.Z - bp.Z).Magnitude > 6 then
+            depth = nil
+            go("Ống khói", bp + Vector3.new(0, 30, 0))
+            return true
+        end
+        depth = (depth or bp.Y + 14) - 7
+        hover("Ống khói", Vector3.new(bp.X, depth, bp.Z))
+        task.wait(0.25)
+        if depth <= bp.Y - 20 then
+            for _, part in ipairs(workspace:GetPartBoundsInRadius(myRoot().Position, 20)) do
+                if part:FindFirstChildOfClass("TouchTransmitter") and firetouchinterest then
+                    firetouchinterest(myRoot(), part, 0)
+                    firetouchinterest(myRoot(), part, 1)
+                end
+            end
+            task.wait(2)
+            tried[best], depth = os.clock(), nil
+        end
+        return true
+    end
+    local nextSummon = 0
+    local function summonStep()
+        if os.clock() < nextSummon then return false end
+        if talk("Tree Elf", Vector3.new(-5714, 31, 1031)) then
+            nextSummon = os.clock() + 300
+            task.wait(3)
+            local center = myRoot().Position
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if (o:IsA("Model") or o:IsA("BasePart")) and has(o.Name, { "krampus", "portal" }) then
+                    local pos = posOf(o)
+                    if pos and (pos - center).Magnitude < 300 then
+                        go("Cổng Krampus", pos)
+                        task.wait(4)
+                        break
+                    end
+                end
+            end
+        end
+        return true
+    end
     local FRUIT_START = 1798174800 -- 25/12 05:00 UTC = 12:00 trưa giờ VN
     local FRUIT_END = 1798340400   -- 27/12 03:00 UTC = 10:00 sáng giờ VN
     local function fruitOpen()
@@ -12906,6 +13018,7 @@ end)
                 return
             end
         end
+        if on.box and lastPos and clearBoxMobs(root) then return end
         local target, list
         if on.boss then
             target = findBoss()
@@ -12941,18 +13054,12 @@ end)
             end
         end
         if on.box then hitBox() return end
-        if on.chimney and os.clock() >= chimneyWait then
-            local center = treePos() or islandPos() or root.Position
-            local c, p = findObj({ "chimney" }, center, 1500)
-            if c then
-                visit("Chimney", c, p)
-                if tried[c] and os.clock() - tried[c] < 1 then
-                    chimneyWait = os.clock() + (isBusy() and 60 or 20)
-                    release()
-                end
-                return
-            end
-            note("Không thấy ống khói gần đây, hãy tới đảo Noel")
+        if on.chimney and os.clock() >= chimneyWait and chimneyStep() then return end
+        -- chưa có Krampus: thử nộp đồ cho Tree Elf, thiếu thì đập hộp kiếm thêm
+        if on.boss then
+            if summonStep() then return end
+            hitBox()
+            return
         end
         if on.mobs then
             local isle = islandPos()
@@ -12962,7 +13069,6 @@ end)
             end
             note("Đang chờ quái ra")
         end
-        if on.boss then note("Krampus chưa xuất hiện") end
         release()
     end
     local function start()
@@ -12999,15 +13105,15 @@ end)
             on[key] = v
             if v and (key == "gift" or key == "hourly") then fruitNotice() end
             if v and key == "chimney" then
-                notifyBanner("Noel", "Giao quà ống khói chưa hoàn thiện: bạn phải tự nhận đơn quà", Accent, 8)
+                notifyBanner("Noel", "Giao quà đang thử nghiệm: nếu không tự chọn được, hãy tự bấm nhận quà ở Santa", Accent, 8)
             end
             if v then start() end
         end)
     end
     toggle("mobs", "Auto Farm Candy (quái [Elf])")
-    toggle("boss", "Auto Boss Krampus")
+    toggle("boss", "Auto Krampus (kiếm đồ, gọi, đánh)")
     toggle("gift", "Nhặt quà dưới cây (trái miễn phí)")
-    toggle("chimney", "Auto giao quà ống khói (thử nghiệm)")
+    toggle("chimney", "Auto giao quà ống khói (Santa, 8 nhà)")
     toggle("box", "Auto đấm hộp quà lấy kẹo")
     makeToggle(tab, "ESP hộp quà", false, function(v)
         on.esp = v
