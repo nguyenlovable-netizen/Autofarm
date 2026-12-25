@@ -12442,6 +12442,7 @@ task.defer(xpcall, function()
     -- Tên trong game CHƯA xác nhận: sau update bấm "Ghi log" rồi sửa lại nếu cần
     local BOSS_KEYS = { "krampus" }
     local GIFT_KEYS = { "gift", "present" }
+    local BOX_MOBS = { "boxed snowman", "present goon", "runaway" }
 
     local function has(name, keys)
         name = string.lower(name)
@@ -12671,6 +12672,7 @@ task.defer(xpcall, function()
     local boxList, boxAt = {}, -100
     local function isBox(o)
         if not (o:IsA("Model") or o:IsA("BasePart")) then return false end
+        if has(o.Name, BOX_MOBS) then return false end
         if sample then return o.Name == sample end
         local n = string.lower(o.Name)
         return has(n, GIFT_KEYS) and not has(n, { "decor", "ornament", "tree", "chimney" })
@@ -12702,8 +12704,8 @@ task.defer(xpcall, function()
         local enemies = workspace:FindFirstChild("Enemies")
         local list, target, dist = {}, nil, math.huge
         for _, m in ipairs(enemies and enemies:GetChildren() or {}) do
-            if alive(m) and has(m.Name, { "boxed snowman", "present goon", "runaway" })
-                and (m.HumanoidRootPart.Position - lastPos).Magnitude < 100 then
+            if alive(m) and has(m.Name, BOX_MOBS)
+                and (m.HumanoidRootPart.Position - lastPos).Magnitude < 200 then
                 list[#list + 1] = m
                 local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
                 if d < dist then target, dist = m, d end
@@ -13238,7 +13240,7 @@ task.defer(xpcall, function()
         if not target and on.mobs then
             target, list = findMobs()
             local enemies = workspace:FindFirstChild("Enemies")
-            if not target and enemies then
+            if not target and enemies and not on.box then
                 local dist = 600
                 for _, m in ipairs(enemies:GetChildren()) do
                     if alive(m) then
@@ -13271,7 +13273,7 @@ task.defer(xpcall, function()
             hitBox()
             return
         end
-        if on.mobs then
+        if on.mobs and not on.box then
             local isle = islandPos()
             if isle and (root.Position - isle).Magnitude > 300 then
                 go("Đảo Noel", isle + Vector3.new(0, 60, 0))
