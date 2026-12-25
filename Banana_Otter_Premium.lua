@@ -254,79 +254,25 @@ end)
 -- Một bảng màu, một bộ thành phần, một hộp xác nhận. Hub nào cũng gọi từ đây để giao diện đồng nhất.
 local BO = {}
 
--- icon tự vẽ bằng Frame (khung 14x14), màu đi theo chữ của tab
+-- icon tab: emoji màu, chung một khung vuông căn giữa nên thẳng hàng
 function BO.drawIcon(btn, name)
-    local box = Instance.new("Frame")
-    box.Name = "Icon"
-    box.Size = UDim2.fromOffset(14, 14)
-    box.Position = UDim2.new(0, -20, 0.5, -7)
-    box.BackgroundTransparency = 1
-    box.Parent = btn
-    local fills, strokes = {}, {}
-    local function frame(cx, cy, w, h, radius, outline)
-        local f = Instance.new("Frame")
-        f.AnchorPoint = Vector2.new(0.5, 0.5)
-        f.Position = UDim2.fromOffset(cx, cy)
-        f.Size = UDim2.fromOffset(w, h)
-        f.BorderSizePixel = 0
-        f.Parent = box
-        if radius then Instance.new("UICorner", f).CornerRadius = radius end
-        if outline then
-            f.BackgroundTransparency = 1
-            local st = Instance.new("UIStroke", f)
-            st.Thickness = 1.3
-            strokes[#strokes + 1] = st
-        else
-            fills[#fills + 1] = f
-        end
-        return f
-    end
-    local function path(...) -- nối các điểm x1,y1,x2,y2,...
-        local p = { ... }
-        for i = 1, #p - 3, 2 do
-            local dx, dy = p[i + 2] - p[i], p[i + 3] - p[i + 1]
-            local f = frame((p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2, math.sqrt(dx * dx + dy * dy) + 1, 1.4, UDim.new(1, 0))
-            f.Rotation = math.deg(math.atan2(dy, dx))
-        end
-    end
-    local round = UDim.new(0.5, 0)
-    local function ring(x, y, r) frame(x, y, r * 2 - 1, r * 2 - 1, round, true) end
-    local function dot(x, y, r) frame(x, y, r * 2, r * 2, round) end
-    local function rect(x, y, w, h, r) frame(x + w / 2, y + h / 2, w, h, UDim.new(0, r or 1), true) end
-
-    local shapes = {
-        Farm = function() path(2, 2, 11, 11) path(12, 2, 3, 11) path(8, 12, 12, 8) path(2, 8, 6, 12) end,
-        SeaEvent = function() path(2, 9, 12, 9) path(3, 9, 5, 12) path(5, 12, 9, 12) path(9, 12, 11, 9) path(7, 2, 7, 9) path(7, 2, 11, 7) path(11, 7, 7, 7) end,
-        Event = function() rect(2, 6, 10, 7) path(1, 5, 13, 5) path(7, 5, 7, 13) ring(5, 3, 2) ring(9, 3, 2) end,
-        Combat = function() rect(2, 3, 10, 7, 2) path(5, 3, 5, 6) path(8, 3, 8, 6) rect(4, 10, 6, 3) end,
-        Hunt = function() ring(7, 7, 5) dot(7, 7, 1.5) path(7, 0, 7, 3) path(7, 11, 7, 14) path(0, 7, 3, 7) path(11, 7, 14, 7) end,
-        Teleport = function() path(1, 7, 13, 1, 8, 13, 6, 8, 1, 7) path(6, 8, 13, 1) end,
-        Fruit = function() ring(7, 9, 5) path(7, 4, 8, 1) path(8, 3, 11, 2) end,
-        ESP = function() path(1, 7, 4, 4, 10, 4, 13, 7, 10, 10, 4, 10, 1, 7) dot(7, 7, 2) end,
-        Shop = function() path(1, 2, 3, 2, 5, 9, 11, 9, 13, 4, 4, 4) dot(5.5, 12, 1.3) dot(10.5, 12, 1.3) end,
-        Items = function() path(12, 2, 5, 9) path(3, 7, 7, 11) path(5, 9, 2, 12) end,
-        Race = function() ring(7, 4, 3) path(2, 13, 3, 10, 5, 8.5, 9, 8.5, 11, 10, 12, 13) end,
-        Raid = function() path(2, 13, 2, 2, 4, 2, 4, 5, 6, 5, 6, 2, 8, 2, 8, 5, 10, 5, 10, 2, 12, 2, 12, 13, 2, 13) rect(6, 9, 2, 4) end,
-        Settings = function()
-            ring(7, 7, 4)
-            for i = 0, 7 do
-                local c, sn = math.cos(i * math.pi / 4), math.sin(i * math.pi / 4)
-                path(7 + c * 4.5, 7 + sn * 4.5, 7 + c * 6, 7 + sn * 6)
-            end
-        end,
-        Auto = function() path(3, 2, 12, 7, 3, 12, 3, 2) end,
-        Eggs = function() rect(3, 1, 8, 12, 8) end,
-        Filter = function() path(1, 2, 13, 2, 8, 8, 8, 13, 6, 11, 6, 8, 1, 2) end,
+    local icons = {
+        Farm = "⚔️", SeaEvent = "🌊", Event = "🎁", Combat = "🥊", Hunt = "🎯", Teleport = "🧭",
+        Fruit = "🍎", ESP = "👁️", Shop = "🛒", Items = "🎒", Race = "🧬", Raid = "🏰",
+        Settings = "⚙️", Auto = "⚡", Eggs = "🥚", Filter = "🔎", Noel = "🎄",
     }
-    local shape = shapes[name] or function() dot(7, 7, 3) end
-    shape()
-
-    local function paint()
-        for _, f in ipairs(fills) do f.BackgroundColor3 = btn.TextColor3 end
-        for _, st in ipairs(strokes) do st.Color = btn.TextColor3 end
-    end
-    paint()
-    btn:GetPropertyChangedSignal("TextColor3"):Connect(paint)
+    local icon = Instance.new("TextLabel")
+    icon.Name = "Icon"
+    icon.AnchorPoint = Vector2.new(0.5, 0.5)
+    icon.Position = UDim2.new(0, -14, 0.5, 0) -- tâm icon cách mép nút 14px
+    icon.Size = UDim2.fromOffset(18, 18)
+    icon.BackgroundTransparency = 1
+    icon.Text = icons[name] or "•"
+    icon.TextSize = 14
+    icon.Font = Enum.Font.SourceSans
+    icon.TextXAlignment = Enum.TextXAlignment.Center
+    icon.TextYAlignment = Enum.TextYAlignment.Center
+    icon.Parent = btn
 end
 do
     local TS = game:GetService("TweenService")
@@ -12485,7 +12431,7 @@ task.spawn(function()
 end)
 
 -- ===== NOEL 2026: Krampus / quái sự kiện / nhặt quà =====
-;(function()
+task.defer(xpcall, function()
     local tab = makeTab("Noel", "North Pole & Gift")
     local on = { boss = false, mobs = false, gift = false, chimney = false, box = false, hourly = false }
     local mine -- lệnh bay do tab Noel đặt, chỉ xoá đúng lệnh của mình
@@ -12523,7 +12469,8 @@ end)
         v = " " .. string.lower(tostring(v)) .. " "
         return string.find(v, "%Aelf%A") ~= nil
     end
-    local function isElf(m)
+    local elfSeen = setmetatable({}, { __mode = "k" })
+    local function checkElf(m)
         if elfText(m.Name) then return true end
         local h = m:FindFirstChildOfClass("Humanoid")
         if h and elfText(h.DisplayName) then return true end
@@ -12538,6 +12485,14 @@ end)
             if d:IsA("TextLabel") and elfText(d.Text) then return true end
         end
         return false
+    end
+    local function isElf(m)
+        local c = elfSeen[m]
+        if not c or (not c.yes and os.clock() - c.at > 3) then
+            c = { yes = checkElf(m), at = os.clock() }
+            elfSeen[m] = c
+        end
+        return c.yes
     end
     local function findMobs()
         local folder, root = workspace:FindFirstChild("Enemies"), myRoot()
@@ -12921,7 +12876,50 @@ end)
         clickDialog()
         return true
     end
-    local needSanta, depth = true, nil
+    -- ===== bay riêng cho ống khói (các kiểu bay khác giữ nguyên) =====
+    local needSanta = true
+    local fails = setmetatable({}, { __mode = "k" })
+    local function takeOver() -- giữ nhân vật, ngắt lệnh bay chung
+        mine = mine or { name = "Chimney" }
+        questState.Tp, questState.PinAt = nil, nil
+        face = nil
+    end
+    local function glide(goal)
+        takeOver()
+        local root = myRoot()
+        if not root then return false end
+        hold = root.Position
+        local speed = tonumber(getgenv().NghungConfig.TweenSpeed) or 200
+        while on.chimney and not unloaded and myRoot() do
+            local diff = goal - hold
+            local step = speed * task.wait()
+            if diff.Magnitude <= step then hold = goal task.wait(0.15) return true end
+            hold = hold + diff.Unit * step
+        end
+        return false
+    end
+    -- thả cho rơi tự nhiên, bật va chạm để lọt đúng lòng ống khói
+    local function drop()
+        hold, face = nil, nil
+        travel.hoverUntil = 0
+        local t0, lastY, still = os.clock(), nil, 0
+        while on.chimney and os.clock() - t0 < 3 and still < 6 do
+            local char, root = player.Character, myRoot()
+            if not root then return end
+            for _, n in ipairs({ "HumanoidRootPart", "UpperTorso", "LowerTorso", "Torso", "Head" }) do
+                local part = char:FindFirstChild(n)
+                if part then part.CanCollide = true end
+            end
+            if lastY and math.abs(root.Position.Y - lastY) < 0.2 then still = still + 1 else still = 0 end
+            lastY = root.Position.Y
+            task.wait(0.1)
+        end
+    end
+    local function chimneyShape(c)
+        if c:IsA("BasePart") then return c.Position, c.Position.Y + c.Size.Y / 2 end
+        local cf, size = c:GetBoundingBox()
+        return cf.Position, cf.Position.Y + size.Y / 2
+    end
     local function chimneyStep()
         local root = myRoot()
         if needSanta then
@@ -12936,38 +12934,65 @@ end)
             if center then go("Đảo Noel", center + Vector3.new(0, 80, 0)) return true end
             return false
         end
-        local best, bp, dist = nil, nil, math.huge
+        local best, dist, total, done = nil, math.huge, 0, 0
         for _, c in ipairs(event:GetChildren()) do
-            if c.Name == "ChristmasChimney" and os.clock() - (tried[c] or -1e9) > 1800 then
-                local pos = posOf(c)
-                local d = (pos - root.Position).Magnitude
-                if d < dist then best, bp, dist = c, pos, d end
+            if c.Name == "ChristmasChimney" then
+                total = total + 1
+                if os.clock() - (tried[c] or -1e9) <= 1800 then
+                    done = done + 1
+                else
+                    local d = (chimneyShape(c) - root.Position).Magnitude
+                    if d < dist then best, dist = c, d end
+                end
             end
         end
         if not best then
+            if total == 0 then note("Chưa tải được ống khói") return false end
             needSanta, chimneyWait = true, os.clock() + 1800
-            note("Đã đi hết ống khói, 30 phút nữa nhận đợt mới")
+            note("Đã đi hết " .. total .. " nhà, 30 phút nữa nhận đợt mới")
             return false
         end
-        -- luôn tới từ phía trên rồi mới chui xuống
-        if Vector3.new(root.Position.X - bp.X, 0, root.Position.Z - bp.Z).Magnitude > 6 then
-            depth = nil
-            go("Ống khói", bp + Vector3.new(0, 30, 0))
+        local center, top = chimneyShape(best)
+        if (center - root.Position).Magnitude > 700 then
+            go("Ống khói", center + Vector3.new(0, 70, 0))
             return true
         end
-        depth = (depth or bp.Y + 14) - 7
-        hover("Ống khói", Vector3.new(bp.X, depth, bp.Z))
-        task.wait(0.25)
-        if depth <= bp.Y - 20 then
-            for _, part in ipairs(workspace:GetPartBoundsInRadius(myRoot().Position, 20)) do
-                if part:FindFirstChildOfClass("TouchTransmitter") and firetouchinterest then
+        note("Giao quà nhà " .. (done + 1) .. "/" .. total)
+        -- lên cao, đi ngang trên mái, rồi mới rơi thẳng vào giữa ống khói
+        local high = math.max(top + 45, root.Position.Y)
+        local shift = ({ Vector3.zero, Vector3.new(1.2, 0, 0), Vector3.new(0, 0, 1.2) })[(fails[best] or 0) + 1]
+        local mouth = Vector3.new(center.X, top + 4, center.Z) + shift
+        if not glide(Vector3.new(root.Position.X, high, root.Position.Z)) then return true end
+        if not glide(Vector3.new(mouth.X, high, mouth.Z)) then return true end
+        if not glide(mouth) then return true end
+        drop()
+        root = myRoot()
+        if not root then return true end
+        if root.Position.Y > top - 6 then -- kẹt trên miệng ống, thử lại lệch một chút
+            fails[best] = (fails[best] or 0) + 1
+            if fails[best] >= 3 then
+                tried[best], fails[best] = os.clock(), nil
+                note("Một nhà không xuống được, bạn tự giao nhà đó")
+            end
+            return true
+        end
+        local bottom = root.Position
+        -- đi vào vòng trắng trong nhà
+        for _, part in ipairs(workspace:GetPartBoundsInRadius(bottom, 25)) do
+            if part:FindFirstChildOfClass("TouchTransmitter") and not part:IsDescendantOf(player.Character) then
+                local hum = player.Character:FindFirstChildOfClass("Humanoid")
+                if hum then hum:MoveTo(part.Position) end
+                task.wait(1.2)
+                if firetouchinterest and myRoot() then
                     firetouchinterest(myRoot(), part, 0)
                     firetouchinterest(myRoot(), part, 1)
                 end
             end
-            task.wait(2)
-            tried[best], depth = os.clock(), nil
         end
+        task.wait(1.5)
+        -- quay lại đúng dưới ống khói rồi chui lên
+        if glide(bottom) then glide(Vector3.new(bottom.X, top + 45, bottom.Z)) end
+        tried[best], fails[best] = os.clock(), nil
         return true
     end
     local nextSummon = 0
@@ -13115,10 +13140,15 @@ end)
     toggle("gift", "Nhặt quà dưới cây (trái miễn phí)")
     toggle("chimney", "Auto giao quà ống khói (Santa, 8 nhà)")
     toggle("box", "Auto đấm hộp quà lấy kẹo")
-    makeToggle(tab, "ESP hộp quà", false, function(v)
+    local espRows, had = {}, {}
+    for _, c in ipairs(questState.EspTab:GetChildren()) do had[c] = true end
+    makeToggle(questState.EspTab, "ESP hộp quà Noel", false, function(v)
         on.esp = v
         if v then runEsp() end
     end)
+    for _, c in ipairs(questState.EspTab:GetChildren()) do
+        if not had[c] and c:IsA("GuiObject") then espRows[#espRows + 1] = c end
+    end
     makeActionBtn(tab, "Chọn hộp mẫu (đứng sát hộp kẹo rồi bấm)", Accent, pickSample)
     toggle("hourly", "Canh quà mỗi giờ ở cây (phút 58-03)")
     makeActionBtn(tab, "Bay tới đảo Noel", Accent, function()
@@ -13229,6 +13259,7 @@ end)
             if active ~= shown then
                 shown = active
                 decorate(active)
+                for _, row in ipairs(espRows) do row.Visible = active end
                 if active then fruitNotice() end
                 if tabBtns.Noel then tabBtns.Noel.Visible = active end
                 if not active then
@@ -13243,7 +13274,10 @@ end)
             task.wait(30)
         end
     end)
-end)()
+end, function(err)
+    warn("[Noel] " .. tostring(err))
+    notifyBanner("Noel lỗi", tostring(err), Accent, 15)
+end)
 
 task.delay(0.6, function()
     notifyBanner(T("loaded_title") .. " · fix v6", T("loaded_body", player.Name), Accent, 3.5)
