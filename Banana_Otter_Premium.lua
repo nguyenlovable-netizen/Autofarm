@@ -3924,6 +3924,19 @@ local function equipWeapon(weaponType)
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return nil end
 
+    local kind = questState.Mastery
+    if kind and kind ~= "Melee" and weaponType == "Melee" then
+        local me = char:FindFirstChild("HumanoidRootPart")
+        local enemies = workspace:FindFirstChild("Enemies")
+        for _, m in ipairs(me and enemies and enemies:GetChildren() or {}) do
+            local h, r = m:FindFirstChildOfClass("Humanoid"), m:FindFirstChild("HumanoidRootPart")
+            if h and r and h.Health > 0 and h.Health <= h.MaxHealth * 0.25 and (r.Position - me.Position).Magnitude < 60 then
+                weaponType = kind
+                break
+            end
+        end
+    end
+
     local wanted = (weaponType == "Fruit") and "Blox Fruit" or tostring(weaponType or "Melee")
     if wanted == "Combat" then wanted = "Melee" end
 
@@ -8007,6 +8020,7 @@ do
         local function set(on)
             jobs[key] = on or nil
             paint()
+            if not on and questState.MasteryKey == key then questState.Mastery, questState.MasteryKey = nil, nil end
             if not on and questState.JobChest then
                 questState.JobChest = false
                 getgenv().NghungConfig.AutoChest = false
@@ -9446,6 +9460,37 @@ do
         end
     end)
     questState.Styles, questState.Book = styles, book
+
+    -- Auto Mastery: cày tới mốc kế tiếp (300 → 400 → 600) rồi tự dừng
+    ;(function()
+        for _, kind in ipairs({ "Melee", "Sword", "Gun", "Fruit" }) do
+            local key, goal, weapon = "mastery_" .. kind, nil, nil
+            local tip = kind == "Fruit" and "Blox Fruit" or kind
+            job(tab, key, function() return "Auto Mastery " .. kind end, function()
+                local tool
+                for _, box in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+                    for _, t in ipairs(box and box:GetChildren() or {}) do
+                        if not tool and t:IsA("Tool") and t.ToolTip == tip then tool = t end
+                    end
+                end
+                if not tool then farmOn(false) return L("Bạn chưa cầm vũ khí loại " .. kind, "You have no " .. kind .. " weapon") end
+                local lv = tool:FindFirstChild("Level")
+                if not lv then farmOn(false) return L("Không đọc được thông thạo của " .. tool.Name, "Cannot read mastery of " .. tool.Name) end
+                if weapon ~= tool.Name or questState.MasteryKey ~= key then
+                    weapon = tool.Name
+                    goal = lv.Value < 300 and 300 or lv.Value < 400 and 400 or 600
+                end
+                if lv.Value >= goal then
+                    farmOn(false)
+                    return tool.Name .. L(" đã đạt ", " reached ") .. lv.Value .. L(" thông thạo", " mastery")
+                end
+                questState.Mastery, questState.MasteryKey = kind, key
+                farmOn(true)
+                say("Auto Mastery " .. kind, tool.Name .. ": " .. lv.Value .. "/" .. goal)
+                return false
+            end)
+        end
+    end)()
     for _, st in ipairs(styles) do
         local triedAt = -999
         job(tab, st.name, function() return L("Tự lấy võ " .. st.name, "Auto " .. st.name) end, function()
