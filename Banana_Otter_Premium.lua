@@ -10757,10 +10757,29 @@ do
         local list = q and questModule()[q.QuestName]
         if not list then return q end
         local alive = questState.Bosses()
+        -- boss vừa bị hạ: bỏ qua bản còn sót lại để quay về nhiệm vụ quái thường
+        questState.BossDead = questState.BossDead or {}
+        local last = questState.LastBoss
+        if last then
+            local hum = last.model:FindFirstChildOfClass("Humanoid")
+            if not last.model.Parent or not hum or hum.Health <= 0 then
+                questState.BossDead[last.name] = { at = os.clock(), model = last.model }
+                questState.LastBoss = nil
+            end
+        end
+        for name, d in pairs(questState.BossDead) do
+            local m = alive[name]
+            if m and m:IsDescendantOf(workspace) then
+                questState.BossDead[name] = nil -- boss hồi sinh: đánh tiếp
+            elseif m and (m == d.model or os.clock() - d.at < 120) then
+                alive[name] = nil
+            end
+        end
         for index, info in pairs(list) do
             for mob, count in pairs(info.Task or {}) do
                 if count == 1 and level >= (info.LevelReq or math.huge) and alive[mob]
                     and not (mob == "Ice Admiral" and level < 700) then
+                    questState.LastBoss = { name = mob, model = alive[mob] }
                     return { QuestName = q.QuestName, QuestIndex = index, Enemies = { mob },
                              NPCPos = q.NPCPos, NPCName = q.NPCName, Exact = q.Exact, MobPos = q.MobPos, Boss = alive[mob] }
                 end
