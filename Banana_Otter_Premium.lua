@@ -483,6 +483,10 @@ do
         bar.BorderSizePixel = 0
         bar.Parent = f
         corner(bar, 1)
+        local fade = Instance.new("UIGradient")
+        fade.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85),
+            NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 0.85) })
+        fade.Parent = bar
         return f, lbl
     end
 
@@ -6394,7 +6398,7 @@ Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
 Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
 Sidebar.ScrollBarThickness = 0
 Sidebar.ClipsDescendants = true
-Sidebar.Size = UDim2.new(0, 145, 0, 182)
+Sidebar.Size = UDim2.new(0, 145, 0, 204)
 Sidebar.Position = UDim2.new(0, 8, 0, 78)
 Sidebar.BackgroundTransparency = 1
 Sidebar.BorderSizePixel = 0
@@ -6426,7 +6430,7 @@ do
 end
 
 local PageArea = Instance.new("Frame")
-PageArea.Size = UDim2.new(0, 324, 0, 186)
+PageArea.Size = UDim2.new(0, 324, 0, 208)
 PageArea.Position = UDim2.new(0, 164, 0, 72)
 PageArea.BackgroundTransparency = 1
 PageArea.Parent = Main
@@ -6435,9 +6439,9 @@ PageArea.Parent = Main
     for _, r in ipairs({ { 8, 145 }, { 158, 334 } }) do
         local panel = Instance.new("Frame")
         panel.Position = UDim2.new(0, r[1], 0, 42)
-        panel.Size = UDim2.new(0, r[2], 0, 220)
-        panel.BackgroundColor3 = BO.C.Panel
-        panel.BackgroundTransparency = 0.2
+        panel.Size = UDim2.new(0, r[2], 0, 242)
+        panel.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+        panel.BackgroundTransparency = 0.12
         panel.BorderSizePixel = 0
         panel.ZIndex = 0 -- nằm dưới chữ và nút
         panel.Parent = Main
@@ -6449,6 +6453,7 @@ local StatusBar = BO.statusBar(Main, T("status_ready"))
 StatusBar.Size = UDim2.new(1, -16, 0, 18)
 StatusBar.Position = UDim2.new(0, 8, 1, -24)
 StatusBar.TextSize = 10
+StatusBar.Visible = false -- nội dung hiện ở dòng đầu tab Status And Server
 
 local QuestBarBg = Instance.new("Frame")
 QuestBarBg.Size = UDim2.new(1, -36, 0, 2)
@@ -6492,7 +6497,7 @@ local pages, tabBtns = {}, {}
 end)()
 
 local function selectTab(name)
-    if tabBtns[name] then questState.TabHead.Text = tabBtns[name].Text .. " Tab" end
+    if tabBtns[name] then questState.TabHead.Text = tabBtns[name].Text end
     if questState.PopupClose then questState.PopupClose() end
     for n, p in pairs(pages) do p.Visible = (n == name) end
     for n, b in pairs(tabBtns) do
@@ -6620,7 +6625,7 @@ local function makeTab(name, labelKey)
     btn.TextTruncate = Enum.TextTruncate.AtEnd
     -- thứ tự: cày → đánh → săn → sự kiện → vật phẩm → tiện ích → cài đặt
     btn.LayoutOrder = ({ Farm = 1, Combat = 2, Hunt = 3, Raid = 4, SeaEvent = 5, Event = 6, Noel = 7,
-        Items = 8, Race = 9, Fruit = 10, Shop = 0, Teleport = 12, ESP = 13, Settings = 14 })[name] or 50
+        Items = 8, Race = 9, Fruit = 10, Shop = -1, Status = 0, Teleport = 12, ESP = 13, Settings = 14 })[name] or 50
     btn.Parent = Sidebar
     BO.corner(btn, 6)
     Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 14)
@@ -6636,7 +6641,7 @@ local function makeTab(name, labelKey)
     BO.corner(mark, 2)
     onLang(function()
         btn.Text = T(labelKey)
-        if page.Visible then questState.TabHead.Text = btn.Text .. " Tab" end
+        if page.Visible then questState.TabHead.Text = btn.Text end
     end)
 
     btn.MouseEnter:Connect(function()
@@ -8330,6 +8335,11 @@ do
             b.TextSize = 11
             b.Parent = row
             BO.corner(b, 8)
+            b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            local shine = Instance.new("UIGradient")
+            shine.Color = ColorSequence.new(Color3.fromRGB(230, 196, 104), Color3.fromRGB(178, 140, 60))
+            shine.Rotation = 90
+            shine.Parent = b
             local busy = false
             b.MouseButton1Click:Connect(function()
                 if busy then return end
@@ -10372,6 +10382,203 @@ task.spawn(function()
         saveConfigNow()
     end
 end)
+
+-- ═══════════ TAB STATUS AND SERVER ═══════════
+;(function() -- bọc hàm để không vượt giới hạn 200 biến local
+    I18N.vi.status_spam, I18N.en.status_spam = "Spam Join", "Spam Join"
+    I18N.vi.tab_status, I18N.en.tab_status = "Status And Server", "Status And Server"
+    local tab = makeTab("Status", "tab_status")
+    local Lighting = game:GetService("Lighting")
+    local lp = game:GetService("Players").LocalPlayer
+
+    local function section(text) BO.section(tab, text) end
+    local function info(h)
+        local row = BO.row(tab, h or 30, false)
+        local lbl = BO.label(row, "", 11, Enum.Font.GothamMedium, TextMain)
+        lbl.Position = UDim2.new(0, 12, 0, 0)
+        lbl.Size = UDim2.new(1, -20, 1, 0)
+        lbl.TextTruncate = Enum.TextTruncate.AtEnd
+        return lbl
+    end
+    local function click(text, fn)
+        local row = BO.row(tab, 38, false)
+        local lbl = BO.label(row, text, 12, Enum.Font.GothamBold, TextMain)
+        lbl.Position = UDim2.new(0, 12, 0, 0)
+        lbl.Size = UDim2.new(1, -104, 1, 0)
+        lbl.TextTruncate = Enum.TextTruncate.AtEnd
+        local b = Instance.new("TextButton")
+        b.AnchorPoint = Vector2.new(1, 0.5)
+        b.Position = UDim2.new(1, -7, 0.5, 0)
+        b.Size = UDim2.new(0, 80, 0, 26)
+        b.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        b.BorderSizePixel = 0
+        b.Text = "Click"
+        b.TextColor3 = Color3.fromRGB(24, 20, 8)
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 11
+        b.Parent = row
+        BO.corner(b, 8)
+        local shine = Instance.new("UIGradient")
+        shine.Color = ColorSequence.new(Color3.fromRGB(230, 196, 104), Color3.fromRGB(178, 140, 60))
+        shine.Rotation = 90
+        shine.Parent = b
+        local busy = false
+        b.MouseButton1Click:Connect(function()
+            if busy then return end
+            busy = true
+            local ok, err = pcall(fn)
+            busy = false
+            if not ok then notifyBanner("Server", tostring(err), Accent, 5) end
+        end)
+    end
+
+    section("Status")
+    local now = info()
+    local timer, server, chest, elite, cake = info(), info(), info(), info(), info()
+    local isles = {}
+    for _, v in ipairs({ { "Mirage Island", "MysticIsland" }, { "Kitsune Island", "KitsuneIsland" },
+        { "Prehistoric Island", "PrehistoricIsland" }, { "Frozen Dimension", "FrozenDimension" } }) do
+        isles[#isles + 1] = { v[1], v[2], info() }
+    end
+    local moon = info()
+
+    section("Server")
+    local jobBox
+    local function join(id)
+        id = string.match(tostring(id or ""), "[%w%-]+")
+        if not id then notifyBanner("Server", L("Hãy nhập JobId trước", "Enter a JobId first"), Accent, 4) return end
+        local remote = ReplicatedStorage:FindFirstChild("__ServerBrowser")
+        if remote then
+            pcall(function() remote:InvokeServer("teleport", id) end)
+        else
+            game:GetService("TeleportService"):TeleportToPlaceInstance(game.PlaceId, id, lp)
+        end
+    end
+    local function hop(fewest)
+        local remote = ReplicatedStorage:FindFirstChild("__ServerBrowser")
+        if not remote then notifyBanner("Server", L("Không thấy danh sách server", "Server list not found"), Accent, 5) return end
+        notifyBanner("Server", L("Đang tìm server...", "Looking for a server..."), Accent, 4)
+        local found = {}
+        for page = 1, 20 do
+            local ok, list = pcall(function() return remote:InvokeServer(page) end)
+            if ok and type(list) == "table" then
+                for id, v in pairs(list) do
+                    local count = type(v) == "table" and tonumber(v.Count)
+                    if id ~= game.JobId and count and count > 0 and count < 12 then
+                        found[#found + 1] = { id = id, count = count }
+                    end
+                end
+            end
+            if not fewest and #found > 0 then break end
+        end
+        if #found == 0 then notifyBanner("Server", L("Không tìm được server phù hợp", "No suitable server"), Accent, 5) return end
+        table.sort(found, function(a, b) return a.count < b.count end)
+        join(found[fewest and 1 or math.random(#found)].id)
+    end
+
+    click("Open Server Browser", function()
+        local gui = lp.PlayerGui:FindFirstChild("ServerBrowser")
+        if not gui then notifyBanner("Server", L("Game chưa có bảng server", "Server browser not found"), Accent, 5) return end
+        if gui:IsA("ScreenGui") then gui.Enabled = true end
+        local frame = gui:FindFirstChild("Frame")
+        if frame then frame.Visible = true end
+    end)
+    info().Text = "PlaceId: " .. tostring(game.PlaceId)
+    do
+        local row = BO.row(tab, 56, false)
+        local lbl = BO.label(row, "Input JobId", 12, Enum.Font.GothamBold, TextMain)
+        lbl.Position = UDim2.new(0, 12, 0, 4)
+        lbl.Size = UDim2.new(1, -20, 0, 20)
+        jobBox = Instance.new("TextBox")
+        jobBox.Position = UDim2.new(0, 8, 0, 27)
+        jobBox.Size = UDim2.new(1, -16, 0, 22)
+        jobBox.BackgroundColor3 = BO.C.Field
+        jobBox.BorderSizePixel = 0
+        jobBox.ClearTextOnFocus = false
+        jobBox.Text = ""
+        jobBox.PlaceholderText = "Type here"
+        jobBox.PlaceholderColor3 = TextSub
+        jobBox.TextColor3 = TextMain
+        jobBox.Font = Enum.Font.GothamMedium
+        jobBox.TextSize = 11
+        jobBox.TextTruncate = Enum.TextTruncate.AtEnd
+        jobBox.Parent = row
+        BO.corner(jobBox, 6)
+    end
+    local spam = false
+    makeToggle(tab, "status_spam", false, function(v)
+        spam = v
+        if v then
+            task.spawn(function()
+                while spam and not unloaded do
+                    pcall(join, jobBox.Text)
+                    task.wait(2)
+                end
+            end)
+        end
+    end)
+    click("Join JobId", function() join(jobBox.Text) end)
+    click("Copy JobId", function()
+        if setclipboard then
+            setclipboard(game.JobId)
+            notifyBanner("Server", L("Đã copy JobId", "JobId copied"), Accent, 3)
+        else
+            jobBox.Text = game.JobId
+        end
+    end)
+    click("Hop Server", function() hop(false) end)
+    click("Hop Server Less People", function() hop(true) end)
+
+    local function clock(t)
+        t = math.floor(t)
+        return string.format("%dh %dm %ds", math.floor(t / 3600), math.floor(t / 60) % 60, t % 60)
+    end
+    local function mark(v) return v and "✅" or "❌" end
+    local function eliteAlive()
+        for _, box in ipairs({ workspace:FindFirstChild("Enemies") or workspace, ReplicatedStorage }) do
+            for _, m in ipairs(box:GetChildren()) do
+                local hum = m:IsA("Model") and m:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 and (string.find(m.Name, "Diablo", 1, true)
+                    or string.find(m.Name, "Deandre", 1, true) or string.find(m.Name, "Urban", 1, true)) then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    local mobs, nextCake = nil, 0
+    task.spawn(function()
+        while not unloaded and tab.Parent do
+            pcall(function()
+                local up = workspace.DistributedGameTime
+                now.Text = string.match(StatusBar.Text, "^%s*(.-)%s*$")
+                timer.Text = "Timer: " .. clock(os.clock() - Session.Start)
+                server.Text = "Server Timer: " .. clock(up)
+                chest.Text = "Next Time Spawn Fist of Darkness or God's Chalice: ~" .. clock(14400 - up % 14400)
+                elite.Text = "Elite Hunter: " .. mark(eliteAlive())
+                cake.Text = "Cake Prince: " .. (mobs and (mobs .. " Mobs") or (getCurrentSea() == 3 and "..." or "Sea 3"))
+                local origin = workspace:FindFirstChild("_WorldOrigin")
+                local places = origin and origin:FindFirstChild("Locations")
+                local map = workspace:FindFirstChild("Map")
+                for _, v in ipairs(isles) do
+                    v[3].Text = v[1] .. ": " .. mark((places and places:FindFirstChild(v[1]))
+                        or (map and map:FindFirstChild(v[2])))
+                end
+                local phase = tonumber(Lighting:GetAttribute("MoonPhase"))
+                local name = not phase and "?" or phase == 5 and "Full Moon" or phase == 4 and "Next Night" or "Bad Moon"
+                moon.Text = "Moon Phase: " .. name .. " | " .. math.floor(Lighting.ClockTime)
+            end)
+            if getCurrentSea() == 3 and os.clock() >= nextCake then
+                nextCake = os.clock() + 20
+                pcall(function()
+                    local res = getCommF():InvokeServer("CakePrinceSpawner", true)
+                    mobs = string.match(tostring(res), "%d+")
+                end)
+            end
+            task.wait(1)
+        end
+    end)
+end)()
 
 questState.SelectTab("Shop")
 
@@ -13521,11 +13728,27 @@ task.defer(xpcall, function()
             local click = tool and tool:FindFirstChild("LeftClickRemote")
             if click then click:FireServer(dir, 1) end
         end)
+        local model = box:IsA("Model") and box or part.Parent
         pcall(function()
             local net = ReplicatedStorage.Modules.Net
             net["RE/RegisterAttack"]:FireServer(0)
-            net["RE/RegisterHit"]:FireServer(part, {})
+            net["RE/RegisterHit"]:FireServer(part, { { model, part } }) -- gửi kèm đúng hộp đang đánh
         end)
+        -- giả lập tay / vũ khí chạm vào hộp (không đụng tới màn hình)
+        if firetouchinterest then
+            local hands = { root, player.Character:FindFirstChild("RightHand") or player.Character:FindFirstChild("Right Arm"),
+                tool and tool:FindFirstChild("Handle") }
+            local parts = box:IsA("BasePart") and { box } or {}
+            for _, d in ipairs(box:GetDescendants()) do
+                if d:IsA("BasePart") and #parts < 6 then parts[#parts + 1] = d end
+            end
+            for _, target in ipairs(parts) do
+                for _, hand in pairs(hands) do
+                    pcall(firetouchinterest, hand, target, 0)
+                    pcall(firetouchinterest, hand, target, 1)
+                end
+            end
+        end
     end
     local function hitBox()
         local root = myRoot()
