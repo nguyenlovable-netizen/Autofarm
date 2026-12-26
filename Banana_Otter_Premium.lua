@@ -13713,8 +13713,10 @@ task.defer(xpcall, function()
     end
     -- đánh thẳng vào hộp bằng lệnh đánh của game (không giả lập chạm, menu mở vẫn chạy)
     local function punchBox(box, tool)
-        local part = box:IsA("BasePart") and box
-            or box.PrimaryPart or box:FindFirstChildWhichIsA("BasePart", true)
+        -- thân hộp nằm trong "GiftBox"; "GiftShine" chỉ là hiệu ứng lấp lánh, đấm vào đó không tính
+        local body = box:FindFirstChild("GiftBox") or box
+        local part = body:IsA("BasePart") and body
+            or body.PrimaryPart or body:FindFirstChildWhichIsA("BasePart", true)
         local root = myRoot()
         if not part or not root then return end
         for _, d in ipairs(box:GetDescendants()) do
@@ -13738,8 +13740,8 @@ task.defer(xpcall, function()
         if firetouchinterest then
             local hands = { root, player.Character:FindFirstChild("RightHand") or player.Character:FindFirstChild("Right Arm"),
                 tool and tool:FindFirstChild("Handle") }
-            local parts = box:IsA("BasePart") and { box } or {}
-            for _, d in ipairs(box:GetDescendants()) do
+            local parts = body:IsA("BasePart") and { body } or {}
+            for _, d in ipairs(body:GetDescendants()) do
                 if d:IsA("BasePart") and #parts < 6 then parts[#parts + 1] = d end
             end
             for _, target in ipairs(parts) do
@@ -13749,6 +13751,27 @@ task.defer(xpcall, function()
                 end
             end
         end
+    end
+    -- đấm mãi không vỡ: copy cấu trúc thật của hộp (một lần) để gửi đi sửa
+    local boxLogged = false
+    local function logBox(box)
+        if boxLogged or not setclipboard then return end
+        boxLogged = true
+        local lines = {}
+        local function add(o)
+            local t = { o.ClassName, o:GetFullName() }
+            if o:IsA("BasePart") then
+                t[#t + 1] = "size=" .. tostring(o.Size) .. " touch=" .. tostring(o.CanTouch)
+                    .. " query=" .. tostring(o.CanQuery) .. " trong_suot=" .. o.Transparency
+            end
+            for k, v in pairs(o:GetAttributes()) do t[#t + 1] = k .. "=" .. tostring(v) end
+            for _, tag in ipairs(game:GetService("CollectionService"):GetTags(o)) do t[#t + 1] = "tag:" .. tag end
+            lines[#lines + 1] = table.concat(t, " | ")
+        end
+        add(box)
+        for _, d in ipairs(box:GetDescendants()) do add(d) end
+        pcall(setclipboard, table.concat(lines, "\n"))
+        note("Hộp không vỡ: đã copy cấu trúc hộp, hãy dán gửi lại")
     end
     local function hitBox()
         local root = myRoot()
@@ -13776,7 +13799,10 @@ task.defer(xpcall, function()
             end
             lastBox, lastPos, lastHit = best, bestPos, os.clock()
             hitSince[best] = hitSince[best] or os.clock()
-            if os.clock() - hitSince[best] > 6 then tried[best], hitSince[best] = os.clock(), nil end
+            if best.Parent and os.clock() - hitSince[best] > 6 then
+                logBox(best)
+                tried[best], hitSince[best] = os.clock(), nil
+            end
             return
         end
         -- đảo hiện tại hết hộp: bay sang đảo kế tiếp để game tải hộp ở đó
