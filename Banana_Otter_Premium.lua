@@ -6560,32 +6560,28 @@ makeToggle(farmTab, "farm_killaura", getgenv().NghungConfig.KillAura, function(v
 end)
 
 task.spawn(function()
-    local SCAN = 500 -- tầm quét quái (studs)
-    local HIT = 60   -- tầm đánh thật, xa hơn server thường không tính
-    while task.wait(0.1) and not unloaded do
-        if not getgenv().NghungConfig.KillAura or getgenv().NghungConfig.AutoFarm then continue end
+    local RANGE = 500 -- khoảng cách (studs)
+    while task.wait(0.2) and not unloaded do
+        if not getgenv().NghungConfig.KillAura then continue end
 
-        local char = player.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        local me = char and char:FindFirstChildOfClass("Humanoid")
         local mobs = workspace:FindFirstChild("Enemies")
-        if not root or not mobs or not me or me.Health <= 0 then continue end
+        if not mobs then continue end
 
-        local list = {}
-        for _, mob in ipairs(mobs:GetChildren()) do
-            if isRealAliveMob(mob)
-                and (mob.HumanoidRootPart.Position - root.Position).Magnitude <= SCAN then
-                list[#list + 1] = mob
+        for _, plr in ipairs(Players:GetPlayers()) do
+            local char = plr.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            local me = char and char:FindFirstChildOfClass("Humanoid")
+            if not root or not me or me.Health <= 0 then continue end
+
+            for _, mob in ipairs(mobs:GetChildren()) do
+                local hum = mob:FindFirstChildOfClass("Humanoid")
+                local hrp = mob:FindFirstChild("HumanoidRootPart")
+                if hum and hrp and hum.Health > 0
+                    and (hrp.Position - root.Position).Magnitude <= RANGE then
+                    hum.Health = 0
+                end
             end
         end
-        if #list == 0 then continue end
-
-        local target, best = nil, HIT
-        for _, mob in ipairs(list) do
-            local d = (mob.HumanoidRootPart.Position - root.Position).Magnitude
-            if d <= best then target, best = mob, d end
-        end
-        if target then doFastAttack(list, target) end
     end
 end)
 -- ═══ NHIỆM VỤ ẨN · giao diện (logic ở khối "HIDDEN QUEST" gần main loop) ═══
