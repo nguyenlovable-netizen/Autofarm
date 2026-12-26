@@ -203,10 +203,10 @@ local function tryLoadLogo()
         if type(a) ~= "string" or a == "" then return nil end
         local probe = Instance.new("ImageLabel")
         probe.Image = a
-        pcall(function()
-            game:GetService("ContentProvider"):PreloadAsync({ probe })
+        task.spawn(function() -- một số executor treo ở đây nên không chờ
+            pcall(function() game:GetService("ContentProvider"):PreloadAsync({ probe }) end)
+            probe:Destroy()
         end)
-        probe:Destroy()
         return a
     end)
     if ok and asset then
@@ -6171,11 +6171,12 @@ Main.Size = UDim2.new(0, 500, 0, 290)
 Main.AnchorPoint = Vector2.new(0.5, 0.5)
 Main.Position = UDim2.new(0.5, 0, 0.5, 0)
 Main.BackgroundColor3 = GlassBg
-Main.BackgroundTransparency = 0.3
+Main.BackgroundTransparency = 0.75
 Main.BorderSizePixel = 0
 Main.Active = true
 Main.Parent = ScreenGui
 BO.corner(Main, 8)
+BO.stroke(Main, Color3.fromRGB(150, 160, 180), 1).Transparency = 0.45
 -- ẩn menu trong lúc chạy thanh tải; sau 12 giây vẫn hiện lại nếu có gì đó bị lỗi
 Main.Visible = false
 ToggleBubble.Visible = false
@@ -6326,7 +6327,7 @@ local function openMain()
     Main.Visible = true
     setBubbleOpen(true)
     TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        BackgroundTransparency = 0.3
+        BackgroundTransparency = 0.75
     }):Play()
 end
 
@@ -6438,6 +6439,7 @@ PageArea.Parent = Main
         panel.BackgroundColor3 = BO.C.Panel
         panel.BackgroundTransparency = 0.2
         panel.BorderSizePixel = 0
+        panel.ZIndex = 0 -- nằm dưới chữ và nút
         panel.Parent = Main
         BO.corner(panel, 8)
     end
@@ -13796,16 +13798,26 @@ task.defer(xpcall, function()
             local npc = findNpc(root.Position)
             if npc then
                 local pos = npc:GetPivot().Position
-                walk(pos)
-                for _, d in ipairs(npc:GetDescendants()) do
-                    if d:IsA("ProximityPrompt") and fireproximityprompt then fireproximityprompt(d) end
+                local away = myRoot().Position - pos
+                away = Vector3.new(away.X, 0, away.Z)
+                if away.Magnitude > 7 then
+                    walk(pos + away.Unit * 4) -- đi bộ tới trước mặt NPC
                 end
-                realTap(npc:GetPivot().Position)
-                task.wait(1.5)
-                clickDialog()
-                task.wait(1)
+                if myRoot() and (myRoot().Position - pos).Magnitude <= 10 then
+                    house.talked = true
+                    for _, d in ipairs(npc:GetDescendants()) do
+                        if d:IsA("ProximityPrompt") and fireproximityprompt then fireproximityprompt(d) end
+                    end
+                    realTap(pos)
+                    task.wait(1.5)
+                    for _ = 1, 6 do -- bấm hết các câu thoại
+                        if not clickDialog() then break end
+                        task.wait(1)
+                    end
+                end
             end
-            house.done = saidDone() or os.clock() - house.at > 25
+            local spent = os.clock() - house.at
+            house.done = saidDone() or (house.talked and spent > 25) or spent > 60
             return
         end
         local exit = findExit(root.Position)
@@ -13815,6 +13827,16 @@ task.defer(xpcall, function()
             if r and (r.Position - house.entry).Magnitude < 150 then
                 local d = Vector3.new(exit.X - house.entry.X, 0, exit.Z - house.entry.Z)
                 if d.Magnitude > 1 then walk(exit + d.Unit * 5) end
+            end
+            r = myRoot()
+            if r and (r.Position - house.entry).Magnitude < 150 then -- chưa lên: nhảy trong lò sưởi
+                local hum = player.Character:FindFirstChildOfClass("Humanoid")
+                if hum then hum.Jump = true end
+                for _, part in ipairs(workspace:GetPartBoundsInRadius(r.Position, 10)) do
+                    local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+                    if prompt and fireproximityprompt then fireproximityprompt(prompt) end
+                end
+                task.wait(1)
             end
         else
             note("Hãy tự đi vào lò sưởi để leo lên")
@@ -13854,6 +13876,8 @@ task.defer(xpcall, function()
             if not (glide(mouth + Vector3.new(0, 30, 0)) and glide(mouth + Vector3.new(0, 4, 0))) then return end
             if drop() then
                 tried[c], fails[c] = os.clock(), nil
+                local r = myRoot()
+                if r then house = { chimney = c, entry = r.Position, at = os.clock(), fresh = true } end
             else
                 fails[c] = (fails[c] or 0) + 1
                 if fails[c] >= 3 then tried[c], fails[c] = os.clock(), nil end
@@ -13936,6 +13960,12 @@ task.defer(xpcall, function()
             if not house and indoorNow() then
                 waitIntro()
                 if myRoot() then house = { chimney = {}, entry = myRoot().Position, at = os.clock() } end
+            end
+            if house and house.fresh then
+                waitIntro()
+                local r = myRoot()
+                if not r or not house then return end
+                house.entry, house.at, house.fresh = r.Position, os.clock(), nil
             end
             if house then houseStep() return end
             if os.clock() >= chimneyWait then
@@ -14210,6 +14240,9 @@ end)
 
     task.spawn(function()
         questState.LoadStep(1, 1, "Hoàn tất")
+        questState.LoadStep(1, 1, "Đang tải logo")
+        local logoStart = os.clock()
+        while not LogoAsset and os.clock() - logoStart < 5 do task.wait(0.1) end
         task.wait(0.4)
         if not ScreenGui.Parent then return end
         questState.LoadClose()
