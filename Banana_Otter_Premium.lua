@@ -3187,7 +3187,7 @@ getgenv().NghungConfig = {
 local SaveFile = "BananaOtter_Config_v1.json"
 local SAVE_KEYS = {
     "AutoV3", "AutoV4", "CyborgFist", "AntiAFK",
-    "AutoFarm", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick", 
+    "AutoFarm", "KillAura", "AutoAcceptQuest", "AutoStats", "StatPriority", "FastAttack", "BringMob", "AutoClick", 
     "FindFruit", "AutoRandomFruit", "ReachRadius", "FarmHeight", "HeightV3", "WeaponType",
     "Language", "Notifications", "FruitESP", "AutoStoreFruit",
     "AttackSpeed", "AutoChest", "HeightV2", "HeightV3", "UiSize", "TweenSpeed",
@@ -3263,7 +3263,7 @@ local I18N = {
         fruit_stored_title = "Đã cất trái", fruit_stored_body = "%s đã vào kho.",
         sess_time = "Thời gian chạy", sess_exp = "EXP nhận được", sess_levels = "Cấp đã tăng", sess_fruits = "Trái đã nhặt",
         farm_auto = "Tự động farm cấp", farm_quest = "Tự nhận nhiệm vụ", farm_bring = "Gom quái",
-        farm_chest = "Tự nhặt rương", tab_tp = "Bay / Dịch chuyển", tab_event = "Event", tab_hunt = "Săn Boss/NL", tab_item = "Auto Võ & Sea", tab_shop = "Shop", tp_pick = "Chọn đảo", tp_stop = "Dừng bay", tp_going = "  Đang bay tới ", pick_weapon = "Đánh bằng: ",
+        farm_chest = "Tự nhặt rương", farm_killaura = "Kill Aura (Beta)", tab_tp = "Bay / Dịch chuyển", tab_event = "Event", tab_hunt = "Săn Boss/NL", tab_item = "Auto Võ & Sea", tab_shop = "Shop", tp_pick = "Chọn đảo", tp_stop = "Dừng bay", tp_going = "  Đang bay tới ", pick_weapon = "Đánh bằng: ",
         combat_speed = "Tốc độ đánh: ", speed_1 = "Thường", speed_2 = "Nhanh", speed_3 = "Siêu nhanh",
         fruit_find = "Tìm và nhặt trái", fruit_random = "Tự quay trái", fruit_now = "Quay trái ngay",
         combat_fast = "Đánh nhanh", combat_reach = "Tầm đánh", combat_height = "Độ cao khi farm",
@@ -3300,7 +3300,7 @@ local I18N = {
         fruit_stored_title = "Fruit stored", fruit_stored_body = "%s is now in your inventory.",
         sess_time = "Uptime", sess_exp = "EXP gained", sess_levels = "Levels gained", sess_fruits = "Fruits collected",
         farm_auto = "Auto Farm Level", farm_quest = "Auto Accept Quest", farm_bring = "Bring Mob",
-        farm_chest = "Auto Farm Chest", tab_tp = "Fly / Teleport", tab_event = "Event", tab_hunt = "Boss / Mats", tab_item = "Auto Style/Sea", tab_shop = "Shop", tp_pick = "Choose island", tp_stop = "Stop", tp_going = "  Flying to ", pick_weapon = "Fight with: ",
+        farm_chest = "Auto Farm Chest", farm_killaura = "Kill Aura (Beta)", tab_tp = "Fly / Teleport", tab_event = "Event", tab_hunt = "Boss / Mats", tab_item = "Auto Style/Sea", tab_shop = "Shop", tp_pick = "Choose island", tp_stop = "Stop", tp_going = "  Flying to ", pick_weapon = "Fight with: ",
         combat_speed = "Attack speed: ", speed_1 = "Normal", speed_2 = "Fast", speed_3 = "Super fast",
         fruit_find = "Find Fruit", fruit_random = "Auto Random Fruit", fruit_now = "Random Fruit Now",
         combat_fast = "Fast Attack", combat_reach = "Reach Radius", combat_height = "Farm Height",
@@ -6094,6 +6094,7 @@ local function unloadScript()
     getgenv().NghungConfig.AutoV3 = false -- chỉ tắt khi unload, sau khi đã lưu cấu hình
     getgenv().NghungConfig.AutoV4 = false
     getgenv().NghungConfig.AutoChest = false
+    getgenv().NghungConfig.KillAura = false
     questState.AutoBoss, questState.BossPick, questState.Material, questState.Nearest = false, nil, nil, nil
     questState.JobFarm, questState.JobChest, questState.Tp = false, false, nil
     pcall(function() if questState.Hidden then questState.Hidden.SetFlags(false) end end)
@@ -6547,6 +6548,42 @@ makeToggle(farmTab, "farm_chest", getgenv().NghungConfig.AutoChest, function(v)
     if not v then questState.Release() end
 end)
 
+makeToggle(farmTab, "farm_chest", getgenv().NghungConfig.AutoChest, function(v)
+    getgenv().NghungConfig.AutoChest = v
+    if not v then questState.Release() end
+end)
+
+-- ═══ KILL AURA (BETA) ═══
+makeToggle(farmTab, "farm_killaura", getgenv().NghungConfig.KillAura, function(v)
+    getgenv().NghungConfig.KillAura = v
+    pcall(saveConfigNow)
+end)
+
+task.spawn(function()
+    local RANGE = 20 -- khoảng cách (studs)
+    while task.wait(0.2) and not unloaded do
+        if not getgenv().NghungConfig.KillAura then continue end
+
+        local mobs = workspace:FindFirstChild("Enemies")
+        if not mobs then continue end
+
+        for _, plr in ipairs(Players:GetPlayers()) do
+            local char = plr.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            local me = char and char:FindFirstChildOfClass("Humanoid")
+            if not root or not me or me.Health <= 0 then continue end
+
+            for _, mob in ipairs(mobs:GetChildren()) do
+                local hum = mob:FindFirstChildOfClass("Humanoid")
+                local hrp = mob:FindFirstChild("HumanoidRootPart")
+                if hum and hrp and hum.Health > 0
+                    and (hrp.Position - root.Position).Magnitude <= RANGE then
+                    hum.Health = 0
+                end
+            end
+        end
+    end
+end)
 -- ═══ NHIỆM VỤ ẨN · giao diện (logic ở khối "HIDDEN QUEST" gần main loop) ═══
 questState.Hidden = { Chain = false, Master = false, Boss = false, Scan = false, Radius = 500, ExtraBoss = {}, Idx = 1, Count = 0 }
 if (getCurrentSea()) == 1 then questState.Header(farmTab, "hdr_hidden") end
