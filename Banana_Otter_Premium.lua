@@ -9073,9 +9073,12 @@ do
                     paintPay()
                 end
                 if not chip then
-                    local why = type(res) == "string" and ("\n" .. res) or ""
-                    return L("Chưa mua được chip " .. cfg.RaidChip .. ". Cần 100.000 Beli hoặc cầm trái ác quỷ, và hết thời gian chờ 2 giờ",
-                        "Couldn't buy the chip. Needs 100,000 Beli or a fruit, and the 2 hour cooldown over") .. why
+                    local why = "\n" .. L("Máy chủ trả về: ", "Server reply: ") .. tostring(res)
+                    local tip = pay and L("Chưa đổi được chip " .. cfg.RaidChip .. " bằng trái " .. pay.name,
+                            "Couldn't trade " .. pay.name .. " for the " .. cfg.RaidChip .. " chip")
+                        or L("Chưa mua được chip bằng Beli (thường do đang chờ 2 giờ). Muốn mua ngay: tab Raid > Trả chip bằng > chọn trái (trái sẽ mất)",
+                            "Couldn't buy with Beli (usually the 2 hour cooldown). To get one now: Raid tab > Pay with > pick a fruit (it will be used up)")
+                    return tip .. why
                 end
             end
             local sea = getCurrentSea()
