@@ -7619,14 +7619,62 @@ do
         return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
     end
     -- NPC dạy võ (tìm theo một phần tên) và tên tool khi đã sở hữu võ
+    -- tên NPC dạy võ (so khớp sau khi bỏ dấu cách, gạch nối, dấu phẩy)
     local NPC_FOR = {
-        BuyBlackLeg = { "dark step", "black leg" }, BuyElectro = { "mad scientist", "electro" },
-        BuyFishmanKarate = { "water kung", "fishman" }, BlackbeardReward = { "dragon claw", "sabi" },
-        BuySuperhuman = { "superhuman", "martial" }, BuyDeathStep = { "death step", "phoeyu" },
-        BuySharkmanKarate = { "sharkman" }, BuyElectricClaw = { "electric claw", "previous hero" },
-        BuyDragonTalon = { "dragon talon", "uzoth" }, BuyGodhuman = { "godhuman", "ancient monk" },
-        BuySanguineArt = { "shafi", "sanguine" },
+        BuyBlackLeg = { "darkstepteacher", "blacklegteacher" }, BuyElectro = { "madscientist" },
+        BuyFishmanKarate = { "waterkung" }, BlackbeardReward = { "sabi" },
+        BuySuperhuman = { "martialartsmaster" }, BuyDeathStep = { "phoeyu" },
+        BuySharkmanKarate = { "sharkmanteacher", "daigrock" }, BuyElectricClaw = { "previoushero" },
+        BuyDragonTalon = { "uzoth" }, BuyGodhuman = { "ancientmonk" },
+        BuySanguineArt = { "shafi" },
     }
+    -- đảo có thầy dạy, theo từng sea (nguồn: wiki Blox Fruits)
+    questState.ISLAND = {
+        [1] = { BuyBlackLeg = "Pirate Village", BuyElectro = "Skylands", BuyFishmanKarate = "Underwater City" },
+        [2] = { BuyBlackLeg = "Hot and Cold", BuyElectro = "Hot and Cold", BuyFishmanKarate = "Hot and Cold",
+                BlackbeardReward = "Kingdom of Rose", BuySuperhuman = "Snow Mountain",
+                BuyDeathStep = "Ice Castle", BuySharkmanKarate = "Forgotten Island" },
+        [3] = { BuyBlackLeg = "Castle on the Sea", BuyElectro = "Castle on the Sea",
+                BuyFishmanKarate = "Castle on the Sea", BlackbeardReward = "Castle on the Sea",
+                BuySuperhuman = "Castle on the Sea", BuyDeathStep = "Castle on the Sea",
+                BuySharkmanKarate = "Castle on the Sea", BuyElectricClaw = "Floating Turtle",
+                BuyGodhuman = "Floating Turtle", BuyDragonTalon = "Hydra Island", BuySanguineArt = "Tiki Outpost" },
+    }
+    function questState.T_plain(n) return (string.gsub(string.lower(n), "[^%w]", "")) end
+    -- vị trí đảo lấy từ chính game
+    function questState.T_islandPos(name)
+        local o = workspace:FindFirstChild("_WorldOrigin")
+        local f = o and o:FindFirstChild("Locations")
+        for _, l in ipairs(f and f:GetChildren() or {}) do
+            if l:IsA("BasePart") and questState.T_plain(l.Name) == questState.T_plain(name) then return l.Position end
+        end
+        return nil
+    end
+    function questState.T_stream(pos)
+        pcall(function() player:RequestStreamAroundAsync(pos, 5) end)
+    end
+    -- chỉ nhận NPC nằm đúng khu (refs), không bay theo NPC trùng tên ở đảo khác
+    function questState.T_findTeacher(remote, refs)
+        for _, place in ipairs({ workspace, ReplicatedStorage }) do
+            local folder = place:FindFirstChild("NPCs")
+            for _, npc in ipairs(folder and folder:GetDescendants() or {}) do
+                if npc:IsA("Model") then
+                    for _, want in ipairs(NPC_FOR[remote]) do
+                        if string.find(questState.T_plain(npc.Name), want, 1, true) then
+                            local pos = questState.NpcPos(npc)
+                            if pos then
+                                if #refs == 0 then return pos, npc.Name end
+                                for _, ref in ipairs(refs) do
+                                    if (pos - ref).Magnitude < 2500 then return pos, npc.Name end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return nil
+    end
     -- mua võ: gọi server, chưa được thì bay tới đúng thầy dạy rồi mua lại
     local SPOT = {
         [1] = { BuyBlackLeg = Vector3.new(-1141, 4, 3831), BuyElectro = Vector3.new(-5024, 794, -640),
@@ -7674,20 +7722,30 @@ do
             if owned() then return res end
         end
         if cancelled() then questState.BuyState = "cancel" return res end
-        local pos, npcName = questState.FindNpc(NPC_FOR[remote])
-        if not pos then
-            local sea = getCurrentSea()
-            local spot = SPOT[sea] and SPOT[sea][remote]
-            if not spot and sea == 3 then spot = Vector3.new(-5085, 316, -3156) end -- Castle on the Sea
-            if spot then
-                if not questState.GoTo(spot, remote) then
-                    questState.BuyState = cancelled() and "cancel" or "notreached"
-                    return res
-                end
-                task.wait(2)
-                pos, npcName = questState.FindNpc(NPC_FOR[remote])
+        local sea = getCurrentSea()
+        local island = questState.ISLAND[sea] and questState.ISLAND[sea][remote]
+        local spots = {}
+        local fixed = SPOT[sea] and SPOT[sea][remote]
+        if not fixed and sea == 3 and island == "Castle on the Sea" then fixed = Vector3.new(-5085, 316, -3156) end
+        if fixed then spots[#spots + 1] = fixed end
+        local center = island and questState.T_islandPos(island)
+        if center then spots[#spots + 1] = center end
+        local pos, npcName = questState.T_findTeacher(remote, spots)
+        for _, spot in ipairs(spots) do
+            if pos then break end
+            questState.T_stream(spot)
+            if cancelled() then questState.BuyState = "cancel" return res end
+            if not questState.GoTo(spot, island or remote) then
+                questState.BuyState = cancelled() and "cancel" or "notreached"
+                return res
+            end
+            for _ = 1, 6 do -- chờ NPC tải
+                pos, npcName = questState.T_findTeacher(remote, spots)
+                if pos or cancelled() then break end
+                task.wait(1)
             end
         end
+        questState.TeacherIsland = island
         if cancelled() then questState.BuyState = "cancel" return res end
         if not pos then
             questState.BuyState = "notfound"
@@ -7713,8 +7771,9 @@ do
         if state == "cancel" then
             return L("Đã huỷ mua " .. style, "Cancelled buying " .. style)
         elseif state == "notfound" then
-            text = L("Chưa mua được " .. style .. ": không tìm thấy thầy dạy võ này quanh đây",
-                "Couldn't buy " .. style .. ": its teacher was not found nearby")
+            local where = tostring(questState.TeacherIsland or "?")
+            text = L("Chưa mua được " .. style .. ": đã tới " .. where .. " nhưng không thấy thầy dạy",
+                "Couldn't buy " .. style .. ": teacher not found at " .. where)
         elseif state == "notreached" then
             text = L("Chưa mua được " .. style .. ": chưa bay tới được thầy dạy",
                 "Couldn't buy " .. style .. ": could not reach its teacher")
