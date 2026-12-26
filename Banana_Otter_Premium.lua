@@ -6556,29 +6556,68 @@ makeToggle(farmTab, "farm_killaura", getgenv().NghungConfig.KillAura, function(v
 end)
 
 task.spawn(function()
-    local RANGE = 500 -- khoảng cách (studs)
-    while task.wait(0.2) and not unloaded do
-        if not getgenv().NghungConfig.KillAura then continue end
+    local RANGE = 1500      -- tầm quét quanh bạn (studs)
+    local NORMAL_HITS = 2   -- số con gần nhất đánh thường, không ép máu
+    local HIT = 60          -- tầm đánh thường
+    local LOW, HIGH = 0.30, 0.65
+    local UP = 200          -- độ cao bay lên khi yếu máu
+    local safeRoot, backCF = nil, nil
+
+    local function land()
+        if safeRoot and safeRoot.Parent then
+            safeRoot.Anchored = false
+            safeRoot.CFrame = backCF
+        end
+        safeRoot, backCF = nil, nil
+    end
+
+    while not unloaded do
+        task.wait() -- mỗi khung hình
+
+        local char = player.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local me = char and char:FindFirstChildOfClass("Humanoid")
+        if not getgenv().NghungConfig.KillAura or not root or not me or me.Health <= 0 then
+            land()
+            continue
+        end
+
+        local ratio = me.Health / me.MaxHealth
+        if not safeRoot and ratio < LOW then
+            safeRoot, backCF = root, root.CFrame
+        elseif safeRoot and ratio > HIGH then
+            land()
+        end
+        if safeRoot then
+            root.CFrame = backCF + Vector3.new(0, UP, 0)
+            root.Anchored = true
+        end
 
         local mobs = workspace:FindFirstChild("Enemies")
         if not mobs then continue end
 
-        for _, plr in ipairs(Players:GetPlayers()) do
-            local char = plr.Character
-            local root = char and char:FindFirstChild("HumanoidRootPart")
-            local me = char and char:FindFirstChildOfClass("Humanoid")
-            if not root or not me or me.Health <= 0 then continue end
-
-            for _, mob in ipairs(mobs:GetChildren()) do
-                local hum = mob:FindFirstChildOfClass("Humanoid")
-                local hrp = mob:FindFirstChild("HumanoidRootPart")
-                if hum and hrp -- áp lại liên tục tới khi quái biến mất
-                    and (hrp.Position - root.Position).Magnitude <= RANGE then
-                    hum.Health = 0
-                end
+        local list = {}
+        for _, mob in ipairs(mobs:GetChildren()) do
+            local hum = mob:FindFirstChildOfClass("Humanoid")
+            local hrp = mob:FindFirstChild("HumanoidRootPart")
+            if hum and hrp then
+                local d = (hrp.Position - root.Position).Magnitude
+                if d <= RANGE then list[#list + 1] = { m = mob, h = hum, d = d } end
             end
         end
+        table.sort(list, function(x, y) return x.d < y.d end)
+
+        local normal = {}
+        for _, e in ipairs(list) do
+            if not safeRoot and #normal < NORMAL_HITS and e.d <= HIT and e.h.Health > 0 then
+                normal[#normal + 1] = e.m
+            else
+                e.h.Health = 0
+            end
+        end
+        if normal[1] then doFastAttack(normal, normal[1]) end
     end
+    land()
 end)
 -- ═══ NHIỆM VỤ ẨN · giao diện (logic ở khối "HIDDEN QUEST" gần main loop) ═══
 questState.Hidden = { Chain = false, Master = false, Boss = false, Scan = false, Radius = 500, ExtraBoss = {}, Idx = 1, Count = 0 }
