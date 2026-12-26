@@ -6135,7 +6135,7 @@ local ToggleBubble = Instance.new("TextButton")
 ToggleBubble.AnchorPoint = Vector2.new(0.5, 0.5)
 ToggleBubble.Size = UDim2.new(0, BUBBLE_BIG, 0, BUBBLE_BIG)
 ToggleBubble.Position = UDim2.new(0, 14 + BUBBLE_BASE / 2, 0.24, BUBBLE_BASE / 2)
-ToggleBubble.BackgroundColor3 = BO.C.Bg
+ToggleBubble.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 ToggleBubble.BackgroundTransparency = 0.12
 ToggleBubble.Text = ""
 ToggleBubble.AutoButtonColor = false
@@ -6157,7 +6157,7 @@ bindLogo(bubbleLogo)
 local function setBubbleOpen(isOpen)
     local info = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
     TweenService:Create(ToggleBubble, info, {
-        BackgroundColor3 = isOpen and BO.C.Bg or BO.C.Row,
+        BackgroundColor3 = isOpen and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(215, 218, 224),
         BackgroundTransparency = isOpen and 0.12 or 0.5
     }):Play()
     TweenService:Create(bubbleLogo, info, {
@@ -6167,11 +6167,11 @@ end
 
 local Main = Instance.new("Frame")
 Main.Name = "Window"
-Main.Size = UDim2.new(0, 500, 0, 300)
+Main.Size = UDim2.new(0, 500, 0, 290)
 Main.AnchorPoint = Vector2.new(0.5, 0.5)
 Main.Position = UDim2.new(0.5, 0, 0.5, 0)
 Main.BackgroundColor3 = GlassBg
-Main.BackgroundTransparency = 0.18
+Main.BackgroundTransparency = 0.3
 Main.BorderSizePixel = 0
 Main.Active = true
 Main.Parent = ScreenGui
@@ -6246,8 +6246,29 @@ ToggleBubble.Visible = false
     end)
 end)()
 
-local hdr = BO.header(Main, { sub = "Blox Fruits  ·  v" .. questState.Version .. "  ·  Nghung Dev" })
+local hdr = BO.header(Main, { height = 36, title = "Banana Otter Hub", badge = "Premium - Blox Fruit" })
 hdr.title.TextColor3 = BO.C.Accent
+hdr.title.TextSize = 13
+do
+    local row = hdr.title.Parent
+    row.Position, row.Size = UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 1, 0)
+    local lay = row:FindFirstChildOfClass("UIListLayout")
+    if lay then lay.HorizontalAlignment = Enum.HorizontalAlignment.Center end
+    for _, c in ipairs(row:GetChildren()) do
+        if c:IsA("TextLabel") and c ~= hdr.title then -- phần "Premium - Blox Fruit" chữ trắng
+            c.BackgroundTransparency = 1
+            c.TextColor3 = BO.C.Text
+            c.TextSize = 13
+            c.Size = UDim2.new(0, 0, 1, 0)
+            local pad = c:FindFirstChildOfClass("UIPadding")
+            if pad then pad:Destroy() end
+        end
+    end
+    hdr.sub.Text = "v" .. questState.Version .. "\nby Nghung Dev"
+    hdr.sub.Position = UDim2.new(0, 46, 0, 4)
+    hdr.sub.Size = UDim2.new(0, 72, 1, -8)
+    hdr.sub.TextSize = 9
+end
 do -- nút địa cầu: đổi Tiếng Việt / English
     local globe = Instance.new("TextButton")
     globe.Size = UDim2.new(0, 26, 0, 26)
@@ -6305,7 +6326,7 @@ local function openMain()
     Main.Visible = true
     setBubbleOpen(true)
     TweenService:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        BackgroundTransparency = 0.18
+        BackgroundTransparency = 0.3
     }):Play()
 end
 
@@ -6372,14 +6393,11 @@ Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
 Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
 Sidebar.ScrollBarThickness = 0
 Sidebar.ClipsDescendants = true
-Sidebar.Size = UDim2.new(0, 128, 1, -124)
-Sidebar.Position = UDim2.new(0, 10, 0, 84)
-Sidebar.BackgroundColor3 = BO.C.Panel
-Sidebar.BackgroundTransparency = 0.35
+Sidebar.Size = UDim2.new(0, 145, 0, 182)
+Sidebar.Position = UDim2.new(0, 8, 0, 78)
+Sidebar.BackgroundTransparency = 1
 Sidebar.BorderSizePixel = 0
 Sidebar.Parent = Main
-BO.corner(Sidebar, 8)
-BO.stroke(Sidebar, BO.C.Line, 1)
 do
     local lay = Instance.new("UIListLayout", Sidebar)
     lay.Padding = UDim.new(0, 2)
@@ -6407,16 +6425,32 @@ do
 end
 
 local PageArea = Instance.new("Frame")
-PageArea.Size = UDim2.new(1, -158, 1, -116)
-PageArea.Position = UDim2.new(0, 148, 0, 76)
+PageArea.Size = UDim2.new(0, 324, 0, 186)
+PageArea.Position = UDim2.new(0, 164, 0, 72)
 PageArea.BackgroundTransparency = 1
 PageArea.Parent = Main
 
+;(function() -- hai khung nền: cột trái và khung nội dung bên phải
+    for _, r in ipairs({ { 8, 145 }, { 158, 334 } }) do
+        local panel = Instance.new("Frame")
+        panel.Position = UDim2.new(0, r[1], 0, 42)
+        panel.Size = UDim2.new(0, r[2], 0, 220)
+        panel.BackgroundColor3 = BO.C.Panel
+        panel.BackgroundTransparency = 0.2
+        panel.BorderSizePixel = 0
+        panel.Parent = Main
+        BO.corner(panel, 8)
+    end
+end)()
+
 local StatusBar = BO.statusBar(Main, T("status_ready"))
+StatusBar.Size = UDim2.new(1, -16, 0, 18)
+StatusBar.Position = UDim2.new(0, 8, 1, -24)
+StatusBar.TextSize = 10
 
 local QuestBarBg = Instance.new("Frame")
 QuestBarBg.Size = UDim2.new(1, -36, 0, 2)
-QuestBarBg.Position = UDim2.new(0, 18, 1, -11)
+QuestBarBg.Position = UDim2.new(0, 18, 1, -4)
 QuestBarBg.BackgroundColor3 = BO.C.Line
 QuestBarBg.BorderSizePixel = 0
 QuestBarBg.Visible = false
@@ -6430,11 +6464,29 @@ QuestBarFill.Parent = QuestBarBg
 
 local pages, tabBtns = {}, {}
 
-;(function() -- tên tab đang mở, nằm trên đầu khung nội dung
+;(function() -- tên tab đang mở + icon kính lúp (vẽ bằng khung)
     local head = BO.label(Main, "", 13, Enum.Font.GothamBold, TextMain)
-    head.Position = UDim2.new(0, 152, 0, 52)
-    head.Size = UDim2.new(1, -164, 0, 22)
+    head.Position = UDim2.new(0, 168, 0, 47)
+    head.Size = UDim2.new(1, -206, 0, 22)
     questState.TabHead = head
+    function questState.Lens(parent, pos)
+        local ring = Instance.new("Frame")
+        ring.Position = pos
+        ring.Size = UDim2.new(0, 9, 0, 9)
+        ring.BackgroundTransparency = 1
+        ring.Parent = parent
+        BO.corner(ring, 9)
+        BO.stroke(ring, TextMain, 1.5)
+        local handle = Instance.new("Frame")
+        handle.AnchorPoint = Vector2.new(0.5, 0.5)
+        handle.Position = UDim2.new(1, 2, 1, 2)
+        handle.Size = UDim2.new(0, 6, 0, 2)
+        handle.Rotation = 45
+        handle.BackgroundColor3 = TextMain
+        handle.BorderSizePixel = 0
+        handle.Parent = ring
+    end
+    questState.Lens(Main, UDim2.new(0, 472, 0, 52))
 end)()
 
 local function selectTab(name)
@@ -6445,7 +6497,7 @@ local function selectTab(name)
         local on = (n == name)
         local mark = b:FindFirstChild("Mark")
         if mark then mark.Visible = on end
-        BO.tween(b, 0.14, { BackgroundTransparency = 1, TextColor3 = on and TextMain or TextSub })
+        BO.tween(b, 0.14, { BackgroundTransparency = 1, TextColor3 = TextMain })
     end
 end
 -- Cửa sổ nổi chọn danh sách: cố định góc phải, mỗi lúc chỉ một danh sách
@@ -6554,19 +6606,19 @@ local function makeTab(name, labelKey)
     Instance.new("UIPadding", page).PaddingBottom = UDim.new(0, 10)
 
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 30)
+    btn.Size = UDim2.new(1, 0, 0, 27)
     btn.BackgroundColor3 = BO.C.Row
     btn.BackgroundTransparency = 1
     btn.BorderSizePixel = 0
     btn.AutoButtonColor = false
-    btn.TextColor3 = TextSub
-    btn.Font = Enum.Font.GothamMedium
-    btn.TextSize = 12
+    btn.TextColor3 = TextMain
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 11
     btn.TextXAlignment = Enum.TextXAlignment.Left
     btn.TextTruncate = Enum.TextTruncate.AtEnd
     -- thứ tự: cày → đánh → săn → sự kiện → vật phẩm → tiện ích → cài đặt
     btn.LayoutOrder = ({ Farm = 1, Combat = 2, Hunt = 3, Raid = 4, SeaEvent = 5, Event = 6, Noel = 7,
-        Items = 8, Race = 9, Fruit = 10, Shop = 11, Teleport = 12, ESP = 13, Settings = 14 })[name] or 50
+        Items = 8, Race = 9, Fruit = 10, Shop = 0, Teleport = 12, ESP = 13, Settings = 14 })[name] or 50
     btn.Parent = Sidebar
     BO.corner(btn, 6)
     Instance.new("UIPadding", btn).PaddingLeft = UDim.new(0, 14)
@@ -6601,7 +6653,7 @@ end
 local function makeToggle(parent, text, defaultVal, cb)
     local state = defaultVal and true or false
     local row = BO.row(parent, 36, true)
-    local lbl = BO.label(row, "", 12, Enum.Font.Gotham, TextMain)
+    local lbl = BO.label(row, "", 12, Enum.Font.GothamBold, TextMain)
     lbl.Size = UDim2.new(1, -62, 1, 0)
     lbl.Position = UDim2.new(0, 12, 0, 0)
     lbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -6622,7 +6674,7 @@ local function makeCycleBtn(parent, prefix, options, currentIdx, cb, fmt)
     fmt = fmt or tostring
     local idx = currentIdx
     local row = BO.row(parent, 36, true)
-    local leftLbl = BO.label(row, "", 12, Enum.Font.Gotham, TextMain)
+    local leftLbl = BO.label(row, "", 12, Enum.Font.GothamBold, TextMain)
     leftLbl.Size = UDim2.new(1, -128, 1, 0)
     leftLbl.Position = UDim2.new(0, 12, 0, 0)
     leftLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -6677,23 +6729,24 @@ local settingsTab = makeTab("Settings", "tab_settings")
 questState.LoadStep(1, 8, "Thanh tìm kiếm")
 ;(function() -- thanh tìm kiếm: lọc tab, nhóm mục và chức năng
     local input = Instance.new("TextBox")
-    input.Size = UDim2.new(0, 128, 0, 26)
-    input.Position = UDim2.new(0, 10, 0, 52)
-    input.BackgroundColor3 = BO.C.Bg
+    input.Size = UDim2.new(0, 133, 0, 26)
+    input.Position = UDim2.new(0, 14, 0, 48)
+    input.BackgroundColor3 = BO.C.Row
     input.BorderSizePixel = 0
     input.ClearTextOnFocus = false
     input.Text = ""
     input.TextColor3 = TextMain
     input.PlaceholderColor3 = TextSub
     input.Font = Enum.Font.Gotham
-    input.TextSize = 11
+    input.TextSize = 10
     input.TextXAlignment = Enum.TextXAlignment.Left
     input.ClipsDescendants = true
     input.Parent = Main
-    BO.corner(input, 10)
-    BO.stroke(input, BO.C.Line, 1)
-    Instance.new("UIPadding", input).PaddingLeft = UDim.new(0, 10)
-    onLang(function() input.PlaceholderText = L("Tìm kiếm...", "Search...") end)
+    BO.corner(input, 8)
+    Instance.new("UIPadding", input).PaddingLeft = UDim.new(0, 26)
+    questState.Lens(input, UDim2.new(0, -19, 0.5, -6))
+    input.PlaceholderText = "Search section or Function"
+    input.TextTruncate = Enum.TextTruncate.AtEnd
 
     local accents = {
         a = "àáảãạăằắẳẵặâầấẩẫậÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬ", e = "èéẻẽẹêềếểễệÈÉẺẼẸÊỀẾỂỄỆ", i = "ìíỉĩịÌÍỈĨỊ",
@@ -8324,36 +8377,36 @@ do
             end)
         end
 
-        title("Cửa hàng võ", "Fighting Shop")
-        tickRow(item("Black Leg — $150,000", 150000, 0, "BuyBlackLeg"))
-        tickRow(item("Electro — $500,000", 500000, 0, "BuyElectro"))
-        tickRow(item("Fishman Karate — $750,000", 750000, 0, "BuyFishmanKarate"))
-        tickRow(item("Dragon Breath — F1,500", 0, 1500, "BlackbeardReward", "DragonClaw", "2"))
-        tickRow(item("Superhuman — $3,000,000", 3000000, 0, "BuySuperhuman"))
-        tickRow(item("Death Step — $2,500,000 + F5,000", 2500000, 5000, "BuyDeathStep"))
-        tickRow(item("Sharkman Karate — $2,500,000 + F5,000", 2500000, 5000, "BuySharkmanKarate"))
-        tickRow(item("Electric Claw — $3,000,000 + F5,000", 3000000, 5000, "BuyElectricClaw"))
-        tickRow(item("Dragon Talon — $3,000,000 + F5,000", 3000000, 5000, "BuyDragonTalon"))
-        tickRow(item("God Human — $5,000,000 + F5,000", 5000000, 5000, "BuyGodhuman"))
-        tickRow(item("Sanguine Art — $5,000,000 + F5,000", 5000000, 5000, "BuySanguineArt"))
-
-        title("Cửa hàng kỹ năng", "Abilities Shop")
-        buyRow(item("Skyjump — $10,000", 10000, 0, "BuyHaki", "Geppo"))
-        buyRow(item("Buso Haki — $25,000", 25000, 0, "BuyHaki", "Buso"))
-        buyRow(item("Observation Haki — $750,000", 750000, 0, "KenTalk", "Buy"))
-        buyRow(item("Soru — $100,000", 100000, 0, "BuyHaki", "Soru"))
-
-        title("Linh tinh", "Misc Shop")
+        title("Misc Shop", "Misc Shop")
         clickRow("Redeem Code", function() questState.RedeemAll() end)
-        commandRow("Teleport Sea 1", "TravelMain")
-        commandRow("Teleport Sea 2", "TravelDressrosa")
-        commandRow("Teleport Sea 3", "TravelZou")
-        buyRow(item("Dual Flintlock", 0, 0, "BuyItem", "Dual Flintlock"))
-        buyRow(item("Cannon", 0, 0, "BuyItem", "Cannon"))
-        commandRow("Reroll Race (F3,000)", "BlackbeardReward", "Reroll", "2")
-        commandRow("Reset Stats (F2,500)", "BlackbeardReward", "Refund", "2")
+        commandRow("Teleport Old World", "TravelMain")
+        commandRow("Teleport New World", "TravelDressrosa")
+        commandRow("Teleport Third Sea", "TravelZou")
+        buyRow(item("Buy Dual Flintlock", 0, 0, "BuyItem", "Dual Flintlock"))
+        buyRow(item("Buy Cannon", 0, 0, "BuyItem", "Cannon"))
+        commandRow("Reroll Race", "BlackbeardReward", "Reroll", "2")
+        commandRow("Reset Stats", "BlackbeardReward", "Refund", "2")
         commandRow("Buy Race Cyborg", "CyborgTrainer", "Buy")
         commandRow("Buy Race Ghoul", "Ectoplasm", "Change", 4)
+
+        title("Fighting Shop", "Fighting Shop")
+        tickRow(item("Black Leg", 150000, 0, "BuyBlackLeg"))
+        tickRow(item("Electro", 500000, 0, "BuyElectro"))
+        tickRow(item("Fishman Karate", 750000, 0, "BuyFishmanKarate"))
+        tickRow(item("Dragon Breath", 0, 1500, "BlackbeardReward", "DragonClaw", "2"))
+        tickRow(item("Superhuman", 3000000, 0, "BuySuperhuman"))
+        tickRow(item("Death Step", 2500000, 5000, "BuyDeathStep"))
+        tickRow(item("Sharkman Karate", 2500000, 5000, "BuySharkmanKarate"))
+        tickRow(item("Electric Claw", 3000000, 5000, "BuyElectricClaw"))
+        tickRow(item("Dragon Talon", 3000000, 5000, "BuyDragonTalon"))
+        tickRow(item("God Human", 5000000, 5000, "BuyGodhuman"))
+        tickRow(item("Sanguine Art", 5000000, 5000, "BuySanguineArt"))
+
+        title("Abilities Shop", "Abilities Shop")
+        buyRow(item("Skyjump [ $10,000 Beli ]", 10000, 0, "BuyHaki", "Geppo"))
+        buyRow(item("Buso Haki [ $25,000 Beli ]", 25000, 0, "BuyHaki", "Buso"))
+        buyRow(item("Observation Haki [ $750,000 Beli ]", 750000, 0, "KenTalk", "Buy"))
+        buyRow(item("Soru [ $100,000 Beli ]", 100000, 0, "BuyHaki", "Soru"))
 
         title("Kiếm và phụ kiện", "Swords and Accessories")
     end)()
@@ -10290,7 +10343,7 @@ task.spawn(function()
     end
 end)
 
-questState.SelectTab("Farm")
+questState.SelectTab("Shop")
 
 task.spawn(function()
     while task.wait(0.8) do
@@ -13019,9 +13072,8 @@ task.spawn(function()
                 else
                     local char = player.Character
                     local root = char and char:FindFirstChild("HumanoidRootPart")
-                    local geoBad = questState.Geo.bad[geo.key] or geo.mobSrc == "static" -- không có điểm hồi sinh thật → dò quanh NPC nhiệm vụ
-                    local mobAnchor, mobRange = geo.mob, 900
-                    if geoBad then mobAnchor, mobRange = geo.npc, 1800 end -- toạ độ mob lệch → dò mob quanh NPC nhiệm vụ
+                    -- luôn neo ở bãi quái, không lấy NPC nhiệm vụ làm tâm (NPC ở Hot and Cold nằm sát phòng raid)
+                    local mobAnchor, mobRange = geo.mob, 1500
                     local coverKey = q.QuestName .. "|" .. q.QuestIndex
                     -- boss đang sống: lấy luôn chỗ boss (kể cả khi boss chưa load)
                     local bossRoot = q.Boss and q.Boss.Parent and q.Boss:FindFirstChild("HumanoidRootPart")
@@ -13030,8 +13082,8 @@ task.spawn(function()
                     if realPoints then mobRange = math.max(mobRange, coverRadius + 250) end
                     local target, mobList = findEnemies(q.Enemies, mobAnchor, mobRange)
                     -- toạ độ mob chưa chắc đúng (đảo đã đổi chỗ) → có mob cùng tên đang sống ở đâu thì bay thẳng tới đó
-                    if not target and root and (geoBad or geo.mobSrc == "learned") then
-                        target, mobList = findEnemies(q.Enemies, root.Position, math.huge)
+                    if not target and root then -- chỉ tìm thêm quanh bãi quái, không đuổi quái cùng tên ở xa
+                        target, mobList = findEnemies(q.Enemies, mobAnchor, 2500)
                     end
                     if q.Boss and q.Boss.Parent and q.Boss:FindFirstChild("HumanoidRootPart") then
                         target, mobList = q.Boss, { q.Boss }
@@ -13078,27 +13130,18 @@ task.spawn(function()
                         activeMobList = {}
                         farmCenter = nil
                         local centerPos = mobAnchor
-                        local patrolR, patrolH = 110, getgenv().NghungConfig.FarmHeight
-                        if geoBad then
-                            patrolR = 200
-                            stateTag = stateTag .. T("farm_fb_tag")
-                        elseif geo.mobSrc == "static" and root and (root.Position - centerPos).Magnitude <= patrolR + 150 then
-                            -- đã tới đúng chỗ toạ độ cứng mà 8 giây không thấy mob → coi như toạ độ lệch
-                            if questState.MobMissKey ~= geo.key then
-                                questState.MobMissKey, questState.MobMissSince = geo.key, nil
-                            end
-                            questState.MobMissSince = questState.MobMissSince or os.clock()
-                            if os.clock() - questState.MobMissSince > 20 then
-                                questState.Geo.bad[geo.key] = true
-                                questState.MobMissSince = nil
-                                patrolIdx = 1
-                            end
-                        end
+                        local patrolH = getgenv().NghungConfig.FarmHeight
                         if bossRoot then
                             moveTo(bossRoot.Position + Vector3.new(0, patrolH, 0), seaNum)
                             StatusBar.Text = T("status_goto", q.Enemies[1], stateTag, fruitListText)
                         elseif root then
-                            local nextPos = questState.CoverNext(points, coverKey, root.Position, patrolH)
+                            -- có điểm hồi sinh thật thì đi vòng các điểm đó, không thì đứng chờ trên bãi quái
+                            local nextPos
+                            if realPoints then
+                                nextPos = questState.CoverNext(points, coverKey, root.Position, patrolH)
+                            else
+                                nextPos = mobAnchor + Vector3.new(0, patrolH + 20, 0)
+                            end
                             if not nextPos then
                                 holdPosition()
                                 StatusBar.Text = T("status_wait", stateTag, fruitListText)
@@ -13412,28 +13455,28 @@ task.defer(xpcall, function()
         if os.clock() - lastHit >= 2.5 then lastPos, lastBox = nil, nil end
         return false
     end
-    -- giả lập ngón tay chạm vào đúng vị trí hộp trên màn hình
-    local function realTap(pos)
-        if Main.Visible then note("Đóng menu lại để script chạm được vào hộp") return end
-        local cam = workspace.CurrentCamera
+    -- đánh thẳng vào hộp bằng lệnh đánh của game (không giả lập chạm, menu mở vẫn chạy)
+    local function punchBox(box, tool)
+        local part = box:IsA("BasePart") and box
+            or box.PrimaryPart or box:FindFirstChildWhichIsA("BasePart", true)
         local root = myRoot()
-        if not cam or not root then return end
-        cam.CFrame = CFrame.lookAt(root.Position + (root.Position - pos).Unit * 8 + Vector3.new(0, 4, 0), pos)
-        task.wait()
-        local pt = cam:WorldToViewportPoint(pos)
-        local ok = pcall(function()
-            local vim = game:GetService("VirtualInputManager")
-            if game:GetService("UserInputService").TouchEnabled then
-                vim:SendTouchEvent(7, 0, pt.X, pt.Y)
-                task.wait(0.05)
-                vim:SendTouchEvent(7, 2, pt.X, pt.Y)
-            else
-                vim:SendMouseButtonEvent(pt.X, pt.Y, 0, true, game, 0)
-                task.wait(0.05)
-                vim:SendMouseButtonEvent(pt.X, pt.Y, 0, false, game, 0)
-            end
+        if not part or not root then return end
+        for _, d in ipairs(box:GetDescendants()) do
+            if d:IsA("ClickDetector") and fireclickdetector then pcall(fireclickdetector, d) end
+            if d:IsA("ProximityPrompt") and fireproximityprompt then pcall(fireproximityprompt, d) end
+        end
+        local dir = part.Position - root.Position
+        dir = dir.Magnitude > 0.5 and dir.Unit or root.CFrame.LookVector
+        pcall(function() if tool then tool:Activate() end end)
+        pcall(function()
+            local click = tool and tool:FindFirstChild("LeftClickRemote")
+            if click then click:FireServer(dir, 1) end
         end)
-        if not ok then note("Executor không cho giả lập chạm, hãy tự bấm vào hộp") end
+        pcall(function()
+            local net = ReplicatedStorage.Modules.Net
+            net["RE/RegisterAttack"]:FireServer(0)
+            net["RE/RegisterHit"]:FireServer(part, {})
+        end)
     end
     local function hitBox()
         local root = myRoot()
@@ -13454,14 +13497,14 @@ task.defer(xpcall, function()
             end
             hover("Hộp kẹo", bestPos + Vector3.new(0, 2, 5), bestPos)
             local tool = equipWeapon("Melee")
-            realTap(bestPos)
-            if best:IsA("Model") and best:FindFirstChildOfClass("Humanoid") and alive(best) then
-                doFastAttack({ best }, best, tool)
+            for _ = 1, 12 do -- đấm dồn, hộp vỡ thì dừng ngay
+                if not best.Parent or unloaded then break end
+                punchBox(best, tool)
+                task.wait(0.08)
             end
             lastBox, lastPos, lastHit = best, bestPos, os.clock()
             hitSince[best] = hitSince[best] or os.clock()
             if os.clock() - hitSince[best] > 6 then tried[best], hitSince[best] = os.clock(), nil end
-            task.wait(0.25)
             return
         end
         -- đảo hiện tại hết hộp: bay sang đảo kế tiếp để game tải hộp ở đó
