@@ -9036,12 +9036,12 @@ do
                 show("Đang mua chip " .. cfg.RaidChip, "Buying " .. cfg.RaidChip .. " chip")
                 local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
                 if not hum then return false end
+                local fruit
                 if pay then
                     if pay.stored then
                         call("LoadFruit", pay.name)
                         task.wait(1.5)
                     end
-                    local fruit
                     for _, box in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
                         for _, t in ipairs(box and box:GetChildren() or {}) do
                             -- trái lấy từ kho có tên dạng "X Fruit", tên trong kho dạng "X-X"
@@ -9062,18 +9062,43 @@ do
                     end
                     hum:UnequipTools() -- không cầm trái để khỏi bị lấy mất
                 end
-                local res = call("RaidsNpc", "Select", cfg.RaidChip)
-                local asked = os.clock()
-                repeat
-                    chip = findTool("Special Microchip")
-                    if not chip then task.wait(0.05) end
-                until chip or os.clock() - asked > 1.5
+                local function buy()
+                    local commF = getCommF()
+                    local ok, res = false, "no CommF_"
+                    if commF then
+                        ok, res = pcall(function() return commF:InvokeServer("RaidsNpc", "Select", cfg.RaidChip) end)
+                    end
+                    local asked = os.clock()
+                    repeat
+                        chip = findTool("Special Microchip")
+                        if not chip then task.wait(0.05) end
+                    until chip or os.clock() - asked > 3
+                    return ok and tostring(res) or ("error: " .. tostring(res))
+                end
+                local res, visited = buy(), false
+                if not chip and jobs.raid then -- mua từ xa không được: tới tận nơi rồi mua lại
+                    local pos, name = questState.FindNpc({ "mysterious scientist" })
+                    if pos then
+                        show("Đang tới nhà khoa học để mua chip", "Going to the Mysterious Scientist")
+                        hum:UnequipTools()
+                        flyUnlessRaid(pos, name)
+                        if inRaid() then return false end
+                        if not jobs.raid then return false end
+                        task.wait(1)
+                        local me = myRoot()
+                        visited = me ~= nil and (me.Position - pos).Magnitude < 20
+                        if fruit and fruit.Parent then hum:EquipTool(fruit) task.wait(0.3) end
+                        res = buy()
+                    end
+                end
                 if chip and pay then
                     pay = nil -- mỗi lần chọn chỉ đổi một trái
                     paintPay()
                 end
                 if not chip then
-                    local why = "\n" .. L("Máy chủ trả về: ", "Server reply: ") .. tostring(res)
+                    hum:UnequipTools() -- cất trái, tránh hiện bảng Ăn / Thả
+                    local why = "\n" .. L("Máy chủ trả về: ", "Server reply: ") .. res
+                        .. (visited and L(" (đã đứng cạnh NPC)", " (next to the NPC)") or L(" (chưa tới được NPC)", " (NPC not reached)"))
                     local tip = pay and L("Chưa đổi được chip " .. cfg.RaidChip .. " bằng trái " .. pay.name,
                             "Couldn't trade " .. pay.name .. " for the " .. cfg.RaidChip .. " chip")
                         or L("Chưa mua được chip bằng Beli (thường do đang chờ 2 giờ). Muốn mua ngay: tab Raid > Trả chip bằng > chọn trái (trái sẽ mất)",
