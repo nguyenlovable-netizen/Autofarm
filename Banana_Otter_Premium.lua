@@ -6548,10 +6548,6 @@ makeToggle(farmTab, "farm_chest", getgenv().NghungConfig.AutoChest, function(v)
     if not v then questState.Release() end
 end)
 
-makeToggle(farmTab, "farm_chest", getgenv().NghungConfig.AutoChest, function(v)
-    getgenv().NghungConfig.AutoChest = v
-    if not v then questState.Release() end
-end)
 
 -- ═══ KILL AURA (BETA) ═══
 makeToggle(farmTab, "farm_killaura", getgenv().NghungConfig.KillAura, function(v)
@@ -6576,7 +6572,7 @@ task.spawn(function()
             for _, mob in ipairs(mobs:GetChildren()) do
                 local hum = mob:FindFirstChildOfClass("Humanoid")
                 local hrp = mob:FindFirstChild("HumanoidRootPart")
-                if hum and hrp and hum.Health > 0
+                if hum and hrp -- áp lại liên tục tới khi quái biến mất
                     and (hrp.Position - root.Position).Magnitude <= RANGE then
                     hum.Health = 0
                 end
