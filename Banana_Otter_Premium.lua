@@ -7639,12 +7639,15 @@ do
                 BuyDragonTalon = Vector3.new(5749, 611, -276), BuySanguineArt = Vector3.new(-16547, 55, -173) },
     }
     function questState.BuyStyle(remote, ...)
-        questState.NpcSeen = nil
+        local gen = questState.CancelGen or 0
+        local function cancelled() return (questState.CancelGen or 0) ~= gen end
+        questState.BuyState, questState.BuyRes = nil, nil
         local args = table.pack(remote, ...)
         local commF = getCommF()
         if not commF then return nil end
         local function invoke()
             local ok, res = pcall(function() return commF:InvokeServer(table.unpack(args, 1, args.n)) end)
+            questState.BuyRes = tostring(res)
             return ok and res or nil
         end
         local function owned()
@@ -7670,20 +7673,30 @@ do
             task.wait(1)
             if owned() then return res end
         end
+        if cancelled() then questState.BuyState = "cancel" return res end
         local pos, npcName = questState.FindNpc(NPC_FOR[remote])
         if not pos then
             local sea = getCurrentSea()
             local spot = SPOT[sea] and SPOT[sea][remote]
             if not spot and sea == 3 then spot = Vector3.new(-5085, 316, -3156) end -- Castle on the Sea
-            if spot and questState.GoTo(spot, remote) then
+            if spot then
+                if not questState.GoTo(spot, remote) then
+                    questState.BuyState = cancelled() and "cancel" or "notreached"
+                    return res
+                end
                 task.wait(2)
                 pos, npcName = questState.FindNpc(NPC_FOR[remote])
             end
         end
-        questState.NpcSeen = pos ~= nil
-        if pos and questState.GoTo(pos, npcName) then
+        if cancelled() then questState.BuyState = "cancel" return res end
+        if not pos then
+            questState.BuyState = "notfound"
+        elseif questState.GoTo(pos, npcName) and not cancelled() then
             task.wait(0.8)
             res = invoke()
+            questState.BuyState = "refused"
+        else
+            questState.BuyState = cancelled() and "cancel" or "notreached"
         end
         return res
     end
@@ -7696,12 +7709,26 @@ do
         if b and (beli or 0) > b then miss[#miss + 1] = L("Thiếu Beli: ", "Beli: ") .. math.floor(b) .. "/" .. beli end
         if f and (frag or 0) > f then miss[#miss + 1] = L("Thiếu Fragment: ", "Fragments: ") .. math.floor(f) .. "/" .. frag end
         if #miss > 0 then return style .. "\n" .. table.concat(miss, "\n") end
-        local text
-        if questState.NpcSeen == false then
+        local state, text = questState.BuyState, nil
+        if state == "cancel" then
+            return L("Đã huỷ mua " .. style, "Cancelled buying " .. style)
+        elseif state == "notfound" then
             text = L("Chưa mua được " .. style .. ": không tìm thấy thầy dạy võ này quanh đây",
                 "Couldn't buy " .. style .. ": its teacher was not found nearby")
+        elseif state == "notreached" then
+            text = L("Chưa mua được " .. style .. ": chưa bay tới được thầy dạy",
+                "Couldn't buy " .. style .. ": could not reach its teacher")
         else
-            text = L("Chưa mua được " .. style .. ": thầy dạy từ chối", "Couldn't buy " .. style .. ": the teacher refused")
+            text = L("Chưa mua được " .. style .. ": máy chủ không bán (mã trả về: ",
+                "Couldn't buy " .. style .. ": server did not sell it (reply: ") .. tostring(questState.BuyRes) .. ")"
+        end
+        for _, st in ipairs(questState.Styles or {}) do
+            if st.name == style then
+                for _, n in ipairs(st.need) do
+                    local have = questState.Book and questState.Book[n[1]]
+                    text = text .. "\n" .. n[1] .. ": " .. (have and tostring(have) or "?") .. "/" .. n[3] .. L(" thông thạo", " mastery")
+                end
+            end
         end
         if need and need ~= "" then text = text .. "\n" .. L("Võ này cần: ", "This style needs: ") .. need end
         return text
@@ -7934,6 +7961,7 @@ do
         b.MouseButton1Click:Connect(function()
             set(not jobs[key])
             if not jobs[key] then
+                questState.CancelGen = (questState.CancelGen or 0) + 1
                 questState.BossPick, questState.Material, questState.Tp = nil, nil, nil
                 holdPosition()
                 return
@@ -7941,7 +7969,13 @@ do
             task.spawn(function()
                 while jobs[key] and not unloaded do
                     local ok, done = pcall(step)
-                    if questState.JobFarm then questState.FarmStopper = function() set(false) end end
+                    if not jobs[key] then break end -- đã tắt trong lúc đang chạy
+                    if questState.JobFarm then
+                        questState.FarmStopper = function()
+                            questState.CancelGen = (questState.CancelGen or 0) + 1
+                            set(false)
+                        end
+                    end
                     if not ok then
                         notifyBanner(title(), tostring(done), Color3.fromRGB(255, 112, 125), 5)
                         set(false)
@@ -9352,6 +9386,7 @@ do
             task.wait(3)
         end
     end)
+    questState.Styles, questState.Book = styles, book
     for _, st in ipairs(styles) do
         local triedAt = -999
         job(tab, st.name, function() return L("Tự lấy võ " .. st.name, "Auto " .. st.name) end, function()
@@ -9810,6 +9845,22 @@ do
         local folder = workspace:FindFirstChild("NPCs")
         if q.Exact then
             learned[q.QuestName] = nil
+            local found = false
+            if q.NPCName then
+                local want, best, bestD = string.lower(q.NPCName), nil, 600
+                for _, place in ipairs({ workspace, ReplicatedStorage }) do
+                    local f = place:FindFirstChild("NPCs")
+                    for _, m in ipairs(f and f:GetChildren() or {}) do
+                        local p = string.find(string.lower(m.Name), want, 1, true) and modelPos(m)
+                        if p and (p - q.NPCPos).Magnitude < bestD then best, bestD = p, (p - q.NPCPos).Magnitude end
+                    end
+                end
+                if best then add(best) found = true end
+            end
+            if not found and os.clock() - (G.streamAt or -100) > 5 then
+                G.streamAt = os.clock()
+                task.spawn(function() pcall(function() player:RequestStreamAroundAsync(q.NPCPos) end) end)
+            end
             add(q.NPCPos)
             if q.NPCAlt then add(q.NPCAlt) end
             return out, true
