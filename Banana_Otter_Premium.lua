@@ -5715,7 +5715,7 @@ RunService.Heartbeat:Connect(function(dt)
         stopTween()
         travel.rubber = travel.rubber + 1
         travel.scale = math.max(0.5, travel.scale * 0.75)
-        travel.cool = os.clock() + 0.6
+        travel.cool = os.clock() + 0.15
         return
     end
 
@@ -6925,6 +6925,7 @@ questState.Header(farmTab, "hdr_farm")
 questState.FarmSet = makeToggle(farmTab, "farm_auto", getgenv().NghungConfig.AutoFarm, function(v)
     local byHand = not v and getgenv().NghungConfig.AutoFarm -- code tự tắt thì đã gán false trước
     getgenv().NghungConfig.AutoFarm = v
+    if v then questState.FarmOnAt = os.clock() end
     if not v then
         questState.FarmOffAt = os.clock()
         questState.Release()
@@ -7086,6 +7087,8 @@ questState.SeaEvents = function() -- hàm riêng: tránh vượt giới hạn 20
         questState.Nearest, questState.Tp, questState.PinAt = nil, nil, nil
         holdPosition()
     end
+    questState.Stoppers = questState.Stoppers or {}
+    table.insert(questState.Stoppers, stop)
 
     local function findObject(patterns, center, used)
         local best, bestD
@@ -8088,6 +8091,8 @@ do
         autoMark(on)
     end
     onLang(paintAuto)
+    questState.Binds = questState.Binds or {}
+    table.insert(questState.Binds, paintAuto)
     auto.MouseButton1Click:Connect(function()
         questState.AutoBoss = not questState.AutoBoss
         paintAuto()
@@ -8632,6 +8637,8 @@ do
                 if questState.FarmSet then questState.FarmSet(false) end
             end
         end
+        questState.Stoppers = questState.Stoppers or {}
+        table.insert(questState.Stoppers, function() if jobs[key] then set(false) end end)
         b.MouseButton1Click:Connect(function()
             set(not jobs[key])
             if not jobs[key] then
@@ -8693,6 +8700,8 @@ do
         end)
         nbMark = BO.jobMark(nb)
         onLang(paintNb)
+        questState.Binds = questState.Binds or {}
+        table.insert(questState.Binds, paintNb)
     end
 
     local tab = questState.ItemTab
@@ -10958,11 +10967,18 @@ questState.SelectTab("Shop")
                 { "English", function() set("en") end, chosen = cfg.Language == "en" } }
         end)
 
-    local function stopFly()
+    local function stopFly() -- dừng MỌI chức năng đang điều khiển đường bay
         stopGo()
-        if cfg.AutoFarm then
-            cfg.AutoFarm, questState.JobFarm = false, false
-            if questState.FarmSet then questState.FarmSet(false) end
+        questState.CancelGen = (questState.CancelGen or 0) + 1
+        questState.FarmOffAt = os.clock() -- không cho chức năng khác tự bật lại farm
+        for _, f in ipairs(questState.Stoppers or {}) do pcall(f) end
+        cfg.AutoFarm, cfg.AutoChest, cfg.FindFruit = false, false, false
+        questState.JobFarm, questState.JobChest, questState.FarmStopper = false, false, nil
+        questState.AutoBoss, questState.BossPick, questState.Material, questState.Nearest = false, nil, nil, nil
+        pcall(function() questState.Hidden.SetFlags(false) end)
+        local paint = questState.Paint or {}
+        for _, key in ipairs({ "farm_auto", "farm_chest", "fruit_find" }) do
+            if paint[key] then paint[key](false) end
         end
         questState.Tp = nil
         questState.Release()
@@ -10971,19 +10987,33 @@ questState.SelectTab("Shop")
     end
     click(tab, txt("Dừng bay", "Stop flying"), stopFly)
 
+    -- viên nhỏ nền tối viền vàng, kéo đi chỗ khác được
     local stopBtn = Instance.new("TextButton")
-    stopBtn.AnchorPoint = Vector2.new(1, 0.5)
-    stopBtn.Position = UDim2.new(1, -12, 0.5, 0)
-    stopBtn.Size = UDim2.new(0, 96, 0, 36)
-    stopBtn.BackgroundColor3 = Color3.fromRGB(255, 205, 40)
-    stopBtn.TextColor3 = Color3.fromRGB(24, 20, 8)
+    stopBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+    stopBtn.Position = UDim2.new(0.72, 0, 0.16, 0)
+    stopBtn.Size = UDim2.new(0, 84, 0, 28)
+    stopBtn.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+    stopBtn.BackgroundTransparency = 0.2
+    stopBtn.BorderSizePixel = 0
+    stopBtn.AutoButtonColor = false
+    stopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
     stopBtn.Font = Enum.Font.GothamBold
-    stopBtn.TextSize = 12
+    stopBtn.TextSize = 11
+    stopBtn.Active = true
+    stopBtn.Draggable = true
     stopBtn.Visible = cfg.StopBtn and true or false
     stopBtn.Parent = ScreenGui
-    BO.corner(stopBtn, 8)
-    onLang(function() stopBtn.Text = L("Dừng bay", "Stop flying") end)
-    stopBtn.MouseButton1Click:Connect(stopFly)
+    BO.corner(stopBtn, 14)
+    BO.stroke(stopBtn, Color3.fromRGB(255, 205, 40), 1.5)
+    onLang(function() stopBtn.Text = L("■  Dừng bay", "■  Stop") end)
+    local pressedAt
+    stopBtn.MouseButton1Down:Connect(function() pressedAt = stopBtn.AbsolutePosition end)
+    stopBtn.MouseButton1Click:Connect(function()
+        if pressedAt and (stopBtn.AbsolutePosition - pressedAt).Magnitude > 6 then return end -- vừa kéo, không phải bấm
+        stopFly()
+        stopBtn.Text = L("✓  Đã dừng", "✓  Stopped")
+        task.delay(1, function() stopBtn.Text = L("■  Dừng bay", "■  Stop") end)
+    end)
     paints[#paints + 1] = function() stopBtn.Visible = cfg.StopBtn and true or false end
     click(tab, txt("Hiện/ẩn nút dừng bay", "Show/hide stop-flying button"), function()
         cfg.StopBtn = not cfg.StopBtn
@@ -14450,7 +14480,7 @@ task.defer(xpcall, function()
             return true
         end
         -- hộp vừa vỡ: đứng chờ một chút cho quái hiện ra
-        if lastBox and not lastBox.Parent and os.clock() - lastHit < 4 then return true end
+        if lastBox and not lastBox.Parent and os.clock() - lastHit < 0.3 then return true end
         if os.clock() - lastHit >= 4 then lastPos, lastBox = nil, nil end
         return false
     end
@@ -14516,12 +14546,26 @@ task.defer(xpcall, function()
         pcall(setclipboard, table.concat(lines, "\n"))
         note("Hộp không vỡ: đã copy cấu trúc hộp, hãy dán gửi lại")
     end
+    -- hộp đã vỡ nhưng model còn nán lại: mọi khối đã ẩn hết
+    local wasVisible = setmetatable({}, { __mode = "k" }) -- chỉ coi là vỡ khi trước đó từng nhìn thấy
+    local function broken(box)
+        if not box.Parent then return true end
+        local body = box:FindFirstChild("GiftBox") or box
+        local parts = body:GetDescendants()
+        parts[#parts + 1] = body
+        for _, p in ipairs(parts) do
+            if p:IsA("BasePart") then
+                if p.Transparency < 0.95 then wasVisible[box] = true return false end
+            end
+        end
+        return wasVisible[box] == true
+    end
     local function hitBox()
         local root = myRoot()
         if clearBoxMobs(root) then return end
         local best, bestPos, dist = nil, nil, math.huge
         for _, o in ipairs(boxes()) do
-            if o.Parent and os.clock() - (tried[o] or -100) > 60 then
+            if o.Parent and os.clock() - (tried[o] or -100) > 60 and not broken(o) then
                 local pos = posOf(o)
                 local d = (pos - root.Position).Magnitude
                 if d < dist then best, bestPos, dist = o, pos, d end
@@ -14541,13 +14585,13 @@ task.defer(xpcall, function()
             end
             local tool = equipWeapon("Melee")
             for _ = 1, 12 do -- đấm dồn, hộp vỡ thì dừng ngay
-                if not best.Parent or unloaded then break end
+                if broken(best) or unloaded then break end
                 punchBox(best, tool)
                 task.wait(0.08)
             end
             lastBox, lastPos, lastHit = best, bestPos, os.clock()
             hitSince[best] = hitSince[best] or os.clock()
-            if best.Parent and os.clock() - hitSince[best] > 6 then
+            if not broken(best) and os.clock() - hitSince[best] > 6 then
                 logBox(best)
                 tried[best], hitSince[best] = os.clock(), nil
             end
@@ -14725,13 +14769,16 @@ task.defer(xpcall, function()
         face = nil
         stopTween()
     end
+    local flightAt = 0
+    local function userFarm() return (questState.FarmOnAt or -1) > flightAt end -- vừa bấm bật farm cấp
     local function glide(goal)
+        if userFarm() then return false end
         takeOver()
         local root = myRoot()
         if not root then return false end
         hold = root.Position
         local speed = getgenv().NghungConfig.FastFly and getgenv().NghungConfig.FastFlySpeed or 190
-        while on.chimney and not unloaded and myRoot() do
+        while on.chimney and not unloaded and myRoot() and not userFarm() do
             if offIsland(myRoot().Position) then hold = nil return false end
             local diff = goal - hold
             local step = speed * task.wait()
@@ -14747,7 +14794,7 @@ task.defer(xpcall, function()
         questState.Tp, questState.PinAt = nil, nil
         holdPosition()
         local t0, last = os.clock(), myRoot() and myRoot().Position
-        while on.chimney and not unloaded and os.clock() - t0 < 8 do
+        while on.chimney and not unloaded and not userFarm() and os.clock() - t0 < 8 do
             task.wait(0.05)
             local char, root = player.Character, myRoot()
             if not root then return false end
@@ -14938,7 +14985,7 @@ task.defer(xpcall, function()
     local nextJump = 0
     local function autoJump(c)
         if flying then return end
-        flying = true
+        flying, flightAt = true, os.clock()
         local ok, err = pcall(function()
             local pos, top = chimneyShape(c)
             local mouth = Vector3.new(pos.X, top, pos.Z)
@@ -14947,7 +14994,7 @@ task.defer(xpcall, function()
                 tried[c], fails[c] = os.clock(), nil
                 local r = myRoot()
                 if r then house = { chimney = c, entry = r.Position, at = os.clock(), fresh = true } end
-            else
+            elseif not userFarm() then
                 fails[c] = (fails[c] or 0) + 1
                 if fails[c] >= 3 then tried[c], fails[c] = os.clock(), nil end
             end
@@ -15135,9 +15182,13 @@ task.defer(xpcall, function()
         end
         task.spawn(function()
             while (on.boss or on.mobs or on.gift or on.chimney or on.box or on.hourly) and not unloaded do
+                if cfg.AutoFarm and (questState.FarmOnAt or -1) > pausedAt then farmPaused = false end
+                local began = os.clock()
                 local ok, err = pcall(step)
                 if not ok then warn("[Noel] " .. tostring(err)) task.wait(1) end
-                if mine and cfg.AutoFarm then
+                if (questState.FarmOnAt or -1) >= began then
+                    release()
+                elseif mine and cfg.AutoFarm then
                     farmPaused, pausedAt, cfg.AutoFarm = true, os.clock(), false
                     questState.Release()
                     if mine then questState.Tp = mine end
@@ -15162,6 +15213,16 @@ task.defer(xpcall, function()
             if v then start() end
         end)
     end
+    questState.Stoppers = questState.Stoppers or {}
+    table.insert(questState.Stoppers, function()
+        for key in pairs(on) do on[key] = false end
+        for _, label in ipairs({ "Auto Farm Candy (quái [Elf])", "Auto Krampus (kiếm đồ, gọi, đánh)", "Nhặt quà dưới cây (trái miễn phí)",
+            "Auto giao quà ống khói (tự động)", "Auto đấm hộp quà lấy kẹo", "Canh quà mỗi giờ ở cây (phút 58-03)" }) do
+            local set = questState.Paint and questState.Paint[label]
+            if set then set(false) end
+        end
+        release()
+    end)
     toggle("mobs", "Auto Farm Candy (quái [Elf])")
     toggle("boss", "Auto Krampus (kiếm đồ, gọi, đánh)")
     toggle("gift", "Nhặt quà dưới cây (trái miễn phí)")
