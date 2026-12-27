@@ -13685,17 +13685,20 @@ task.defer(xpcall, function()
     local hitSince = setmetatable({}, { __mode = "k" })
     local isleIndex, isleSince = 1, nil
     local lastBox, lastPos, lastHit = nil, nil, 0
+    local before = setmetatable({}, { __mode = "k" }) -- quái đã có sẵn trước khi đấm hộp
     -- hộp có thể nhả quái: đánh hết quái quanh hộp rồi mới sang hộp khác
     local function clearBoxMobs(root)
         if not lastPos then return false end
         local enemies = workspace:FindFirstChild("Enemies")
         local list, target, dist = {}, nil, math.huge
         for _, m in ipairs(enemies and enemies:GetChildren() or {}) do
-            if alive(m) and has(m.Name, BOX_MOBS)
-                and (m.HumanoidRootPart.Position - lastPos).Magnitude < 200 then
-                list[#list + 1] = m
-                local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
-                if d < dist then target, dist = m, d end
+            if alive(m) then
+                local gap = (m.HumanoidRootPart.Position - lastPos).Magnitude
+                if (has(m.Name, BOX_MOBS) and gap < 200) or (not before[m] and gap < 90) then
+                    list[#list + 1] = m
+                    local d = (m.HumanoidRootPart.Position - root.Position).Magnitude
+                    if d < dist then target, dist = m, d end
+                end
             end
         end
         if target and os.clock() - lastHit < 60 then
@@ -13707,8 +13710,8 @@ task.defer(xpcall, function()
             return true
         end
         -- hộp vừa vỡ: đứng chờ một chút cho quái hiện ra
-        if lastBox and not lastBox.Parent and os.clock() - lastHit < 2.5 then return true end
-        if os.clock() - lastHit >= 2.5 then lastPos, lastBox = nil, nil end
+        if lastBox and not lastBox.Parent and os.clock() - lastHit < 4 then return true end
+        if os.clock() - lastHit >= 4 then lastPos, lastBox = nil, nil end
         return false
     end
     -- đánh thẳng vào hộp bằng lệnh đánh của game (không giả lập chạm, menu mở vẫn chạy)
@@ -13791,6 +13794,11 @@ task.defer(xpcall, function()
                 return
             end
             hover("Hộp kẹo", bestPos + Vector3.new(0, 2, 5), bestPos)
+            if best ~= lastBox then
+                table.clear(before)
+                local enemies = workspace:FindFirstChild("Enemies")
+                for _, m in ipairs(enemies and enemies:GetChildren() or {}) do before[m] = true end
+            end
             local tool = equipWeapon("Melee")
             for _ = 1, 12 do -- đấm dồn, hộp vỡ thì dừng ngay
                 if not best.Parent or unloaded then break end
@@ -13921,6 +13929,31 @@ task.defer(xpcall, function()
         return false
     end
     local chimneyGlide -- gán khi đã có hàm bay riêng
+    -- mở thoại NPC: ưu tiên prompt / click detector, không có mới chạm một cái vào NPC
+    local function realTap(pos)
+        for _, part in ipairs(workspace:GetPartBoundsInRadius(pos, 6)) do
+            local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+            if prompt and fireproximityprompt then fireproximityprompt(prompt) return end
+            local click = part:FindFirstChildOfClass("ClickDetector")
+            if click and fireclickdetector then fireclickdetector(click) return end
+        end
+        local cam = workspace.CurrentCamera
+        cam.CFrame = CFrame.lookAt(cam.CFrame.Position, pos)
+        task.wait(0.1)
+        local pt = cam:WorldToViewportPoint(pos)
+        pcall(function()
+            local vim = game:GetService("VirtualInputManager")
+            if game:GetService("UserInputService").TouchEnabled then
+                vim:SendTouchEvent(7, 0, pt.X, pt.Y)
+                task.wait(0.05)
+                vim:SendTouchEvent(7, 2, pt.X, pt.Y)
+            else
+                vim:SendMouseButtonEvent(pt.X, pt.Y, 0, true, game, 0)
+                task.wait(0.05)
+                vim:SendMouseButtonEvent(pt.X, pt.Y, 0, false, game, 0)
+            end
+        end)
+    end
     local function talk(name, fallback)
         local root = myRoot()
         local folder = workspace:FindFirstChild("NPCs")
@@ -14242,10 +14275,20 @@ task.defer(xpcall, function()
             notifyBanner("Noel", "Quà trái miễn phí đã hết (10:00 ngày 27/12)", Accent, 6)
         end
     end
+    local farmTold = false
     local function step()
         local root = myRoot()
         if not root then return end
         if flying then return end
+        if getgenv().NghungConfig.AutoFarm and not farmPaused then
+            release()
+            if not farmTold then
+                farmTold = true
+                note("Đang farm level: auto Noel tạm nghỉ, tắt farm để chạy")
+            end
+            return
+        end
+        farmTold = false
         if on.chimney then
             mine = mine or { name = "Chimney" }
             questState.Tp = nil
